@@ -25,6 +25,14 @@ export function apply(ctx: Ctx) {
       && ctx.bots.get(bot.id, bot.platform) === connection && bot.selfId === selfId && bot.status === 'online'
     if (!current()) return
     if (!permitted(session)) return session.send('当前会话没有切换模型的权限。')
+    async function askChoice(message: string) {
+      const cancel = new AbortController()
+      try {
+        const answer = session.prompt(60000, { signal: AbortSignal.any([lifetime.signal, cancel.signal]) })
+        await session.send(message)
+        return (await answer)?.trim() || ''
+      } finally { cancel.abort() }
+    }
     const model = ctx.llm.config.model
     let input = args.trim()
     if (/^(默认|跟随|default|auto)$/i.test(input)) {
@@ -38,10 +46,9 @@ export function apply(ctx: Ctx) {
       const selected = model.get(target, selfId)
       const rows = list.slice(0, 50).map((m, i) => (i + 1) + '. ' + m.provider + '/' + m.model)
       if (!rows.length) return session.send('没有可用模型，请先在全局设置中配置模型。')
-      await session.send(['请选择当前' + (session.isPrivate ? '私聊' : '群组或频道') + '的模型。',
+      input = await askChoice(['请选择当前' + (session.isPrivate ? '私聊' : '群组或频道') + '的模型。',
         '当前使用 ' + (selected ? selected.provider + '/' + selected.model : '面板默认') + '。', ...rows,
         '请在一分钟内回复序号。'].join('\n'))
-      input = (await session.prompt(60000, { signal: lifetime.signal }))?.trim() || ''
       if (!current() || !permitted(session) || ctx.llm.config.model !== model) return
       if (!input) return session.send('选择已结束。')
 
@@ -53,8 +60,7 @@ export function apply(ctx: Ctx) {
     const efforts = selected.reasoning?.efforts ?? []
     let effort = ''
     if (efforts.length) {
-      await session.send(['请选择 ' + selected.model + ' 的思考强度。', ...efforts.map((v, i) => (i + 1) + '. ' + v), '请在一分钟内回复序号。'].join('\n'))
-      const reply = (await session.prompt(60000, { signal: lifetime.signal }))?.trim()
+      const reply = await askChoice(['请选择 ' + selected.model + ' 的思考强度。', ...efforts.map((v, i) => (i + 1) + '. ' + v), '请在一分钟内回复序号。'].join('\n'))
       if (!current() || !permitted(session) || ctx.llm.config.model !== model) return
       if (!reply) return session.send('选择已结束。')
       effort = /^[1-9]\d*$/.test(reply) ? efforts[Number(reply) - 1] : efforts.find(v => v === reply) || ''

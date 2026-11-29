@@ -1,6 +1,6 @@
 {
   "name": "model-switch",
-  "version": "2.0.0-beta.3",
+  "version": "2.0.0-beta.4",
   "description": "主人通过聊天指令查看、切换或恢复当前会话的模型。",
   "type": "module",
   "private": true,
