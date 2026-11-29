@@ -2,11 +2,11 @@
   "playmusic": "2.0.0-beta.6",
   "tell-owner": "2.0.0-beta.5",
   "model-switch": "2.0.0-beta.5",
-  "bilibili": "2.0.0-beta.6",
+  "bilibili": "2.0.0-beta.7",
   "qq-toolkit": "2.0.0-beta.3",
-  "qzone": "2.0.0-beta.6",
+  "qzone": "2.0.0-beta.7",
   "webqq": "2.0.0-beta.4",
   "reverse-gif": "1.0.1",
   "web-search": "1.0.1",
-  "commands": "2.0.0-beta.3"
+  "commands": "2.0.0-beta.4"
 }
