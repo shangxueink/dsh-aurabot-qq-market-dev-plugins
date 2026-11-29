@@ -1,6 +1,6 @@
 {
   "name": "commands",
-  "version": "2.0.0-beta.1",
+  "version": "2.0.0-beta.2",
   "description": "供主人在聊天中查看状态、管理会话权限、群设置和模型思考强度。",
   "type": "module",
   "private": true,
@@ -19,12 +19,7 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/commands-v2.0.0-beta.1/commands-v2.0.0-beta.1.zip",
-      "sha256": "8c05bcd8fed03ba7a35a33aee95ceee51f0f9c7d84c42827a121e344ad350df4",
-      "size": 16334
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

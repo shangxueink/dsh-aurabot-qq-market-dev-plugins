@@ -106,7 +106,7 @@ export const QQ_API: Record<string, [Access, string, string]> = {
   set_group_member_permissions: ['owner', 'group_id!,allow_member_upload_album,allow_member_temporary_session,allow_member_create_group', '设置群成员权限'],
   set_group_name: ['owner', 'group_id!,group_name', '设置指定群的群名'],
   set_group_new_member_history_visibility: ['owner', 'group_id!,visible!', '设置新群成员能否查看历史消息'],
-  set_group_reaction: ['owner', 'group_id,message_id!,code!,is_set', '设置或取消群消息的表情回应'],
+  set_group_reaction: ['owner', 'group_id!,message_id!,code!,is_add', '设置或取消群消息的表情回应'],
   set_group_remark: ['owner', 'group_id!,remark!', '设置当前账号对指定群的备注'],
   set_group_robot_add_option: ['owner', 'group_id!,robot_member_switch,robot_member_examine', '设置群机器人加群开关和审核选项'],
   set_group_search: ['owner', 'group_id!,no_finger_open,no_code_finger_open', '设置群指纹和群号搜索方式'],

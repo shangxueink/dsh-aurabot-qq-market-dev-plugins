@@ -7,7 +7,7 @@ export const name = '主人命令'
 
 export const reloadOnConfig = true
 
-export const version = '2.0.0-beta.1'
+export const version = '2.0.0-beta.2'
 
 export const description = '主人可以在聊天中查看运行状态、调整回复方式和保存记忆。'
 
@@ -26,6 +26,7 @@ function chatOf(session: SessionLike): ChatRef {
     platform: session.platform,
     botId: session.bot.id,
     nickname: session.userName,
+    messageId: session.messageId, channelId: session.channelId, guildId: session.guildId, selfId: session.bot.selfId,
   }
 }
 

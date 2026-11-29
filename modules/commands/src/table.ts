@@ -12,6 +12,10 @@ export interface ChatRef {
   userId: string
   platform: string
   botId: string
+  messageId?: string
+  guildId?: string
+  channelId?: string
+  selfId?: string
   nickname?: string
 }
 
@@ -51,6 +55,7 @@ export const BUILTIN: BuiltinCommand[] = [
   { name: 'chatty', aliases: ['多说', '话多'], description: '这个群里话多一点，更爱插话' },
   { name: 'normal', aliases: ['正常'], description: '这个群恢复默认的插话频率' },
   { name: 'effort', aliases: ['思考', '思考强度'], description: '查看或切换当前聊天的模型思考档位' },
+  { name: 'inspect', aliases: [], description: '查看当前消息、频道、群组及账号标识' },
   { name: 'status', aliases: ['状态'], description: '看她现在的状态' },
   { name: 'mood', aliases: ['心情'], description: '看她现在的心情' },
   { name: 'remember', aliases: ['记住', '记一下'], description: '让她记住一件事，如 /remember 我不吃香菜' },
@@ -78,6 +83,11 @@ export async function runBuiltin(name: string, arg: string, chat: ChatRef, env: 
   const deps = { ...env, getConfig, setConfig, bot: env.bot, extraCommands: env.commands(),
     hub: env.chat, ownerStillCurrent: env.ownerStillCurrent }
   switch (name) {
+    case 'inspect':
+      return [
+        ['平台名', chat.platform], ['消息 ID', chat.messageId], ['频道 ID', chat.channelId],
+        ['群组 ID', chat.guildId], ['用户 ID', chat.userId], ['自身 ID', chat.selfId],
+      ].map(([label, value]) => label + '：' + (value || '无')).join('\n')
     case 'help':
       return '你可以用的命令：\n' + env.commands().map(c => `/${c.name}${c.aliases.some(a => /[一-龥]/.test(a)) ? '（' + c.aliases.filter(a => /[一-龥]/.test(a)).map(a => '/' + a).join(' ') + '）' : ''}  ${c.description}`).join('\n')
     case 'groupsettings':
