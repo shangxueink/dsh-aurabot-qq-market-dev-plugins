@@ -431,7 +431,7 @@ test('proxy：留空时走直连 + 内置 apifox 并行', async () => {
 // ---------------- 单独的点歌指令 /music ----------------
 
 test('指令：默认 /music 命中缓存时发提示+语音条并接管消息', async () => {
-  const env = makeEnv({ source: 'bilibili' })
+  const env = makeEnv({ source: 'bilibili', commandEnabled: true })
   // 预置缓存（默认 targetMinutes=10 → 600 秒）
   const key = cacheKey({ platform: 'bilibili', key: 'BV1zzzzzzzzz', targetSec: 600, startSec: 0 })
   const { writeFileSync, mkdirSync } = await import('node:fs')
@@ -452,7 +452,7 @@ test('指令：默认 /music 命中缓存时发提示+语音条并接管消息',
 })
 
 test('指令：/指令名 后面空歌名时只回用法，不搜不下', async () => {
-  const env = makeEnv()
+  const env = makeEnv({ commandEnabled: true })
   const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/music' })
   assert.equal(claimed, true)
   assert.ok(env.sentTexts.some((t) => /点歌用法/.test(t.text)))
@@ -460,26 +460,26 @@ test('指令：/指令名 后面空歌名时只回用法，不搜不下', async 
 })
 
 test('指令：不是 /music 的消息不接管', async () => {
-  const env = makeEnv()
+  const env = makeEnv({ commandEnabled: true })
   const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '点歌 多幸运' })
   assert.equal(claimed, false, '不带斜杠的不由指令接管（交给 AI 工具）')
 })
 
 test('指令：关掉「注册单独的点歌指令」后不接管', async () => {
-  const env = makeEnv({ commandEnabled: false })
+  const env = makeEnv({})
   const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/music 多幸运' })
   assert.equal(claimed, false)
 })
 
 test('指令：自定义指令名生效（/dian 歌名）', async () => {
-  const env = makeEnv({ commandName: 'dian' })
+  const env = makeEnv({ commandName: 'dian', commandEnabled: true })
   const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/dian' })
   assert.equal(claimed, true, '自定义名 /dian 应命中')
   assert.ok(env.sentTexts.some((t) => /点歌用法/.test(t.text)))
 })
 
 test('指令：ownerOnly 打开时非主人用 /music 不接管', async () => {
-  const env = makeEnv({ ownerOnly: true })
+  const env = makeEnv({ ownerOnly: true, commandEnabled: true })
   const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/music 多幸运' })
   assert.equal(claimed, false)
 })
@@ -492,7 +492,7 @@ test('/status 路由：返回指令开关与指令名', async () => {
 })
 
 test('默认提示词：只点原唱、含工具名与判断维度', () => {
-  const env = makeEnv()
+  const env = makeEnv({ commandEnabled: true })
   const text = env.rules[0]('social')
   assert.match(text, /只点原唱/, '应说明只点原唱')
   assert.match(text, /不做翻唱\/变声/, '应说明不做翻唱/变声')

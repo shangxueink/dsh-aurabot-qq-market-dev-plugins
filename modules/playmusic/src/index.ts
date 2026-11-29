@@ -37,7 +37,7 @@ const DEFAULTS: Settings = {
   source: 'both',
   targetMinutes: 10,
   ownerOnly: false,
-  commandEnabled: true,
+  commandEnabled: false,
   commandName: 'music',
   prompt: DEFAULT_PROMPT,
 }
@@ -69,7 +69,7 @@ export const config = Schema.object({
   source: Schema.union(['both', 'bilibili', 'netease']).default('both').title('搜索来源'),
   targetMinutes: Schema.natural().min(4).max(30).default(10).title('最长时长（分钟）'),
   ownerOnly: Schema.boolean().default(false).title('仅主人可用'),
-  commandEnabled: Schema.boolean().default(true).title('注册点歌指令'),
+  commandEnabled: Schema.boolean().default(false).title('注册点歌指令'),
   commandName: Schema.string().default('music').title('指令名'),
   prompt: Schema.string().role('textarea').default(DEFAULT_PROMPT).title('点歌提示词'),
 })
