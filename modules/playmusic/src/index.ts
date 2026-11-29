@@ -1,7 +1,7 @@
 // 语音点歌：搜原唱 → 主模型挑一首 → 下载 → 抽成 mp3 发语音条。
 
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { searchBili, resolveBili, downloadTo } from './providers/bilibili.js'
@@ -77,7 +77,11 @@ export const config = Schema.object({
 export function apply(ctx: Ctx) {
   const log = ctx.logger
   const s = (): Settings => ({ ...DEFAULTS, ...ctx.config })
-  const cache = new PlayCache(ctx.dataDir())
+  // Older hosts lack tempDir. Keep their cached audio outside the persistent data directory too.
+  const tempDir = (ctx as Ctx & { tempDir?: () => string }).tempDir
+  const root = tempDir ? tempDir() : join(tmpdir(), 'aurabot-playmusic-' +
+    createHash('sha256').update(ctx.dataDir()).digest('hex').slice(0, 24))
+  const cache = new PlayCache(root)
   const toolAllowed = (target?: Target): target is Target => Boolean(target &&
     (!s().ownerOnly || (target.type === 'private' && ctx.isOwner(target.id, target.platform, target.botId))))
 
@@ -307,14 +311,8 @@ async function playSong(
     return { ok: false, message: '语音条没发出去（可能网关没连上）' }
   }
 
-  const out = cache.pathFor(ck)
-  const { mkdirSync } = await import('node:fs')
-  try {
-    mkdirSync(join(out, '..'), { recursive: true })
-  } catch {
-    /* ignore */
-  }
-  const work = join(tmpdir(), 'shangxue-playmusic', randomUUID())
+  const work = join(cache.dir, 'work-' + randomUUID())
+  const out = join(work, 'rendered.mp3')
   try {
     let downloadUrl: string
     let resolvedTitle = String(title || '').trim()
@@ -335,9 +333,10 @@ async function playSong(
     await extractAudio(ctx.ffmpeg, srcFile, out, { startSec: 0, targetSec })
     const sent = await sendVoice(ctx, target, out, resolvedTitle)
     if (!sent) return { ok: false, message: '下载好了但语音条没发出去（可能网关没连上）' }
+    const cached = cache.publish(ck, out)
     return {
       ok: true,
-      file: out,
+      file: cached ?? undefined,
       platform,
       key,
       title: resolvedTitle,

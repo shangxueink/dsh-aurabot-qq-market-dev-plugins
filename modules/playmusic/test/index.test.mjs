@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { apply } from '../lib/index.js'
 import { toSeconds, scoreCandidate, fetchJson, searchBili } from '../lib/providers/bilibili.js'
 import { searchNetease, songUrlNetease } from '../lib/providers/netease.js'
-import { cacheKey } from '../lib/cache/store.js'
+import { cacheKey, PlayCache } from '../lib/cache/store.js'
 import { APIFOX_PROXY, EmptyResponseError, fetchRace, resolveProxy } from '../lib/utils/fetch-race.js'
 
 /** apifox 是 POST 包装：真正的目标地址在 api-u 头里。 */
@@ -213,7 +213,7 @@ function makeEnv(settingsPatch = {}) {
   const commands = new Map()
   const targetOf = chat => ({ platform: 'sandbox', botId: 'music-bot', id: String(chat.kind === 'private' ? chat.userId : (chat.groupId || GROUP)), type: chat.kind })
   const ctx = {
-    config: settingsPatch, logger: { info() {}, warn() {} }, dataDir: (...parts) => join(dir, ...parts),
+    config: settingsPatch, logger: { info() {}, warn() {} }, tempDir: () => join(dir, 'temp'), dataDir: (...parts) => join(dir, ...parts),
     isOwner: x => String(x?.userId || x) === String(OWNER),
     tool: fn => toolBuilders.push(fn), defineTool: x => x, rule: fn => rules.push(fn),
     command: name => ({ description: () => ({ action: fn => commands.set(name.split(' ')[0], fn) }) }),
@@ -329,7 +329,6 @@ test('sendsong 工具：缓存命中直接发语音条，不再下载', async ()
   const key = cacheKey({ platform: 'bilibili', key: 'BV1zzzzzzzzz', targetSec: 600, startSec: 0 })
   const cachePath = env.exported._cache.pathFor(key)
   const { writeFileSync, mkdirSync } = await import('node:fs')
-  mkdirSync(join(env.dir, 'playmusic', 'cache'), { recursive: true })
   writeFileSync(cachePath, Buffer.from('fakemp3'))
 
   const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
@@ -351,7 +350,6 @@ test('sendsong 工具：整条 B 站链接也能抠出 BV 号', async () => {
   const env = makeEnv()
   const key = cacheKey({ platform: 'bilibili', key: 'BV1zzzzzzzzz', targetSec: 600, startSec: 0 })
   const { writeFileSync, mkdirSync } = await import('node:fs')
-  mkdirSync(join(env.dir, 'playmusic', 'cache'), { recursive: true })
   writeFileSync(env.exported._cache.pathFor(key), Buffer.from('fakemp3'))
   const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
   const r = await tool.execute({ platform: 'bilibili', id: 'https://www.bilibili.com/video/BV1zzzzzzzzz?p=1' })
@@ -435,7 +433,6 @@ test('指令：默认 /music 命中缓存时发提示+语音条并接管消息',
   // 预置缓存（默认 targetMinutes=10 → 600 秒）
   const key = cacheKey({ platform: 'bilibili', key: 'BV1zzzzzzzzz', targetSec: 600, startSec: 0 })
   const { writeFileSync, mkdirSync } = await import('node:fs')
-  mkdirSync(join(env.dir, 'playmusic', 'cache'), { recursive: true })
   writeFileSync(env.exported._cache.pathFor(key), Buffer.from('fakemp3'))
   // 搜索返回一条候选，让指令挑中它
   const realFetch = globalThis.fetch
@@ -522,4 +519,28 @@ test('双通道下载丢弃 HTML，只落盘有效媒体', async t => {
   assert.deepEqual(readFileSync(file), bytes)
   assert.deepEqual(readdirSync(dir), ['song.mp3'])
   assert.equal(calls.length, 2)
+})
+
+test('点歌缓存按数量、大小和最近使用时间淘汰，未完成文件不会命中', async () => {
+  const { existsSync, utimesSync, rmSync, writeFileSync } = await import('node:fs')
+  const root = mkdtempSync(join(tmpdir(), 'playmusic-limit-'))
+  try {
+    const cache = new PlayCache(root, 6, 2)
+    const keys = ['1', '2', '3'].map(n => n.repeat(32))
+    for (const [i, key] of keys.entries()) {
+      const work = join(root, 'rendering')
+      writeFileSync(work, 'mp3')
+      assert.equal(cache.get(key), null)
+      cache.publish(key, work)
+      const time = new Date(Date.now() - (3 - i) * 1000)
+      utimesSync(cache.pathFor(key), time, time)
+    }
+    assert.equal(cache.get(keys[0]), null)
+    assert.ok(cache.get(keys[1]))
+    utimesSync(cache.pathFor(keys[1]), new Date(0), new Date(0))
+    assert.equal(cache.get(keys[1]), null)
+    assert.equal(existsSync(cache.pathFor(keys[1])), false)
+    writeFileSync(join(root, 'large'), '1234567')
+    assert.equal(cache.publish(keys[0], join(root, 'large')), null)
+  } finally { rmSync(root, { recursive: true, force: true }) }
 })
