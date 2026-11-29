@@ -13,9 +13,12 @@ function fixture(dir = mkdtempSync(join(tmpdir(), 'ab-tickets-'))) {
     on: (e, fn) => handlers[e] = fn, command: () => ({ description: () => ({ action: fn => handlers.submit = fn }) }),
     tool: fn => builders.push(fn), defineTool: spec => spec, chat: { turnSenders: () => ['friend'] },
     isOwner: (id, platform, botId) => owners.some(o => o.platform === platform && o.botId === botId && o.userId === id),
-    server: { get: (p, fn) => routes.set(p, fn), post: (p, fn) => routes.set(p, fn) },
-    http: { body: async req => req }, text: { sent: Boolean }, updateConfig: patch => Object.assign(ctx.config, patch),
-    sendTo: async (target, content) => { sent.push({ target, content }); return 'receipt' },
+    server: { body: async req => req, get: (p, fn) => routes.set(p, fn), post: (p, fn) => routes.set(p, fn) },
+    bots: { get: (botId, platform) => ({ status: 'online',
+      sendPrivateMessage: (id, content) => ctx.deliver({ botId, platform, type: 'private', id }, content),
+      sendMessage: (id, content) => ctx.deliver({ botId, platform, type: 'group', id }, content),
+    }) }, text: { sent: Boolean }, updateConfig: patch => Object.assign(ctx.config, patch),
+    deliver: async (target, content) => { sent.push({ target, content }); return 'receipt' },
     media: { download: async () => Buffer.from([137, 80, 78, 71]) },
   }
   apply(ctx)
@@ -68,10 +71,10 @@ test('附件从入站元素读取；失败回滚；同一发起人限额按账�
   receive(target, { elements: [{ type:'image', attrs:{ src:'https://example.test/image' } }] })
   await routes.get('/set-limit')({perUserPerDay:1})
   const submit = () => tools(target).submit({summary:'附件'})
-  const send = ctx.sendTo
-  ctx.sendTo = async () => null
+  const send = ctx.deliver
+  ctx.deliver = async () => null
   assert.equal((await submit()).ok,false)
-  ctx.sendTo = send
+  ctx.deliver = send
   assert.ok((await submit()).ok)
   assert.equal(sent[0].content[1].type,'image')
   assert.equal((await submit()).ok,false)

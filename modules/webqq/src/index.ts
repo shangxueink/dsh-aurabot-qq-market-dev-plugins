@@ -1,15 +1,23 @@
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { once } from 'node:events'
+import { hostname } from 'node:os'
+import { isIP, type AddressInfo } from 'node:net'
 import { extname, join } from 'node:path'
 import type { Ctx } from '@aurabot/plugin-api'
 
 export const name = 'WebQQ'
 const mime: Record<string, string> = {
-  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8', '.webmanifest': 'application/manifest+json',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.ttf': 'font/ttf',
-  '.md': 'text/plain; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.md': 'text/plain; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
 }
 
 async function staticFiles(root: string) {
@@ -27,35 +35,94 @@ async function staticFiles(root: string) {
   return files
 }
 
-export async function apply(ctx: Ctx) {
-  const files = await staticFiles(join(ctx.baseDir, 'dist'))
-  let origin = ''
-  const server = createServer(async (req, res) => {
-    if (req.headers.host !== origin) { res.writeHead(403).end(); return }
-    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { Allow: 'GET, HEAD' }).end(); return }
+function serveFiles(files: Map<string, string>) {
+  return createServer(async (req, res) => {
+    const address = req.socket.localAddress
+    const port = req.socket.localPort
+    const hosts = [address, address?.includes(':') ? '[' + address + ']' : address, hostname()]
+    if (address === '127.0.0.1' || address === '::1') hosts.push('localhost')
+    if (!hosts.some((host) => host && req.headers.host?.toLowerCase() === host.toLowerCase() + ':' + port)) {
+      res.writeHead(403).end()
+      return
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+      return
+    }
     let path: string
-    try { path = decodeURIComponent((req.url || '/').split('?')[0]) }
-    catch { res.writeHead(400).end(); return }
+    try {
+      path = decodeURIComponent((req.url || '/').split('?')[0])
+    } catch {
+      res.writeHead(400).end()
+      return
+    }
     const file = files.get(path)
-    if (!file) { res.writeHead(404).end(); return }
+    if (!file) {
+      res.writeHead(404).end()
+      return
+    }
     try {
       const data = req.method === 'HEAD' ? undefined : await readFile(file)
-      res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff' }).end(data)
-    } catch { res.writeHead(500).end() }
+      res
+        .writeHead(200, {
+          'Content-Type': mime[extname(file)] || 'application/octet-stream',
+          'X-Content-Type-Options': 'nosniff',
+        })
+        .end(data)
+    } catch {
+      res.writeHead(500).end()
+    }
   })
-  for (let port = 5150; port < 5160; port++) {
+}
+
+async function listen(server: ReturnType<typeof serveFiles>, host: string, start: number, end: number) {
+  for (let port = start; port <= end; port++) {
     try {
       const listening = once(server, 'listening')
-      server.listen(port, '127.0.0.1')
+      server.listen(port, host)
       await listening
-      origin = '127.0.0.1:' + port
-      break
+      return (server.address() as AddressInfo).port
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE' || port === 5159) throw error
+      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
     }
   }
+  throw Error('WebQQ 在控制台配置的端口范围内没有找到空闲端口（' + start + '–' + end + '）')
+}
+
+export async function apply(ctx: Ctx) {
+  const { host, portStart, portEnd } = ctx.root.config.consoleNetwork
+  if (
+    !Number.isInteger(portStart) ||
+    !Number.isInteger(portEnd) ||
+    portStart < 1 ||
+    portEnd > 65535 ||
+    portStart > portEnd
+  ) {
+    throw Error('请检查控制台监听端口范围')
+  }
+  const files = await staticFiles(join(ctx.baseDir, 'dist'))
+  const server = serveFiles(files)
+  const address = host === 'localhost' ? '127.0.0.1' : host
+  if (!isIP(address)) throw Error('请检查控制台监听地址')
+  const port = await listen(server, address, portStart, portEnd)
+  const close = () =>
+    new Promise<void>((resolve) => {
+      server.close(() => resolve())
+      server.closeAllConnections()
+    })
   try {
-    ctx.page({ path: '/webqq', name, group: 'platform', url: 'http://' + origin + '/' })
-  } catch (error) { server.close(); throw error }
-  return { dispose: () => new Promise<void>(resolve => { server.close(() => resolve()); server.closeAllConnections() }) }
+    ctx.signal.throwIfAborted()
+    const urlHost = address.includes(':') ? '[' + address + ']' : address
+    ctx.page({
+      path: '/webqq',
+      name,
+      group: 'platform',
+      url: 'http://' + urlHost + ':' + port + '/',
+      followConsoleNetwork: true,
+    })
+  } catch (error) {
+    await close()
+    throw error
+  }
+  return { dispose: close }
 }

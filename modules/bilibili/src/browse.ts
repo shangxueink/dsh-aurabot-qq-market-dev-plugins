@@ -21,7 +21,7 @@ export function browse(
   active: () => boolean,
 ) {
   const think = (prompt: string) =>
-    ctx.think(prompt, { key: 'bilibili', title: '浏览 B 站', timeoutMs: 120000, noTools: true })
+    ctx.background.think(prompt, { key: 'bilibili', title: '浏览 B 站', timeoutMs: 120000, noTools: true })
   let running = false
   async function run(manual = false) {
     if (running || !active()) return { count: 0 }
@@ -31,7 +31,7 @@ export function browse(
       !manual &&
       (!cfg.autoBrowse ||
         (cfg.offpeak && peak(new Date(now))) ||
-        ctx.thinkCooldown('bilibili') ||
+        ctx.background.cooldown('bilibili') ||
         now - journal.data.lastRun < Math.max(1, cfg.intervalHours) * 3600000)
     )
       return { count: 0 }

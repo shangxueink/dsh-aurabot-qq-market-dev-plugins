@@ -11,20 +11,17 @@ import { browse } from './browse.js'
 export { config } from './settings.js'
 export const name = '哔哩哔哩'
 export function apply(ctx: Ctx) {
-  const requests = 'body' in ctx.server ? ctx.server as typeof ctx.server & Pick<Ctx['http'], 'body'> : ctx.http
-  const stop = new AbortController(),
-    cookie = String(ctx.config.cookie || '')
-  ctx.effect(() => stop.abort())
+  const cookie = String(ctx.config.cookie || '')
   const active = () =>
-    !stop.signal.aborted && ctx.root.config.enabled !== false && cookie === String(ctx.config.cookie || '')
+    !ctx.signal.aborted && ctx.root.config.enabled !== false && cookie === String(ctx.config.cookie || '')
   const accountKey =
     /\bDedeUserID=(\d+)\b/.exec(cookie)?.[1] || /\bSESSDATA=([^;]+)/.exec(cookie)?.[1] || 'anonymous'
   const key = createHash('sha256').update(accountKey).digest('hex').slice(0, 24)
   const journal = new Journal(ctx.dataDir(key + '-browsing.json'))
-  const api = new Client(() => cookie, fetch, stop.signal),
-    videos = new Library(api)
-  const shots = frames(ctx, api, stop.signal, key),
-    share = sharing(ctx, journal, active)
+  const api = new Client(() => cookie, fetch, ctx.signal)
+  const videos = new Library(api)
+  const shots = frames(ctx, api, ctx.signal, key)
+  const share = sharing(ctx, journal, active)
   const duty = browse(ctx, videos, journal, shots, share, active)
   const state = () => ({
     history: ctx.config.shareHistory
@@ -39,13 +36,7 @@ export function apply(ctx: Ctx) {
     state,
     publicShots: () => (ctx.config.shareHistory ? shots.list().filter((s) => s.public) : []),
   })
-  ctx.setInterval(
-    60000,
-    async () => {
-      await duty.run()
-    },
-    '浏览 B 站',
-  )
+  ctx.setInterval(60000, async () => { await duty.run() }, '浏览 B 站')
   ctx.tool(({ target }) => {
     if (!target || !active()) return null
     const field = (description: string) => ({ type: 'string', description })
@@ -75,11 +66,11 @@ export function apply(ctx: Ctx) {
             .list()
             .find((s) => s.public && (s.title + ' ' + s.bvid).includes(String(query || '')))
           if (!item) return { ok: false, message: '没有匹配的视频帧' }
-          const [receipt] = await ctx.broadcast(
-            [target],
-            ctx.h.image('data:image/jpeg;base64,' + readFileSync(item.path).toString('base64')),
-          )
-          return receipt
+          const bot = ctx.bots.get(target.botId, target.platform)
+          if (!bot || bot.status !== 'online') return { ok: false, message: '目标机器人未在线' }
+          const image = ctx.h.image('data:image/jpeg;base64,' + readFileSync(item.path).toString('base64'))
+          const receipt = target.type === 'private' ? await bot.sendPrivateMessage(target.id, image) : await bot.sendMessage(target.id, image)
+          return { ok: ctx.text.sent(receipt) }
         },
       })
     return tools
@@ -94,7 +85,7 @@ export function apply(ctx: Ctx) {
   ctx.server.get('/account', () => api.account())
   ctx.server.post('/browse', () => duty.run(true))
   ctx.server.post('/decide', async (req) => {
-    const { id, accept } = await requests.body(req)
+    const { id, accept } = await ctx.server.body(req)
     if (typeof accept !== 'boolean') throw Error('请选择同意或跳过')
     return share.decide(String(id), accept)
   })

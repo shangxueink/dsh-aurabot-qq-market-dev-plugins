@@ -124,7 +124,7 @@ export function createSocial(ctx: Ctx, account: Account) {
   let busy = false
 
   async function write(prompt: string) {
-    const out = await ctx.think(prompt + '\n只输出一两句评论正文，不想评论就只回 [沉默]。', {
+    const out = await ctx.background.think(prompt + '\n只输出一两句评论正文，不想评论就只回 [沉默]。', {
       key: 'qzone-social/' + bot.id,
       title: '空间互动',
       timeoutMs: 120000,

@@ -33,8 +33,10 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
       ctx.h('text', { content: [item.thought, item.title, link(item)].filter(Boolean).join('\n') }),
     ]
     if (item.cover) message.push(ctx.h.image(item.cover))
-    const [receipt] = await ctx.broadcast([target], message)
-    if (!receipt?.ok) throw Error(receipt?.error || '发送失败')
+    const receipt = target.type === 'private'
+      ? await bot.sendPrivateMessage(target.id, message)
+      : await bot.sendMessage(target.id, message)
+    if (!ctx.text.sent(receipt)) throw Error('发送失败')
     try {
       const card = ctx.get<PersonaService>('persona')?.current(target)
       const timeline = ctx.get<RoomTimeline>('room-timeline')
@@ -71,8 +73,10 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
       for (const owner of targets().filter(
         (t) => t.type === 'private' && ctx.isOwner(t.id, t.platform, t.botId),
       )) {
-        await ctx.broadcast(
-          [owner],
+        const account = ctx.bots.get(owner.botId, owner.platform)
+        if (!account || account.status !== 'online') continue
+        await account.sendPrivateMessage(
+          owner.id,
           '待批分享 ' +
             id +
             ' · ' +

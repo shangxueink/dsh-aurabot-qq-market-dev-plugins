@@ -77,13 +77,17 @@ test('同号跨平台投递与审批重放', async () => {
       'room-timeline': { enabled: () => true, read: target => ({room: target.platform + ':' + target.id}), record: (...args) => lines.push(args) },
       'room-memory': { remember: (...args) => facts.push(args) } }[service]),
     config: { destinations: [target, owner], shareLimit: 4, queueLimit: 2, pendingHours: 24 },
-    bots: { list: () => [target, owner].map((t) => ({ ...t, id: t.botId, selfId: 'bot-user', status: 'online' })) },
+    bots: {
+      list: () => [target, owner].map(t => ({
+        id: t.botId, platform: t.platform, selfId: 'bot-user', status: 'online',
+        sendPrivateMessage: async (id, message) => { log.push([{ ...t, id }, message]); return 'sent' },
+        sendMessage: async (id, message) => { log.push([{ ...t, id }, message]); return 'sent' },
+      })),
+      get(id, platform) { return this.list().find(bot => bot.id === id && bot.platform === platform) },
+    },
+    text: { sent: Boolean },
     isOwner: (user, platform) =>
       typeof user === 'object' ? user.platform === owner.platform : platform === owner.platform,
-    broadcast: async ([to], message) => {
-      log.push([to, message])
-      return [{ ok: true }]
-    },
     middleware: (fn) => {
       middleware = fn
     },

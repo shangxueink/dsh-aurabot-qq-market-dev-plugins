@@ -6,14 +6,15 @@ test('自定义指令只允许主人修改当前账号的当前会话，卸载�
   const bot = { id: 'account-two', platform: 'test-platform', selfId: 'self', status: 'online' }
   const target = { type: 'channel', platform: bot.platform, botId: bot.id, id: 'design' }
   const selected = { provider: 'local', model: 'test-model' }
-  let run, dispose, owner = false
+  const lifetime = new AbortController()
+  let run, owner = false
   const writes = []
   const model = { list: async () => [selected], set: (...args) => writes.push(args), get: () => null }
   // SDK 返回当前作用域的机器人代理；会话持有原始连接。
   const scopedBot = new Proxy(bot, {})
   const session = { bot, target, isPrivate: false, async send() {} }
   apply({ config: { command: '选模型', groupChats: true }, bots: { get: () => scopedBot }, isOwner: () => owner,
-    llm: { config: { model } }, effect(fn) { dispose = fn }, command(signature) {
+    llm: { config: { model } }, signal: lifetime.signal, command(signature) {
       assert.equal(signature, '选模型 [choice:text]')
       return { alias() { return this }, action(fn) { run = fn } }
     },
@@ -24,7 +25,7 @@ test('自定义指令只允许主人修改当前账号的当前会话，卸载�
   await run({ session, args: '1' })
   await run({ session, args: '默认' })
   assert.deepEqual(writes, [[target, 'self', selected], [target, 'self', null]])
-  dispose()
+  lifetime.abort()
   await run({ session, args: '1' })
   assert.equal(writes.length, 2)
 })
@@ -38,7 +39,7 @@ test('只回复序号也可以选择模型和该模型的思考强度', async ()
   const model = { get: () => null, list: async () => [row], set: (...args) => writes.push(args), setEffort: (...args) => writes.push(args) }
   let run
   apply({ config: { groupChats: true }, isOwner: () => true, bots: { get: () => bot },
-    llm: { config: { model } }, effect() {}, command() { return { alias() { return this }, action(fn) { run = fn } } } })
+    llm: { config: { model } }, signal: new AbortController().signal, command() { return { alias() { return this }, action(fn) { run = fn } } } })
   await run({ session: { bot, target, isPrivate: false, send: text => {
     sent.push(text)
     if (answers.length) {
@@ -46,7 +47,11 @@ test('只回复序号也可以选择模型和该模型的思考强度', async ()
       receive(answers.shift())
       receive = undefined
     }
-  }, prompt: () => new Promise(resolve => { receive = resolve }) }, args: '' })
+  }, async prompt(_, { question }) {
+    const answer = new Promise(resolve => { receive = resolve })
+    await this.send(question)
+    return answer
+  } }, args: '' })
   assert.equal(sent.length, 3)
   assert.deepEqual(writes, [[target, 'me', row], [target, 'me', row, 'high']])
 })

@@ -87,7 +87,7 @@ export async function compose(ctx: Ctx, cfg: Config, used: Set<string>, botId: s
       cfg.maxImages +
       ' 个候选编号的数组。可留空。',
   ].join('\n')
-  const output = await ctx.think(prompt, {
+  const output = await ctx.background.think(prompt, {
     key: 'qzone-media/' + botId,
     title: '空间图文日记',
     noTools: true,

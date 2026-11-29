@@ -26,7 +26,7 @@ function fixture(settings = {}, handler = () => ({})) {
     root: { config: { enabled: true } },
     text: { clean: (s) => String(s).trim(), isSilence: (s) => s === '[沉默]' },
     get: (id) => (id === 'memory' ? { add: (e) => memory.push(e), addEvent: (e) => memory.push(e) } : null),
-    think: async () => '一阵晚风',
+    background: { think: async () => '一阵晚风' },
     dataDir: () => '.',
     logger: { info() {}, warn() {}, debug() {} },
     chatLog: { append() {} },
