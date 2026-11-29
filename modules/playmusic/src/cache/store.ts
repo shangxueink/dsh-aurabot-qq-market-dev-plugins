@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, renameSync, statSync, unlinkSync, utimesSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, unlinkSync, utimesSync } from 'node:fs'
 import { join } from 'node:path'
 
 /** 点歌来源：仅哔哩 / 仅网易云 / 哔哩+网易云。 */
@@ -53,6 +53,12 @@ export class PlayCache {
   constructor(baseDir: string, private maxBytes = 256 * 1024 * 1024, private maxTracks = 100) {
     this.dir = join(baseDir, 'playmusic', 'cache')
     mkdirSync(this.dir, { recursive: true, mode: 0o700 })
+    const cutoff = Date.now() - 86400_000
+    for (const entry of readdirSync(this.dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^work-[a-f0-9-]{36}$/.test(entry.name)) continue
+      const work = join(this.dir, entry.name)
+      if (statSync(work).mtimeMs < cutoff) rmSync(work, { recursive: true, force: true })
+    }
     this.prune()
   }
 

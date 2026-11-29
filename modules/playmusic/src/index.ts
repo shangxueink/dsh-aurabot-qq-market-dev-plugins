@@ -333,7 +333,9 @@ async function playSong(
     await extractAudio(ctx.ffmpeg, srcFile, out, { startSec: 0, targetSec })
     const sent = await sendVoice(ctx, target, out, resolvedTitle)
     if (!sent) return { ok: false, message: '下载好了但语音条没发出去（可能网关没连上）' }
-    const cached = cache.publish(ck, out)
+    let cached: string | null = null
+    try { cached = cache.publish(ck, out) }
+    catch (error) { ctx.logger.warn('[点歌] 语音已送达，缓存保存失败', String(error)) }
     return {
       ok: true,
       file: cached ?? undefined,
