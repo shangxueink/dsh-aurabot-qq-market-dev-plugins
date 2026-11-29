@@ -3,11 +3,17 @@ import { BUILTIN, runBuiltin, SENSITIVE, type ChatRef } from './table.js'
 
 const { ownerAuthorizationRevision, createMutes } = ownerPolicy
 
+export const configSections = [
+  { title: '查询', fields: ['help', 'inspect', 'status', 'mood'] },
+  { title: '群聊与权限', fields: ['permissions', 'groupsettings', 'silent', 'active', 'quiet', 'chatty', 'normal'] },
+  { title: '会话与记忆', fields: ['effort', 'remember', 'speak', 'reset'] },
+]
+
 export const name = '主人命令'
 
 export const reloadOnConfig = true
 
-export const version = '2.0.0-beta.2'
+export const version = '2.0.0-beta.3'
 
 export const description = '主人可以在聊天中查看运行状态、调整回复方式和保存记忆。'
 

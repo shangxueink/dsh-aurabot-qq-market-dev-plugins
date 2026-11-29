@@ -5,6 +5,13 @@ import { account, chooseBot } from './account.js'
 import { audience, createDiary } from './diary.js'
 import { createSocial } from './social.js'
 
+export const configSections = [
+  { title: '账号与指令', fields: ['botId', 'commands', 'middlewareEnabled'] },
+  { title: '日记与发布', fields: ['diary', 'timesPerDay', 'windowStart', 'windowEnd', 'minGapMinutes', 'minChars', 'maxChars', 'visibility', 'audienceQQs'] },
+  { title: '图片与素材', fields: ['attachImage', 'rich', 'browsing', 'stickers', 'local', 'folder', 'maxImages', 'archive', 'archiveFolder'] },
+  { title: '浏览与互动', fields: ['social', 'replyOwn', 'commentFriends', 'like', 'friendChance', 'ownerChance', 'maxPerDay', 'intervalMin', 'awakeFrom', 'awakeTo'] },
+]
+
 export { config } from './config.js'
 export const name = 'QQ 空间'
 

@@ -1,7 +1,9 @@
 import { Schema } from '@aurabot/plugin-api'
 
 const level = (label: string) =>
-  Schema.union(['off', 'owner', 'all'] as const).default('owner').description(label)
+  Schema.union<string | { value: string; label: string }>([
+    { value: 'off', label: '关闭' }, { value: 'owner', label: '仅主人' }, { value: 'all', label: '所有人' },
+  ]).default('owner').description(label)
 
 export const config = Schema.object({
   api: Schema.boolean().default(true).description('开放协议扩展接口（qq_api_find / qq_api_call）'),

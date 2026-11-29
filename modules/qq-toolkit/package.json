@@ -1,6 +1,6 @@
 {
   "name": "qq-toolkit",
-  "version": "2.0.0-beta.2",
+  "version": "2.0.0-beta.3",
   "description": "QQ 专属工具：协议扩展接口、群管、资料修改、好友与加群申请",
   "type": "module",
   "license": "MIT",
@@ -18,12 +18,7 @@
     "platforms": [
       "qq"
     ],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/qq-toolkit-v2.0.0-beta.2/qq-toolkit-v2.0.0-beta.2.zip",
-      "sha256": "e1df717bed170555c9bdf42ffd1ea1e00007a97e3a028867ef954022b1f6a835",
-      "size": 27624
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "build": "node build.mjs",

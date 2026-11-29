@@ -8,6 +8,13 @@ import { frames } from './frames.js'
 import { sharing } from './share.js'
 import { browse } from './browse.js'
 
+export const configSections = [
+  { title: '账号', fields: ['cookie'] },
+  { title: '浏览节奏', fields: ['autoBrowse', 'intervalHours', 'maxRunsPerDay', 'perRun', 'offpeak'] },
+  { title: '选片与画面', fields: ['keywords', 'minViews', 'maxAgeDays', 'vision', 'visionFrames', 'shotLibrary'] },
+  { title: '分享与审批', fields: ['destinations', 'shareLimit', 'pendingHours', 'queueLimit', 'shareHistory'] },
+]
+
 export { config } from './settings.js'
 export const name = '哔哩哔哩'
 export function apply(ctx: Ctx) {

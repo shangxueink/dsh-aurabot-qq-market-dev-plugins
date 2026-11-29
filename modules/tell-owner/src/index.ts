@@ -10,7 +10,9 @@ export const name = '转告主人反馈'
 export const config = Schema.object({
   privateEnabled: Schema.boolean().default(true).title('接受私聊反馈'),
   ownerPrivateEnabled: Schema.boolean().default(false).title('接受主人私聊测试'),
-  forwardMode: Schema.union(['natural-sign', 'natural']).default('natural-sign').title('转发署名'),
+  forwardMode: Schema.union<string | { value: string; label: string }>([
+    { value: 'natural-sign', label: '附发起人署名' }, { value: 'natural', label: '不附署名' },
+  ]).default('natural-sign').title('转发署名'),
   perUserPerDay: Schema.natural().min(1).max(10).default(2).title('每人每日上限'),
 })
 const sameAccount = (a: Target, b: Target) => a.platform === b.platform && a.botId === b.botId

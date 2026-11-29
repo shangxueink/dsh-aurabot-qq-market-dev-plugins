@@ -66,7 +66,7 @@ function esc(text: string): string {
 
 export const name = '语音点歌'
 export const config = Schema.object({
-  source: Schema.union(['both', 'bilibili', 'netease']).default('both').title('搜索来源'),
+  source: Schema.union<string | { value: string; label: string }>(Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label }))).default('both').title('搜索来源'),
   targetMinutes: Schema.natural().min(4).max(30).default(10).title('最长时长（分钟）'),
   ownerOnly: Schema.boolean().default(false).title('仅主人可用'),
   commandEnabled: Schema.boolean().default(false).title('注册点歌指令'),

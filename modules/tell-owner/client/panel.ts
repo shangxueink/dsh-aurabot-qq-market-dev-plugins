@@ -19,10 +19,6 @@ export default function TellOwnerPanel(props: PanelProps) {
   var busyState = React.useState('');
   var busy = busyState[0];
   var setBusy = busyState[1];
-  var savingState = React.useState(false);
-  var saving = savingState[0];
-  var setSaving = savingState[1];
-
   function load() {
     call('/board')
       .then(function (r) {
@@ -33,18 +29,6 @@ export default function TellOwnerPanel(props: PanelProps) {
   }
 
   React.useEffect(function () { load(); }, []);
-
-  function saveLimit(n: number) {
-    setPerUser(n);
-    setSaving(true);
-    call('/set-limit', { perUserPerDay: n })
-      .then(function (r) {
-        toast((r && r.message) || (r && r.ok ? '已保存' : '保存失败'), r && r.ok ? 'ok' : 'err');
-        if (r && typeof r.perUserPerDay === 'number') setPerUser(r.perUserPerDay);
-        setSaving(false);
-      })
-      .catch(function (e) { toast(e.message, 'err'); setSaving(false); });
-  }
 
   function doReset(userId: string) {
     setBusy(userId);
@@ -59,19 +43,6 @@ export default function TellOwnerPanel(props: PanelProps) {
 
   var thStyle = { padding: '8px 6px', borderBottom: '2px solid #ddd', whiteSpace: 'nowrap', textAlign: 'left' };
   var tdStyle = { padding: '8px 6px', verticalAlign: 'top', maxWidth: 320 };
-
-  var limitRow = h(ui.Row, {
-    label: '每个用户每天最多几条',
-    hint: '按用户算（不分群、不分私聊），当天超过就不让再提交。拖动滑块调整（1~10，默认 2）',
-  },
-    h(ui.Range, {
-      min: 1, max: 10, step: 1, value: perUser,
-      onChange: function (v: number) { saveLimit(v); },
-      fmt: function (v: number) { return v + ' 条'; },
-    }),
-    saving ? h('span', { className: 'ab-small ab-muted' }, ' 保存中…') : null);
-
-  var limitCard = h(ui.Card, { title: '每日限额', desc: '限制每个人每天能给主人带几句话。' }, limitRow);
 
   var title = '反馈次数看板';
   var desc = '按发起人汇总：谁、在哪个群、反馈了什么主题、今天已经反馈几次。每人每天上限 ' +
@@ -122,6 +93,5 @@ export default function TellOwnerPanel(props: PanelProps) {
   }
 
   return h('div', { className: 'ab-grid' },
-    limitCard,
     h(ui.Card, { title: title, desc: desc }, body));
 }
