@@ -24,8 +24,8 @@
     "reloadOnConfig": true,
     "artifact": {
       "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/reverse-gif-v1.0.1/reverse-gif-v1.0.1.zip",
-      "sha256": "00312d413e3ee7876cbf8720fb5f06e4c73b7c2bf89112371972f0987f4cfcb7",
-      "size": 5491
+      "sha256": "cd7870f4cf9f48e4f0a0cd8970bbd70984871cbc2587a2dd8cf383ef5715e28d",
+      "size": 5475
     }
   },
   "scripts": {

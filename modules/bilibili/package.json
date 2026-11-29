@@ -22,8 +22,8 @@
     "panel": "./dist/panel.js",
     "artifact": {
       "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/bilibili-v2.0.0-beta.5/bilibili-v2.0.0-beta.5.zip",
-      "sha256": "e35c9747c2f2990ef1db300e0188e39348e2b3ff87b4f30488a81978af9d869d",
-      "size": 22590
+      "sha256": "b45f6c1b697be153f78325cfad2fcf3dcf7d1c46fbadbc11987952f0cca263aa",
+      "size": 22533
     }
   },
   "scripts": {

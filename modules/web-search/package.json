@@ -24,8 +24,8 @@
     "reloadOnConfig": true,
     "artifact": {
       "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/web-search-v1.0.1/web-search-v1.0.1.zip",
-      "sha256": "34a381eec07bfaa956663279262fe1aa4e4cd3657a1a88deae488fdd60e68465",
-      "size": 4985
+      "sha256": "a44f8e5891ec740ce6657e97750d3bec020b8ae06f79a90718d0868be89e3e96",
+      "size": 4969
     }
   },
   "scripts": {
