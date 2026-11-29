@@ -1,6 +1,6 @@
 {
   "name": "qzone",
-  "version": "2.0.0-beta.3",
+  "version": "2.0.0-beta.4",
   "description": "按 QQ 机器人账号写空间日记、回复评论并浏览好友动态",
   "type": "module",
   "license": "MIT",
@@ -21,9 +21,9 @@
     "reloadOnConfig": true,
     "panel": "./dist/panel.js",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/qzone-v2.0.0-beta.3/qzone-v2.0.0-beta.3.zip",
-      "sha256": "071c1ec3be59cf616822d8d7c37f42636d7053d1fc114abe3c2da05fa9b01dbf",
-      "size": 30695
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/qzone-v2.0.0-beta.4/qzone-v2.0.0-beta.4.zip",
+      "sha256": "745bd4371cb507c3150e2d2d4adf2c471c7a7678a1fa711d8ca85a4089e3d17a",
+      "size": 30778
     }
   },
   "scripts": {

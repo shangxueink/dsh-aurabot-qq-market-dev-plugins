@@ -9,6 +9,7 @@ export { config } from './config.js'
 export const name = 'QQ 空间'
 
 export function apply(ctx: Ctx) {
+  const requests = 'body' in ctx.server ? ctx.server as typeof ctx.server & Pick<Ctx['http'], 'body' | 'query' | 'send'> : ctx.http
   let active = true
   ctx.effect(() => {
     active = false
@@ -110,10 +111,10 @@ export function apply(ctx: Ctx) {
   const assets = createAssets(ctx)
   ctx.server.get('/diary/image', (req, res) => {
     try {
-      const bytes = assets.read(ctx.http.query(req).id)
-      ctx.http.send(res, 200, bytes, ctx.media.inspect(bytes).mime)
+      const bytes = assets.read(requests.query(req).id)
+      requests.send(res, 200, bytes, ctx.media.inspect(bytes).mime)
     } catch {
-      ctx.http.send(res, 404, '', 'text/plain')
+      requests.send(res, 404, '', 'text/plain')
     }
   })
   ctx.server.get('/privacy', () => ({ ok: true, ...audience(requireAccount().selected.settings()) }))
@@ -123,10 +124,10 @@ export function apply(ctx: Ctx) {
   }))
   ctx.server.post('/diary/preview', () => requireAccount().diary.write(true))
   ctx.server.post('/diary/run', async (req) =>
-    requireAccount().diary.write(false, (await ctx.http.body(req)).visibility),
+    requireAccount().diary.write(false, (await requests.body(req)).visibility),
   )
   ctx.server.post('/diary/delete', async (req) =>
-    requireAccount().diary.remove(String((await ctx.http.body(req)).tid || '')),
+    requireAccount().diary.remove(String((await requests.body(req)).tid || '')),
   )
   ctx.server.post('/diary/sync', () => requireAccount().diary.syncHistory())
   ctx.server.post('/social/run', () => requireAccount().social.run())

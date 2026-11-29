@@ -19,6 +19,7 @@ const maxAttachment = 8 * 1024 * 1024
 type Inbound = Pick<Session, 'target' | 'userId' | 'userName' | 'messageId' | 'content' | 'elements'>
 
 export function apply(ctx: Ctx) {
+  const requests = 'body' in ctx.server ? ctx.server as typeof ctx.server & Pick<Ctx['http'], 'body'> : ctx.http
   const store = new TicketStore({ dir: ctx.dataDir('tickets-v2') })
   const recent = new Map<string, Inbound>()
   const pending = new Set<string>()
@@ -136,13 +137,13 @@ export function apply(ctx: Ctx) {
     return { ok: true, rows: store.userSummaries(start, end), perUserPerDay: limit(), minLimit: 1, maxLimit: 10 }
   })
   ctx.server.post('/set-limit', async req => {
-    const n = Number((await ctx.http.body(req)).perUserPerDay)
+    const n = Number((await requests.body(req)).perUserPerDay)
     if (!Number.isInteger(n) || n < 1 || n > 10) return { ok: false, message: '请输入 1 至 10 的整数' }
     ctx.updateConfig({ perUserPerDay: n })
     return { ok: true, perUserPerDay: n }
   })
   ctx.server.post('/reset', async req => {
-    const { userId } = await ctx.http.body(req)
+    const { userId } = await requests.body(req)
     if (!store.all().some(t => submitterKey(t.target, t.userId) === userId)) return { ok: false, message: '找不到此账号下的发起人' }
     store.resetUser(userId)
     return { ok: true, message: '已重置今日次数' }

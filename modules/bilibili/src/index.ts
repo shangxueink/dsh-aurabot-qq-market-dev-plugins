@@ -11,6 +11,7 @@ import { browse } from './browse.js'
 export { config } from './settings.js'
 export const name = '哔哩哔哩'
 export function apply(ctx: Ctx) {
+  const requests = 'body' in ctx.server ? ctx.server as typeof ctx.server & Pick<Ctx['http'], 'body'> : ctx.http
   const stop = new AbortController(),
     cookie = String(ctx.config.cookie || '')
   ctx.effect(() => stop.abort())
@@ -93,7 +94,7 @@ export function apply(ctx: Ctx) {
   ctx.server.get('/account', () => api.account())
   ctx.server.post('/browse', () => duty.run(true))
   ctx.server.post('/decide', async (req) => {
-    const { id, accept } = await ctx.http.body(req)
+    const { id, accept } = await requests.body(req)
     if (typeof accept !== 'boolean') throw Error('请选择同意或跳过')
     return share.decide(String(id), accept)
   })
