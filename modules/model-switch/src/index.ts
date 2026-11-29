@@ -20,7 +20,9 @@ export function apply(ctx: Ctx) {
   ctx.command(command + ' [choice:text]').alias('模型', '换模型').action(async ({ session, args }) => {
     const { bot, target } = session
     const selfId = bot.selfId
-    const current = () => !lifetime.signal.aborted && ctx.bots.get(bot.id, bot.platform) === bot && bot.selfId === selfId && bot.status === 'online'
+    const connection = ctx.bots.get(bot.id, bot.platform)
+    const current = () => !lifetime.signal.aborted && connection?.selfId === selfId && connection?.status === 'online'
+      && ctx.bots.get(bot.id, bot.platform) === connection && bot.selfId === selfId && bot.status === 'online'
     if (!current()) return
     if (!permitted(session)) return session.send('当前会话没有切换模型的权限。')
     const model = ctx.llm.config.model

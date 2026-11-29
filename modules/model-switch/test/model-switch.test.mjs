@@ -9,8 +9,10 @@ test('自定义指令只允许主人修改当前账号的当前会话，卸载�
   let run, dispose, owner = false
   const writes = []
   const model = { list: async () => [selected], set: (...args) => writes.push(args), get: () => null }
+  // SDK 返回当前作用域的机器人代理；会话持有原始连接。
+  const scopedBot = new Proxy(bot, {})
   const session = { bot, target, isPrivate: false, async send() {} }
-  apply({ config: { command: '选模型', groupChats: true }, bots: { get: () => bot }, isOwner: () => owner,
+  apply({ config: { command: '选模型', groupChats: true }, bots: { get: () => scopedBot }, isOwner: () => owner,
     llm: { config: { model } }, effect(fn) { dispose = fn }, command(signature) {
       assert.equal(signature, '选模型 [choice:text]')
       return { alias() { return this }, action(fn) { run = fn } }
