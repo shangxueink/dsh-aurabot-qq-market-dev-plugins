@@ -22,8 +22,8 @@
     "panel": "./dist/panel.js",
     "artifact": {
       "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/qzone-v2.0.0-beta.4/qzone-v2.0.0-beta.4.zip",
-      "sha256": "745bd4371cb507c3150e2d2d4adf2c471c7a7678a1fa711d8ca85a4089e3d17a",
-      "size": 30778
+      "sha256": "6b4384030eac6866cf254462e5dc4c88b9e9f9c88e24d6b8ca686cb40e7b987e",
+      "size": 30726
     }
   },
   "scripts": {

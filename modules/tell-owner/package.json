@@ -26,8 +26,8 @@
     "reloadOnConfig": true,
     "artifact": {
       "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/tell-owner-v2.0.0-beta.3/tell-owner-v2.0.0-beta.3.zip",
-      "sha256": "954e81ae6604ddc6bbcddd6b250aeafc9d934a98367b91e448b5d07fbf302f1e",
-      "size": 11765
+      "sha256": "e723967942ee48371d587a932f879c72b41e280eaaf679999a7e3f9e8d59468c",
+      "size": 11752
     }
   },
   "scripts": {
