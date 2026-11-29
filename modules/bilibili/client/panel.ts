@@ -11,12 +11,17 @@ declare const React: {
 declare const ui: { Card: unknown; Btn: unknown; Row: unknown }
 declare const h: (type: unknown, props: object | null, ...children: unknown[]) => unknown
 declare const call: <T>(path: string, body?: object) => Promise<T & { ok?: boolean; message?: string }>
-export default function BilibiliPanel({ toast }: { toast(message: string, kind?: string): void }) {
+export default function BilibiliPanel({ toast, running = true }: { running?: boolean; toast(message: string, kind?: string): void }) {
   const [state, setState] = React.useState<State | null>(null)
   const [account, setAccount] = React.useState('')
   const [busy, setBusy] = React.useState(false)
-  const read = () => call<State>('/state')
+  const read = async () => {
+    const result = await call<State>('/state')
+    if (result.ok === false) throw Error(result.message || '读取浏览记录失败')
+    return result
+  }
   React.useEffect(() => {
+    if (!running) return () => {}
     let mounted = true
     read()
       .then((s) => {
@@ -28,7 +33,7 @@ export default function BilibiliPanel({ toast }: { toast(message: string, kind?:
     return () => {
       mounted = false
     }
-  }, [])
+  }, [running])
   async function act(path: string, body?: object) {
     if (busy) return
     setBusy(true)
@@ -44,6 +49,7 @@ export default function BilibiliPanel({ toast }: { toast(message: string, kind?:
       setBusy(false)
     }
   }
+  if (!running) return h(ui.Card, { title: '账号与浏览' }, '启用后可检查登录、查看浏览记录和审批分享。')
   const button = (label: string, fn: () => unknown) =>
     h(ui.Btn, { small: true, disabled: busy, onClick: fn }, label)
   return h(

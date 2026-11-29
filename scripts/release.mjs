@@ -130,6 +130,7 @@ async function buildAndPackage(dir, pkg) {
   const metadata = { ...pkg.aurabot }
   delete metadata.artifact
   if (settings?.length) metadata.settings = settings
+  if (entry.configSections?.length) metadata.configSections = entry.configSections
   files.set('package.json', Buffer.from(JSON.stringify({ ...pkg, aurabot: metadata }, null, 2) + '\n'))
   const buffer = makeZip(files)
 

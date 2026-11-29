@@ -1,6 +1,6 @@
 {
   "name": "qzone",
-  "version": "2.0.0-beta.6",
+  "version": "2.0.0-beta.7",
   "description": "按 QQ 机器人账号写空间日记、回复评论并浏览好友动态",
   "type": "module",
   "license": "MIT",

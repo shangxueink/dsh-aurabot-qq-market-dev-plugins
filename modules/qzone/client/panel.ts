@@ -31,18 +31,20 @@ interface State extends Result {
 }
 declare const call: <T extends Result = Result>(path: string, body?: object) => Promise<T>
 interface Props {
+  running?: boolean
   toast(message: string, kind?: string): void
   id?: string
   module?: { id: string }
 }
 
-export default function QzonePanel({ toast }: Props) {
+export default function QzonePanel({ toast, running = true }: Props) {
   const [state, setState] = React.useState<State | null>(null)
   const [draft, setDraft] = React.useState<Result | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [pending, setPending] = React.useState('')
   const load = async () => setState(await call<State>('/state'))
   React.useEffect(() => {
+    if (!running) return
     let active = true
     call<State>('/state')
       .then((s) => {
@@ -52,7 +54,7 @@ export default function QzonePanel({ toast }: Props) {
     return () => {
       active = false
     }
-  }, [])
+  }, [running])
   async function act(path: string, body: object = {}) {
     if (busy) return
     setBusy(true)
@@ -72,6 +74,7 @@ export default function QzonePanel({ toast }: Props) {
   }
   const btn = (label: string, fn: () => unknown) =>
     h(ui.Btn, { small: true, onClick: fn, disabled: busy }, label)
+  if (!running) return h(ui.Card, { title: '空间日记' }, '启用后可预览日记和查看发布记录。')
   if (!state?.online)
     return h(ui.Card, { title: 'QQ 空间' }, state ? '等待所选 QQ Bot 上线' : '正在读取账号状态…')
   return h(
