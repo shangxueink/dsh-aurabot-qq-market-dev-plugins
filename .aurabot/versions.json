@@ -8,5 +8,6 @@
   "webqq": "2.0.0-beta.5",
   "reverse-gif": "1.0.2",
   "web-search": "1.0.1",
-  "commands": "2.0.0-beta.5"
+  "commands": "2.0.0-beta.5",
+  "database-jsonl": "1.0.0"
 }
