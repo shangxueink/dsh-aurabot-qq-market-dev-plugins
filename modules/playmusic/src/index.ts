@@ -90,7 +90,7 @@ export function apply(ctx: Ctx) {
     createHash('sha256').update(ctx.dataDir()).digest('hex').slice(0, 24))
   const cache = new PlayCache(root)
   const toolAllowed = (target?: Target): target is Target => Boolean(target &&
-    (!s().ownerOnly || (target.type === 'private' && ctx.isOwner(target.id, target.platform, target.botId))))
+    (!s().ownerOnly || (target.type === 'private' && (ctx.services.get('identity-directory')?.level({kind:'user', id:String(target.id), platform:target.platform, botId:target.botId}) >= 4))))
 
   /** 校验并取当前生效的参数（会夹到合法范围）。 */
   function effective(): { source: PlaySource; targetSec: number } {
@@ -271,7 +271,7 @@ export function apply(ctx: Ctx) {
   const command = String(s().commandName || 'music').trim().replace(/^[/／]/, '')
   if (s().commandEnabled && /^[\w-]+$/.test(command)) {
     ctx.command(command + ' [song:text]').description('搜索歌曲并发送语音').action(async ({ session, args }) => {
-      if (s().ownerOnly && !ctx.isOwner(session)) return
+      if (s().ownerOnly && !(session.authority >= 4)) return
       const song = args.trim()
       if (!song) return session.send('点歌用法：/' + command + ' 歌名（可带歌手）')
       await session.send('正在找《' + song + '》的原唱…')

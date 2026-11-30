@@ -214,11 +214,15 @@ function makeEnv(settingsPatch = {}) {
   const targetOf = chat => ({ platform: 'sandbox', botId: 'music-bot', id: String(chat.kind === 'private' ? chat.userId : (chat.groupId || GROUP)), type: chat.kind })
   const ctx = {
     config: settingsPatch, logger: { info() {}, warn() {} }, tempDir: () => join(dir, 'temp'), dataDir: (...parts) => join(dir, ...parts),
-    isOwner: x => String(x?.userId || x) === String(OWNER),
+    services: {get: () => ({level: ({id}) => String(id) === String(OWNER) ? 4 : 1})},
     tool: fn => toolBuilders.push(fn), defineTool: x => x, rule: fn => rules.push(fn),
     command: name => ({ description: () => ({ action: fn => commands.set(name.split(' ')[0], fn) }) }),
     server: { get: (path, fn) => routes.set(path, fn) },
-    bots: { get: () => ({ supports: cap => cap === 'voice' }) },
+    bots: { get: (botId, platform) => ({
+      supports: cap => cap === 'voice',
+      async sendPrivateMessage(id, voice) { sentVoices.push({target:{type:'private', botId, platform, id}, voice}); return 'receipt' },
+      async sendMessage(id, voice) { sentVoices.push({target:{type:'group', botId, platform, id}, voice}); return 'receipt' },
+    }) },
     sendTo: async (target, voice) => { sentVoices.push({ target, voice }); return 'receipt' },
     text: { sent: Boolean },
   }
@@ -229,9 +233,10 @@ function makeEnv(settingsPatch = {}) {
   const toolNamed = (chat, level, name) => toolsFor(chat, level).find(t => t.name === name)
   async function feedMessage(msg) {
     const [, name, args] = /^\/(\w+)\s*(.*)$/.exec(msg.text) || []
-    if (!commands.has(name) || (ctx.config.ownerOnly && !ctx.isOwner(msg))) return false
+    const authority = String(msg.userId) === String(OWNER) ? 4 : 1
+    if (!commands.has(name) || (ctx.config.ownerOnly && authority < 4)) return false
     const send = async text => sentTexts.push({ text })
-    await commands.get(name)({ args, session: { ...msg, target: targetOf(msg), send } })
+    await commands.get(name)({ args, session: { ...msg, authority, target: targetOf(msg), send } })
     return true
   }
   return { dir, exported, sentVoices, sentTexts, toolsFor, toolNamed, rules, routes, feedMessage }
