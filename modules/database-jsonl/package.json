@@ -1,6 +1,6 @@
 {
-  "name": "@shangxueink/database-jsonl",
-  "version": "1.1.0",
+  "name": "@aurabot-plugin/database-jsonl",
+  "version": "2.0.0",
   "description": "以 JSONL 事务日志保存 AuraBot 插件数据。支持与 SQLite 校验迁移。",
   "type": "module",
   "license": "MIT",
@@ -12,7 +12,7 @@
       "*"
     ],
     "category": "manage",
-    "minPluginVersion": "2.0.0-beta.22",
+    "minPluginVersion": "2.0.0-beta.23",
     "capabilities": [
       "filesystem"
     ],
