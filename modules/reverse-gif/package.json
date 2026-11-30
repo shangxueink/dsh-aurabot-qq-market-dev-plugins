@@ -1,6 +1,6 @@
 {
   "name": "reverse-gif",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "发送「倒放GIF」后上传动图，通过 FFmpeg 倒放并以图片回复。",
   "type": "module",
   "private": true,
@@ -21,12 +21,7 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/reverse-gif-v1.0.1/reverse-gif-v1.0.1.zip",
-      "sha256": "cd7870f4cf9f48e4f0a0cd8970bbd70984871cbc2587a2dd8cf383ef5715e28d",
-      "size": 5475
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
