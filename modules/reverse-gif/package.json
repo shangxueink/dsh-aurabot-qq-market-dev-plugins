@@ -1,6 +1,6 @@
 {
-  "name": "@shangxueink/reverse-gif",
-  "version": "1.0.3",
+  "name": "@aurabot-plugin/reverse-gif",
+  "version": "1.0.4",
   "description": "发送「倒放GIF」后上传动图，通过 FFmpeg 倒放并以图片回复。",
   "type": "module",
   "private": true,
@@ -15,7 +15,7 @@
       "filesystem",
       "process"
     ],
-    "minPluginVersion": "2.0.0-beta.22",
+    "minPluginVersion": "2.0.0-beta.23",
     "api": 2,
     "platforms": [
       "*"
