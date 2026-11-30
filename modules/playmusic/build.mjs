@@ -1,28 +1,25 @@
-// src/*.ts → lib/（后台），client/*.ts → dist/（面板）。
-// 面板在宿主里是 `new Function(body)` 跑的，所以 dist/panel.js 必须是「函数体 + return」而不是模块。
-
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
 
-const ROOT = dirname(fileURLToPath(import.meta.url))
-const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc')
-if (!existsSync(TSC)) throw new Error('没装依赖：先在模块目录跑 npm install')
-
-rmSync(join(ROOT, 'lib'), { recursive: true, force: true })
-rmSync(join(ROOT, 'dist'), { recursive: true, force: true })
-
-execFileSync(process.execPath, [TSC, '-p', join(ROOT, 'tsconfig.json')], { stdio: 'inherit' })
-
-if (existsSync(join(ROOT, 'client', 'panel.ts'))) {
-  execFileSync(process.execPath, [TSC, '-p', join(ROOT, 'tsconfig.client.json')], { stdio: 'inherit' })
-  const out = join(ROOT, 'dist', 'panel.js')
-  const code = readFileSync(out, 'utf8')
-  if (!/^export default function /m.test(code)) {
-    throw new Error('client/panel.ts 必须以 `export default function Panel(props) {...}` 的形式导出面板')
-  }
-  writeFileSync(out, code.replace(/^export default function /m, 'return function '))
+const root = fileURLToPath(new URL('.', import.meta.url))
+const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
+for (const project of ['tsconfig.json', 'tsconfig.client.json']) {
+  execFileSync(process.execPath, [tsc, '-p', project], { cwd: root, stdio: 'inherit' })
 }
 
-console.log('[build] src → lib，client → dist 完成')
+// AuraBot invokes the bundle as a function body with React, ui and call in scope.
+await build({
+  absWorkingDir: root,
+  entryPoints: ['client/client.ts'],
+  outfile: 'dist/panel.js',
+  bundle: true,
+  format: 'iife',
+  globalName: 'AuraPanel',
+  footer: { js: 'return AuraPanel.default;' },
+  loader: { '.css': 'text' },
+  platform: 'browser',
+  target: 'es2022',
+  charset: 'utf8',
+})

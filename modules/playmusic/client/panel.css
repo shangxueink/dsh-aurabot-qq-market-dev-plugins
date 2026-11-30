@@ -1,0 +1,8 @@
+.playmusic-panel .program-ready {
+  color: var(--ab-ok);
+  overflow-wrap: anywhere;
+}
+
+.playmusic-panel .program-missing {
+  color: var(--ab-err);
+}
