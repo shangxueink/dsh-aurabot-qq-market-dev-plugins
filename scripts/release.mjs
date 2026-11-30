@@ -134,7 +134,7 @@ async function buildAndPackage(dir, pkg) {
   files.set('package.json', Buffer.from(JSON.stringify({ ...pkg, aurabot: metadata }, null, 2) + '\n'))
   const buffer = makeZip(files)
 
-  const tag = `${pkg.name.replace('/', '-')}-v${pkg.version}`
+  const tag = `${pkg.name.replace(/^@/, '').replace('/', '-')}-v${pkg.version}`
   const file = `${tag}.zip`
   mkdirSync(DIST, { recursive: true })
   writeFileSync(join(DIST, file), buffer)
@@ -162,7 +162,7 @@ async function main() {
 
     const pkg = readJson(pkgPath)
     seen.add(pkg.name)
-    const tag = pkg.name.replace('/', '-') + '-v' + pkg.version
+    const tag = pkg.name.replace(/^@/, '').replace('/', '-') + '-v' + pkg.version
     const asset = pkg.aurabot?.artifact
     const publishedUrl = 'https://github.com/' + REPO + '/releases/download/' + tag + '/' + tag + '.zip'
     if (!DRY && state[pkg.name] === pkg.version && asset?.url === publishedUrl &&
@@ -177,7 +177,7 @@ async function main() {
     // 写进去的 URL 会缺 GITHUB_REPOSITORY（变成 https://github//…），
     // 状态文件被提前记上版本还会让下一次真正的 CI 直接跳过这个版本。
     if (DRY) {
-      const manifestPath = join(DIST,'manifests',pkg.name,'package.json')
+      const manifestPath = join(DIST,'manifests',entry.name,'package.json')
       const artifact = { url: 'https://preview.invalid/' + result.file, sha256: result.sha256, size: result.size }
       writeJson(manifestPath, { ...pkg, aurabot: { ...pkg.aurabot, artifact } })
       preview.push(JSON.stringify({ url: manifestPath, owner }))
