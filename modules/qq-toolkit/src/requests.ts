@@ -56,7 +56,7 @@ export function useRequests(ctx: Ctx) {
     const owners = (ctx.root.config.owners || []) as Array<{ platform?: string; userId?: string; botId?: string }>
     const owner = owners.find((item) => item.platform === 'qq' && (!item.botId || item.botId === bot.id))
     if (owner?.userId)
-      ctx.sendTo({ platform: 'qq', botId: bot.id, type: 'private', id: String(owner.userId) }, text)
+      bot.sendPrivateMessage(String(owner.userId), text)
         .catch((error) => ctx.logger.warn('发送申请通知失败', error.message))
   }
 

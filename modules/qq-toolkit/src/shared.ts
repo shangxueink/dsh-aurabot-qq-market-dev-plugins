@@ -34,3 +34,7 @@ export const fail = (message: string) => ({ ok: false, message })
 export const done = (message: string) => ({ ok: true, message })
 export const textBlocks = (_args: unknown, value: unknown) => [{ type: 'text', text: (value as { message?: string })?.message || '' }]
 export const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) + '…' : text)
+
+export function sendTo(bot: Bot, target: Target, content: unknown) {
+  return target.type === 'private' ? bot.sendPrivateMessage(target.id, content) : bot.sendMessage(target.id, content)
+}

@@ -1,5 +1,5 @@
 import type { Ctx } from '@aurabot/plugin-api'
-import { done, fail, resolve } from './shared.js'
+import { done, fail, resolve, sendTo } from './shared.js'
 
 const TYPES = ['share', 'music', 'location', 'contact', 'dice', 'rps']
 type Args = Record<string, unknown>
@@ -62,7 +62,7 @@ export function useCards(ctx: Ctx) {
         const card = cardSegment(args)
         if ('error' in card) return fail(card.error)
         if (!ctx.root.config.enabled) return fail('总开关关着，没发')
-        const receipt = await ctx.sendTo(where.target, h('qq:card', card))
+        const receipt = await sendTo(where.bot, where.target, h('qq:card', card))
         return ctx.text.sent(receipt) ? done('卡片发出去了') : fail('卡片没发出去')
       },
     }]

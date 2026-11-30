@@ -10,10 +10,14 @@ import { extractAudio } from './audio/ffmpeg.js'
 import { PlayCache, cacheKey, type PlaySource } from './cache/store.js'
 import { resolveProxy } from './utils/fetch-race.js'
 
-import { Schema, h, type Ctx as LegacyContext, type Target } from '@aurabot/plugin-api'
+import { Schema, h, type Ctx, type Target } from '@aurabot/plugin-api'
 import { readFile } from 'node:fs/promises'
 
-type Ctx = LegacyContext & { readonly signal?: AbortSignal }
+function sendTo(ctx: Ctx, target: Target, content: unknown) {
+  const bot = ctx.bots.get(target.botId, target.platform)
+  if (!bot) throw Error('点歌使用的机器人已离线')
+  return target.type === 'private' ? bot.sendPrivateMessage(target.id, content) : bot.sendMessage(target.id, content)
+}
 
 interface Settings {
   source: PlaySource
@@ -255,7 +259,7 @@ export function apply(ctx: Ctx) {
         downloads.add(job)
         void playSong(ctx, cache, target, platform, key, String(args?.title || ''), effective)
           .then(async result => {
-            if (!result.ok && !ctx.signal?.aborted) await ctx.sendTo(target, h.text(result.message))
+            if (!result.ok && !ctx.signal?.aborted) await sendTo(ctx, target, h.text(result.message))
           })
           .catch(error => ctx.logger.warn('后台点歌失败', String(error)))
           .finally(() => downloads.delete(job))
@@ -372,6 +376,6 @@ async function sendVoice(ctx: Ctx, target: Target, file: string, title?: string)
   ctx.signal?.throwIfAborted()
   const bytes = await readFile(file)
   ctx.signal?.throwIfAborted()
-  const receipt = await ctx.sendTo(target, h.voice('data:audio/mpeg;base64,' + bytes.toString('base64'), { name: title || '点歌' }))
+  const receipt = await sendTo(ctx, target, h.voice('data:audio/mpeg;base64,' + bytes.toString('base64'), { name: title || '点歌' }))
   return ctx.text.sent(receipt)
 }

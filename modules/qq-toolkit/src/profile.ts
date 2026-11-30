@@ -1,5 +1,5 @@
 import type { Ctx, Element, ToolSpec } from '@aurabot/plugin-api'
-import { done, fail, permits, resolve, visible, type Where } from './shared.js'
+import { done, fail, permits, resolve, visible, type Where, sendTo } from './shared.js'
 
 const NICK_MAX = 36
 const SIGN_MAX = 80
@@ -99,7 +99,7 @@ export function useProfile(ctx: Ctx) {
           if (!ctx.turnFromOwner(where.sessionId)) return { ok: false, sent: false, message: '只有主人私聊时才能发送我的头像' }
           try {
             const bytes = await ctx.media.download(avatarUrl(bot.selfId), AVATAR_BYTES)
-            const receipt = await ctx.sendTo(target, h.image('base64://' + bytes.toString('base64')))
+            const receipt = await sendTo(where.bot, target, h.image('base64://' + bytes.toString('base64')))
             if (!ctx.text.sent(receipt)) return { ok: false, sent: false, message: '没有收到发送确认，请检查连接；不要重复发送' }
             return { ok: true, sent: true, message: '当前头像已发给主人，不要再用链接或 Markdown 重复发图' }
           } catch (error) {
