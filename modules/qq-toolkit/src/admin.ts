@@ -44,11 +44,11 @@ export function createRoles(ctx: Ctx) {
 type Roles = ReturnType<typeof createRoles>
 const ACTIONS = ['ban', 'unban', 'whole_ban', 'whole_unban', 'kick', 'title', 'notice'] as const
 type Action = (typeof ACTIONS)[number]
-interface Args { action?: Action; group_id?: string; user_id?: string; minutes?: number; text?: string }
+interface Args { action?: Action; group_id?: string; user_id?: string; minutes?: number; seconds?: number; text?: string }
 
 export async function runAdmin(ctx: Ctx, roles: Roles, where: Where, args: Args) {
   const { bot, target } = where
-  if (!ctx.turnFromOwner(where.sessionId)) return fail('只有主人能让我做群管操作')
+  if (!((where.session?.authority ?? 0) >= 4)) return fail('只有主人能让我做群管操作')
   const cfg = ctx.root.config
   const groupId = String(args.group_id || (target.type === 'group' ? target.id : '')).replace(/\D/g, '')
   if (!groupId) return fail('不知道是哪个群')
@@ -58,14 +58,13 @@ export async function runAdmin(ctx: Ctx, roles: Roles, where: Where, args: Args)
   const userId = String(args.user_id || '').replace(/\D/g, '')
   const whole = action === 'whole_ban' || action === 'whole_unban'
   if (!whole && action !== 'notice' && !userId) return fail('要说清楚对谁（QQ 号）')
-  if (userId && ctx.isOwner(userId, 'qq', bot.id) && action !== 'unban' && action !== 'title') return fail('不能对主人做这个')
   const role = await roles.get(bot, groupId, true)
   if (role && !canManage(role)) return fail('我在这个群只是普通成员，没有管理权限')
   if (role === 'admin' && action === 'title') return fail('改专属头衔要群主才行，我只是管理员')
   const group_id = Number(groupId)
   const user_id = Number(userId)
   const calls: Record<Action, [string, Record<string, unknown>]> = {
-    ban: ['set_group_ban', { group_id, user_id, duration: Math.max(1, Number(args.minutes) || 10) * 60 }],
+    ban: ['set_group_ban', { group_id, user_id, duration: Math.max(1, Math.min(2592000, Math.trunc(Number(args.seconds) || (Number(args.minutes) || 10) * 60))) }],
     unban: ['set_group_ban', { group_id, user_id, duration: 0 }],
     whole_ban: ['set_group_whole_ban', { group_id, enable: true }],
     whole_unban: ['set_group_whole_ban', { group_id, enable: false }],
@@ -90,7 +89,7 @@ export function useAdmin(ctx: Ctx) {
   })
   ctx.tool((context) => {
     const where = ctx.config.groupAdmin && resolve(ctx, context)
-    if (!where || !(where.target.type === 'group' || where.owner)) return []
+    if (!where || (where.session?.authority ?? 0) < 4) return []
     return [{
       name: 'qq_group_admin',
       description: '群管理：禁言 / 解禁 / 全体禁言 / 解除全体禁言 / 踢人 / 改头衔 / 发群公告。只有主人要求时才能用；别人要求会被系统拒绝。',
@@ -98,6 +97,7 @@ export function useAdmin(ctx: Ctx) {
         action: { type: 'string', enum: [...ACTIONS], description: 'ban 禁言某人，unban 解除禁言，whole_ban 全体禁言，whole_unban 解除全体禁言，kick 踢出，title 改专属头衔，notice 发公告' },
         group_id: { type: 'string', description: '群号；在群里用时可省略，默认当前群' },
         user_id: { type: 'string', description: '对象 QQ 号（notice、全体禁言不需要）' },
+        seconds: { type: 'integer', minimum: 1, maximum: 2592000, description: '禁言秒数，优先于分钟' },
         minutes: { type: 'integer', description: '禁言分钟数，默认 10' },
         text: { type: 'string', description: '头衔内容或公告内容' },
       },

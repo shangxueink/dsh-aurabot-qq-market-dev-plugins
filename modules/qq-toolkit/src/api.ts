@@ -82,7 +82,7 @@ export function pickParams(action: string, params: Params) {
 }
 
 function tools(ctx: Ctx, where: Where) {
-  const { bot, target, owner } = where
+  const { bot, target } = where
   const groupId = target.type === 'group' ? target.id : undefined
   return [
     {
@@ -94,7 +94,7 @@ function tools(ctx: Ctx, where: Where) {
       execute: async ({ keyword }: { keyword?: string }) => {
         const key = String(keyword || '').trim()
         const hits = Object.entries(QQ_API)
-          .filter(([name, entry]) => (owner || entry[0] === 'open') && (name.includes(key) || entry[2].includes(key)))
+          .filter(([name, entry]) => ((where.session?.authority ?? 0) >= 4 || entry[0] === 'open') && (name.includes(key) || entry[2].includes(key)))
           .slice(0, 12)
         if (!hits.length)
           return { ok: true, matched: false, message: '当前会话的可用接口中没有匹配项。这不是账号状态或功能是否存在的查询结果；同一需求不要反复换同义词重查，无法核实时如实说明。' }
@@ -119,7 +119,7 @@ function tools(ctx: Ctx, where: Where) {
         }
         if (!params || typeof params !== 'object' || Array.isArray(params)) return fail('param 要是 JSON 对象')
         const name = String(action || '')
-        const denied = refusal(name, params as Params, ctx.root.config, owner, groupId)
+        const denied = refusal(name, params as Params, ctx.root.config, (where.session?.authority ?? 0) >= 4, groupId)
         if (denied) return fail(denied)
         const cleaned = cleanParams(name, pickParams(name, params as Params), (text) => ctx.text.clean(text, 'qq_api'))
         if (!cleaned.ok) return fail(cleaned.message!)

@@ -2,6 +2,7 @@ import type { Bot, Ctx, Target, ToolContext } from '@aurabot/plugin-api'
 import type { Config, Permission } from './config.js'
 
 export interface Where extends ToolContext {
+  readonly session?: { readonly authority: number }
   target: Target
   bot: Bot
   owner: boolean

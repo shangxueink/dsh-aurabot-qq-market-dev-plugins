@@ -39,7 +39,7 @@ function host({ owner = true, settings = {}, calls = [], sent = [] } = {}) {
     logger: { info() {}, warn() {}, debug() {} },
   }
   apply(ctx)
-  const tools = (target, sessionId = 's') => factories.flatMap((fn) => fn({ sessionId, level: 'full', target: { platform: 'qq', botId: 'qq-a', ...target } }) || [])
+  const tools = (target, sessionId = 's') => factories.flatMap((fn) => fn({ sessionId, session: {authority: owner ? 4 : 1}, level: 'full', target: { platform: 'qq', botId: 'qq-a', ...target } }) || [])
   const tool = (target, name) => tools(target).find((item) => item.name === name)
   return { ctx, listeners, tools, tool, calls, sent, bot }
 }
@@ -71,12 +71,13 @@ test('接口工具只挂在在线的 QQ 实例上，并真正调用网关', asyn
   assert.deepEqual(calls.at(-1), ['delete_msg', { message_id: 3 }])
 })
 
-test('群管只听主人，不能对主人下手，管理员不能改头衔', async () => {
+test('群管读取发言人权限，支持五秒自禁言并遵守平台角色', async () => {
   const stranger = host({ owner: false })
-  assert.equal((await stranger.tool({ type: 'group', id: '9' }, 'qq_group_admin').execute({ action: 'ban', user_id: '2' })).ok, false)
+  assert.equal(stranger.tool({ type: 'group', id: '9' }, 'qq_group_admin'), undefined)
   const { tool, calls } = host()
   const admin = tool({ type: 'group', id: '9' }, 'qq_group_admin')
-  assert.equal((await admin.execute({ action: 'kick', user_id: '1' })).message, '不能对主人做这个')
+  assert.equal((await admin.execute({ action: 'ban', user_id: '1', seconds:5 })).ok,true)
+  assert.deepEqual(calls.at(-1), ['set_group_ban',{group_id:9,user_id:1,duration:5}])
   assert.equal((await admin.execute({ action: 'title', user_id: '2', text: 'x' })).ok, false)
   assert.equal((await admin.execute({ action: 'ban', user_id: '2', minutes: 5 })).ok, true)
   assert.deepEqual(calls.at(-1), ['set_group_ban', { group_id: 9, user_id: 2, duration: 300 }])
