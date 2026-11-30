@@ -46,6 +46,15 @@ export function apply(ctx: PluginContext) {
       const chat = chatOf(session as SessionLike)
       const revision = ownerAuthorizationRevision(ctx.root.config)
       const owner = ctx.isOwner(session as SessionLike)
+      if (item.name === 'permissions' && /^等级(?:\s|$)/u.test(args.trim())) {
+        if (!session.isPrivate || !owner) return session.send('请在管理员私聊中设置成员等级。')
+        const match = /^等级\s+(\S+)\s+([0-5])$/u.exec(args.trim())
+        if (!match) return session.send('用法：/权限 等级 用户ID 0至3。管理员与拥有者需要验证码绑定。')
+        try {
+          await session.authorize(match[1], Number(match[2]))
+          return session.send('已更新成员等级。')
+        } catch(error) { return session.send(error instanceof Error ? error.message : '授权失败') }
+      }
       let reply
       try { reply = await runBuiltin(item.name, args, chat, {
         getConfig: () => ctx.root.config,

@@ -4,6 +4,7 @@ const { isChatId, ownerId, isOwner, PERM_LEVELS, whitelistLevel, changePermissio
 
 const HELP = [
   '权限管理（仅主人私聊）',
+  '/权限 等级 用户ID 0至3  设置成员等级',
   '/权限 用户ID  查看这个人的授权',
   '/权限 授权 用户ID 私聊 生图 reset  一次授予多项权限',
   '/权限 撤销 用户ID reset model  一次撤销多项权限',
