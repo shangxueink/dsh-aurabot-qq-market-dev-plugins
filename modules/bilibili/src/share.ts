@@ -53,7 +53,7 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
     for (const target of targets()) {
       if (!active()) return
       if (target.type === 'private') {
-        if (ctx.isOwner(target.id, target.platform, target.botId)) await send(target, item)
+        if ((ctx.services.get('identity-directory')?.level({kind:'user', id:String(target.id), platform:target.platform, botId:target.botId}) >= 4)) await send(target, item)
         continue
       }
       const queue = journal.pending()
@@ -71,7 +71,7 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
       })
       journal.save()
       for (const owner of targets().filter(
-        (t) => t.type === 'private' && ctx.isOwner(t.id, t.platform, t.botId),
+        (t) => t.type === 'private' && (ctx.services.get('identity-directory')?.level({kind:'user', id:String(t.id), platform:t.platform, botId:t.botId}) >= 4),
       )) {
         const account = ctx.bots.get(owner.botId, owner.platform)
         if (!account || account.status !== 'online') continue
@@ -105,7 +105,7 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
   }
   ctx.middleware(async (session, next) => {
     const match = /^(分享|跳过)\s+([a-f\d]{8})$/i.exec(session.content.trim())
-    if (!match || session.type !== 'private' || !ctx.isOwner(session)) return next()
+    if (!match || session.type !== 'private' || !(session.authority >= 4)) return next()
     try {
       await decide(match[2], match[1] === '分享')
       await session.send('已处理 ' + match[2])

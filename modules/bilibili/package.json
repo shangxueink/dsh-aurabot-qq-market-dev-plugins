@@ -1,6 +1,6 @@
 {
   "name": "@shangxueink/bilibili",
-  "version": "2.0.0-beta.8",
+  "version": "2.0.0-beta.9",
   "description": "浏览 B 站视频与分 P，用会话中的机器人分享公开视频和图像",
   "type": "module",
   "license": "MIT",

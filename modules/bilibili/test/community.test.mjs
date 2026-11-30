@@ -86,8 +86,7 @@ test('同号跨平台投递与审批重放', async () => {
       get(id, platform) { return this.list().find(bot => bot.id === id && bot.platform === platform) },
     },
     text: { sent: Boolean },
-    isOwner: (user, platform) =>
-      typeof user === 'object' ? user.platform === owner.platform : platform === owner.platform,
+    services:{get:()=>({level:({platform})=>platform === owner.platform ? 4 : 1})},
     middleware: (fn) => {
       middleware = fn
     },
@@ -108,7 +107,7 @@ test('同号跨平台投递与审批重放', async () => {
   assert(passed)
   assert.equal(state.pending().length, 1)
   await middleware(
-    { platform: 'telegram', type: 'private', content: '分享 ' + id, send: async () => {} },
+    { authority:4, platform: 'telegram', type: 'private', content: '分享 ' + id, send: async () => {} },
     () => {},
   )
   assert.deepEqual(log.at(-1)[0], target)
