@@ -1,0 +1,24 @@
+{
+  "name": "new-year-themes",
+  "version": "1.0.0",
+  "description": "为控制台添加朱砂春联和元宵灯市两套春节配色。",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "aurabot": {
+    "api": 2,
+    "displayName": "新年配色方案",
+    "category": "creative",
+    "platforms": [
+      "*"
+    ],
+    "capabilities": [],
+    "minPluginVersion": "2.0.0-beta.22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}
