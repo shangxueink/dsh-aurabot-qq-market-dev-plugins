@@ -108,7 +108,7 @@ export function createSocial(ctx: Ctx, account: Account) {
   const log = ctx.logger
   const self = () => bot.selfId
   const owner = () => String(ctx.root.config.ownerName || '主人')
-  const ownerId = (id: number | string) => ctx.isOwner(id, 'qq', bot.id)
+  const ownerId = (id: number | string) => (ctx.services.get('identity-directory')?.level({kind:'user', id:String(id), platform:'qq', botId:bot.id}) >= 4)
   const remember = (who: string, uid: string | number, text: string) =>
     ctx.chatLog.append({ platform: bot.platform, botId: bot.id, type: 'channel', id: 'qzone/' + bot.selfId }, who, text, String(uid))
   const load = () =>

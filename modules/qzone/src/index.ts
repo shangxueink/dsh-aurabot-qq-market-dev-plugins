@@ -63,7 +63,7 @@ export function apply(ctx: Ctx) {
       .alias('日记')
       .action(async ({ session }) => {
         const acct = online()
-        if (!acct || session.platform !== 'qq' || session.bot.id !== acct.bot.id || !ctx.isOwner(session))
+        if (!acct || session.platform !== 'qq' || session.bot.id !== acct.bot.id || !(session.authority >= 4))
           return
         await acct.diary.write(false)
         await session.send('空间日记已发布')

@@ -30,7 +30,7 @@ function fixture(settings = {}, handler = () => ({})) {
     dataDir: () => '.',
     logger: { info() {}, warn() {}, debug() {} },
     chatLog: { append() {} },
-    isOwner: () => false,
+    services:{get:()=>({level:()=>1})},
   }
   return { cfg, records, calls, memory, account, ctx, diary: createDiary(ctx, account) }
 }
