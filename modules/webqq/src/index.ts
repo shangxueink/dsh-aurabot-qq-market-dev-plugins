@@ -1,3 +1,4 @@
+import { icon } from './client.js'
 import { themeScript } from './theme.js'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
@@ -122,7 +123,7 @@ export async function apply(ctx: Ctx) {
     ctx.signal.throwIfAborted()
     const urlHost = address.includes(':') ? '[' + address + ']' : address
     ctx.page({
-      path: '/webqq',
+      path: '/webqq', icon,
       name,
       group: 'platform',
       url: 'http://' + urlHost + ':' + port + '/',
