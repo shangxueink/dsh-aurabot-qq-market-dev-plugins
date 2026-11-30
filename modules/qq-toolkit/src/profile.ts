@@ -84,7 +84,7 @@ export function useProfile(ctx: Ctx) {
     const where = resolve(ctx, context)
     if (!where) return []
     const { bot, target } = where
-    const ownerChat = target.type === 'private' && ctx.isOwner(target.id, 'qq', bot.id)
+    const ownerChat = target.type === 'private' && ((where.session?.authority ?? 0) >= 4)
     const tools: ToolSpec[] = []
     if (ownerChat) tools.push(
       {

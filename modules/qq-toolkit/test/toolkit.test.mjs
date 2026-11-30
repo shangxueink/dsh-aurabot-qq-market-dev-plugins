@@ -16,6 +16,7 @@ function host({ owner = true, settings = {}, calls = [], sent = [] } = {}) {
   const factories = []
   const bot = {
     id: 'qq-a', platform: 'qq', selfId: '10001', status: 'online',
+    sendPrivateMessage: async (id, content) => { sent.push([{platform:'qq', botId:'qq-a', type:'private', id}, content]); return {id:'m'} },
     internal: async (action, params) => {
       calls.push([action, params])
       return action === 'get_group_member_info' ? { role: 'admin' } : action === 'get_doubt_friends_add_request' ? [] : {}
@@ -27,7 +28,6 @@ function host({ owner = true, settings = {}, calls = [], sent = [] } = {}) {
     root: { config: { enabled: true, owners: [{ platform: 'qq', userId: '1' }], allow: { private: ['1', '2'], groups: ['9'] } } },
     bots: { get: (id, platform) => (id === bot.id && platform === 'qq' ? bot : undefined), list: () => [bot] },
     turnFromOwner: () => owner,
-    isOwner: (id) => String(id) === '1',
     text: { clean: strip, sent: (receipt) => Boolean(receipt) },
     tool: (fn) => factories.push(fn),
     prompt() {}, rule() {}, middleware() {},
@@ -39,7 +39,7 @@ function host({ owner = true, settings = {}, calls = [], sent = [] } = {}) {
     logger: { info() {}, warn() {}, debug() {} },
   }
   apply(ctx)
-  const tools = (target, sessionId = 's') => factories.flatMap((fn) => fn({ sessionId, session: {authority: owner ? 4 : 1}, level: 'full', target: { platform: 'qq', botId: 'qq-a', ...target } }) || [])
+  const tools = (target, sessionId = 's') => factories.flatMap((fn) => fn({ sessionId, session: {authority: owner && (target.type !== 'private' || target.id === '1') ? 4 : 1}, level: 'full', target: { platform: 'qq', botId: 'qq-a', ...target } }) || [])
   const tool = (target, name) => tools(target).find((item) => item.name === name)
   return { ctx, listeners, tools, tool, calls, sent, bot }
 }

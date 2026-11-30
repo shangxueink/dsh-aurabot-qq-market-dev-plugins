@@ -165,7 +165,7 @@ export function useRequests(ctx: Ctx) {
         }),
       },
     ]
-    if (target.type === 'private' && ctx.isOwner(target.id, 'qq', bot.id)) tools.push(
+    if (target.type === 'private' && ((where.session?.authority ?? 0) >= 4)) tools.push(
       {
         name: 'qq_list_group_requests',
         description: '列出收到过、尚未处理的加群申请和邀请，处理时使用列表中的 flag。',

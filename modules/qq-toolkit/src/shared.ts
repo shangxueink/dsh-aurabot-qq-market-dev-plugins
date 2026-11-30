@@ -19,7 +19,7 @@ export function resolve(ctx: Ctx, where: ToolContext): Where | undefined {
 export function visible(ctx: Ctx, where: Where, key: Permission) {
   const level = (ctx.config as Config)[key]
   if (level === 'all') return true
-  return level === 'owner' && where.target.type === 'private' && ctx.isOwner(where.target.id, 'qq', where.bot.id)
+  return level === 'owner' && where.target.type === 'private' && ((where.session?.authority ?? 0) >= 4)
 }
 
 export function permits(ctx: Ctx, where: Where, key: Permission) {
