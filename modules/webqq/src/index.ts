@@ -1,3 +1,4 @@
+import { themeScript } from './theme.js'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { once } from 'node:events'
@@ -56,13 +57,20 @@ function serveFiles(files: Map<string, string>) {
       res.writeHead(400).end()
       return
     }
+    if (path === '/aurabot-theme.js') {
+      res.writeHead(200, { 'Content-Type':'text/javascript; charset=utf-8' }).end(req.method === 'HEAD' ? undefined : themeScript)
+      return
+    }
     const file = files.get(path)
     if (!file) {
       res.writeHead(404).end()
       return
     }
     try {
-      const data = req.method === 'HEAD' ? undefined : await readFile(file)
+      const raw = req.method === 'HEAD' ? undefined : await readFile(file)
+      const data = raw && file.endsWith('index.html')
+        ? raw.toString('utf8').replace('</head>', '<script src="/aurabot-theme.js"></script></head>')
+        : raw
       res
         .writeHead(200, {
           'Content-Type': mime[extname(file)] || 'application/octet-stream',
