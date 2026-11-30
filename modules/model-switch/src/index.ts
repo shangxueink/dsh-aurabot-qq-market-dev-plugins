@@ -11,7 +11,7 @@ export const config = Schema.object({
 export function apply(ctx: Ctx) {
   function permitted(session: Session) {
     if (!(session.isPrivate ? ctx.config.privateChats : ctx.config.groupChats)) return false
-    return ctx.isOwner(session)
+    return session.authority >= 4
   }
   const command = String(ctx.config.command ?? 'model').trim()
   if (!/^[\p{L}\p{N}_-]+$/u.test(command)) throw Error('指令名称只接受文字、数字、下划线和连字符')
