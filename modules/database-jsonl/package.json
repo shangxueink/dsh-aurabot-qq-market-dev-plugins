@@ -17,9 +17,9 @@
       "filesystem"
     ],
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/database-jsonl-v1.0.1/database-jsonl-v1.0.1.zip",
-      "sha256": "d1905c04586e37c012e04331aa9ef4ab2c97b296241b9ca238c4c876b870e444",
-      "size": 2205
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/shangxueink-database-jsonl-v1.0.2/shangxueink-database-jsonl-v1.0.2.zip",
+      "sha256": "042cd2b25366cb8da56cd7d3f71bb7d8caa38e17fb33a6af83d46dac37633e57",
+      "size": 2215
     }
   },
   "scripts": {

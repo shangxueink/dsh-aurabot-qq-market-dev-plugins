@@ -21,9 +21,9 @@
     "reloadOnConfig": true,
     "panel": "./dist/panel.js",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/bilibili-v2.0.0-beta.7/bilibili-v2.0.0-beta.7.zip",
-      "sha256": "f926478b6c8a7320563655097ee4660ae5bf2a10035b2650d871943db68deb52",
-      "size": 22968
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/shangxueink-bilibili-v2.0.0-beta.8/shangxueink-bilibili-v2.0.0-beta.8.zip",
+      "sha256": "9e85dbc9540a0663c35ed048c05dc37c74976cea30241537308b4e9ae4289baf",
+      "size": 23061
     }
   },
   "scripts": {
