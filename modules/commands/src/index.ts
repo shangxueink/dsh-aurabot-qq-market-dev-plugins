@@ -42,7 +42,7 @@ export function apply(ctx: PluginContext) {
   for (const item of BUILTIN) {
     if (ctx.config?.[item.name] === false) continue
     const command = SENSITIVE.has(item.name) ? ctx.private().command(item.name + ' [arg:text]') : ctx.command(item.name + ' [arg:text]')
-    command.alias(...item.aliases).description(item.description).authority(5).action(async ({ session, args }) => {
+    command.alias(...item.aliases).description(item.description).authority(4).action(async ({ session, args }) => {
       const chat = chatOf(session as SessionLike)
       const revision = ownerAuthorizationRevision(ctx.root.config)
       const owner = ctx.isOwner(session as SessionLike)
