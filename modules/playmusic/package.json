@@ -22,7 +22,12 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true
+    "reloadOnConfig": true,
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/playmusic-v2.0.0-beta.7/playmusic-v2.0.0-beta.7.zip",
+      "sha256": "5843a2eef2a802f06baad2ade5ae744938f9f324b365e43af091a7e582b43e03",
+      "size": 20687
+    }
   },
   "scripts": {
     "build": "node build.mjs",

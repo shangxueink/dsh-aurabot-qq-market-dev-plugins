@@ -21,7 +21,12 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true
+    "reloadOnConfig": true,
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/reverse-gif-v1.0.2/reverse-gif-v1.0.2.zip",
+      "sha256": "8c93508735fc4b61601df58e87a9fb0281d1e02b5ea9f3cb9b270d2bdd34239b",
+      "size": 6097
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
