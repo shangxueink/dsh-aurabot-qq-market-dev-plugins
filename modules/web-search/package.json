@@ -1,6 +1,6 @@
 {
-  "name": "@shangxueink/web-search",
-  "version": "1.0.2",
+  "name": "@aurabot-plugin/web-search",
+  "version": "1.0.3",
   "description": "使用本机浏览器搜索网页，把结果标题、摘要和链接返回给 AI。",
   "type": "module",
   "private": true,
@@ -15,7 +15,7 @@
       "process",
       "plugin-config"
     ],
-    "minPluginVersion": "2.0.0-beta.22",
+    "minPluginVersion": "2.0.0-beta.23",
     "api": 2,
     "platforms": [
       "*"
