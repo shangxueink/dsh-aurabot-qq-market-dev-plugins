@@ -10,8 +10,10 @@ import { extractAudio } from './audio/ffmpeg.js'
 import { PlayCache, cacheKey, type PlaySource } from './cache/store.js'
 import { resolveProxy } from './utils/fetch-race.js'
 
-import { Schema, h, type Ctx, type Target } from '@aurabot/plugin-api'
+import { Schema, h, type Ctx as LegacyContext, type Target } from '@aurabot/plugin-api'
 import { readFile } from 'node:fs/promises'
+
+type Ctx = LegacyContext & { readonly signal?: AbortSignal }
 
 interface Settings {
   source: PlaySource
@@ -75,6 +77,7 @@ export const config = Schema.object({
 })
 
 export function apply(ctx: Ctx) {
+  const downloads = new Set<string>()
   const log = ctx.logger
   const s = (): Settings => ({ ...DEFAULTS, ...ctx.config })
   // Older hosts lack tempDir. Keep their cached audio outside the persistent data directory too.
@@ -228,7 +231,7 @@ export function apply(ctx: Ctx) {
       description:
         '点歌第二步：按 platform + id 下载这首歌（哔哩哔哩传 BV 号，网易云传歌曲数字 id），抽成 mp3 当语音条发到当前聊天。' +
         '一般先用 shangxue_playmusic_search 搜到候选、挑最合适的再把它的 platform 和 id 传进来。' +
-        '下载+转换通常要几十秒。成功会返回歌名/歌手，并且语音条已经发到聊天里。',
+        '工具立即返回受理状态，下载完成后自动向当前会话发送语音，请勿重复调用。',
       properties: {
         platform: { type: 'string', enum: ['bilibili', 'netease'], description: '哪个平台：bilibili 或 netease（英文名）' },
         id: { type: 'string', description: '哔哩哔哩填 BV 号（BV 开头）；网易云填歌曲数字 id' },
@@ -246,7 +249,17 @@ export function apply(ctx: Ctx) {
           const m = key.match(/BV[0-9A-Za-z]{10}/)
           if (m) key = m[0]
         }
-        return playSong(ctx, cache, target, platform, key, String((args && args.title) || ''), effective)
+        const job = JSON.stringify([target.platform, target.botId, target.type, target.id, platform, key])
+        if (downloads.has(job)) return { ok: true, queued: true, message: '这首歌正在下载。' }
+        if (downloads.size >= 4) return { ok: false, message: '点歌任务已满，请稍后再试。' }
+        downloads.add(job)
+        void playSong(ctx, cache, target, platform, key, String(args?.title || ''), effective)
+          .then(async result => {
+            if (!result.ok && !ctx.signal?.aborted) await ctx.sendTo(target, h.text(result.message))
+          })
+          .catch(error => ctx.logger.warn('后台点歌失败', String(error)))
+          .finally(() => downloads.delete(job))
+        return { ok: true, queued: true, message: '已受理，下载完成后将在当前会话发送语音。' }
       },
     })
   })
@@ -356,7 +369,9 @@ async function playSong(
 }
 
 async function sendVoice(ctx: Ctx, target: Target, file: string, title?: string) {
+  ctx.signal?.throwIfAborted()
   const bytes = await readFile(file)
+  ctx.signal?.throwIfAborted()
   const receipt = await ctx.sendTo(target, h.voice('data:audio/mpeg;base64,' + bytes.toString('base64'), { name: title || '点歌' }))
   return ctx.text.sent(receipt)
 }
