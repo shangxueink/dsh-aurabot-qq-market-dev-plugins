@@ -1,4 +1,5 @@
-import { accessSync, constants, closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { randomUUID } from 'node:crypto'
+import { rmSync, accessSync, constants, closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 type Value = string | number | null | bigint | Uint8Array
@@ -26,6 +27,18 @@ export function jsonlBackend(path: string) {
   let compactAfter = 8 * 1024 * 1024
   return {
     path: ':memory:',
+    replaceSnapshot(rows: Iterable<Statement>, verify: (restore: (run: Run) => void) => void) {
+      const temp = path + '.' + randomUUID() + '.new'
+      try {
+        const fd = openSync(temp, 'wx', 0o600)
+        try {
+          for (const statement of rows) writeFileSync(fd, encode([statement]) + '\n')
+          fsyncSync(fd)
+        } finally { closeSync(fd) }
+        verify(jsonlBackend(temp).restore)
+        renameSync(temp, path)
+      } finally { rmSync(temp, {force:true}) }
+    },
     restore(run: Run) {
       if (!existsSync(path)) return
       const bytes = readFileSync(path)
@@ -64,9 +77,12 @@ export function jsonlBackend(path: string) {
 
 export const name = 'JSONL 数据库'
 export const kind = 'service'
+export function openDatabaseBackend(ctx: Pick<Context,'dataDir'>) {
+  return jsonlBackend(ctx.dataDir('database.jsonl'))
+}
 export function apply(ctx: Context) {
   const path = ctx.dataDir('database.jsonl')
-  ctx.provide('database-backend', jsonlBackend(path))
+  ctx.provide('database-backend', openDatabaseBackend(ctx))
   return { testService() {
     accessSync(dirname(path), constants.R_OK | constants.W_OK)
     if (existsSync(path)) accessSync(path, constants.R_OK | constants.W_OK)
