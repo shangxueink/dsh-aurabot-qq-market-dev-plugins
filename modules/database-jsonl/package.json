@@ -1,6 +1,6 @@
 {
   "name": "database-jsonl",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "以 JSONL 事务日志保存 AuraBot 插件数据。切换前请停用 SQLite 驱动。",
   "type": "module",
   "license": "MIT",
@@ -15,12 +15,7 @@
     "minPluginVersion": "2.0.0-beta.22",
     "capabilities": [
       "filesystem"
-    ],
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/database-jsonl-v1.0.0/database-jsonl-v1.0.0.zip",
-      "sha256": "4975433e9b2cd839dae617263a9608ceb7548156b0c862dbe325aad76d00d66f",
-      "size": 2094
-    }
+    ]
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"

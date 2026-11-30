@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, closeSync, existsSync, fsyncSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 type Value = string | number | null | bigint | Uint8Array
@@ -65,5 +65,11 @@ export function jsonlBackend(path: string) {
 export const name = 'JSONL 数据库'
 export const kind = 'service'
 export function apply(ctx: Context) {
-  ctx.provide('database-backend', jsonlBackend(ctx.dataDir('database.jsonl')))
+  const path = ctx.dataDir('database.jsonl')
+  ctx.provide('database-backend', jsonlBackend(path))
+  return { testService() {
+    accessSync(dirname(path), constants.R_OK | constants.W_OK)
+    if (existsSync(path)) accessSync(path, constants.R_OK | constants.W_OK)
+    return { ok:true, message:'JSONL 日志目录可读写' }
+  } }
 }
