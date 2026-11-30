@@ -1,6 +1,6 @@
 {
-  "name": "database-jsonl",
-  "version": "1.0.1",
+  "name": "@shangxueink/database-jsonl",
+  "version": "1.0.2",
   "description": "以 JSONL 事务日志保存 AuraBot 插件数据。切换前请停用 SQLite 驱动。",
   "type": "module",
   "license": "MIT",
