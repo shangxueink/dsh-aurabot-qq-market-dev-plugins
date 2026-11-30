@@ -21,9 +21,11 @@ scripts/release.mjs             # workflow 调用的脚本
 modules/<name>/
 ├─ package.json      # 唯一清单：name(包名本身) / version / aurabot 段
 ├─ tsconfig.json     # 后台：NodeNext，src → lib
-├─ tsconfig.client.json  # 面板：client → dist
+├─ tsconfig.client.json  # 面板的 TypeScript 类型检查
 ├─ src/index.ts      # 入口，默认导出插件对象
-├─ client/panel.ts   # 面板源码，编译成 dist/panel.js
+├─ client/client.ts  # 自定义面板入口，打包为 dist/panel.js
+├─ client/Panel.tsx  # React 组件
+├─ client/panel.css  # 面板样式
 ├─ test/             # 不进发布包
 ├─ README.md
 └─ LICENSE
