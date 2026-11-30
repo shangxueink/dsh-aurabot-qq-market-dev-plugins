@@ -17,9 +17,9 @@
     "api": 2,
     "minPluginVersion": "2.0.0-beta.23",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/shangxueink-webqq-v2.0.0-beta.6/shangxueink-webqq-v2.0.0-beta.6.zip",
-      "sha256": "9fa6474768c4d44bd48553c6e17a169f02e3ce197029bf8d3502bc069a0bc15c",
-      "size": 6069288
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-webqq-v2.0.0-beta.7/aurabot-plugin-webqq-v2.0.0-beta.7.zip",
+      "sha256": "6fd78e9ce08cfbcf9fe5eda7c130fcc82140c03f9d2346cdf59a8685bf269c91",
+      "size": 6069290
     }
   },
   "scripts": {

@@ -21,9 +21,9 @@
     "requires": [],
     "reloadOnConfig": true,
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/shangxueink-model-switch-v2.0.0-beta.7/shangxueink-model-switch-v2.0.0-beta.7.zip",
-      "sha256": "e0d6481ea4abba30b261a4ba655a5fe474ac4603f673038e4f208e1f3fc0ef05",
-      "size": 2966
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-model-switch-v2.0.0-beta.8/aurabot-plugin-model-switch-v2.0.0-beta.8.zip",
+      "sha256": "3dfc77da97335828aa0ff314b0a7eaf6ab7afb4f409920775f06c174483b7f16",
+      "size": 2972
     }
   },
   "scripts": {

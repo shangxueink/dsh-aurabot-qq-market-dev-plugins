@@ -20,9 +20,9 @@
     ],
     "reloadOnConfig": true,
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/shangxueink-qq-toolkit-v2.0.0-beta.6/shangxueink-qq-toolkit-v2.0.0-beta.6.zip",
-      "sha256": "b1282e5e32480e4d6e40e542c393185c2d00c9456444775a217e160a4dbb6e4a",
-      "size": 27899
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-qq-toolkit-v2.0.0-beta.7/aurabot-plugin-qq-toolkit-v2.0.0-beta.7.zip",
+      "sha256": "d9652d19c0d4d6baaee2477b069aea93eb519bd614a62e304592424f41398671",
+      "size": 27902
     }
   },
   "scripts": {

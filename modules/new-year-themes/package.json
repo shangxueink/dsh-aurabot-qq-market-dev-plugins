@@ -15,9 +15,9 @@
     "capabilities": [],
     "minPluginVersion": "2.0.0-beta.23",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/shangxueink-new-year-themes-v1.1.0/shangxueink-new-year-themes-v1.1.0.zip",
-      "sha256": "4bdadc234fd72133c9dcd98a2f538c756a280bd82c04351e7a78a52d41a83260",
-      "size": 1787
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-new-year-themes-v1.1.1/aurabot-plugin-new-year-themes-v1.1.1.zip",
+      "sha256": "bea56de4991cf2b08100931252f4ed736b31e0f82f22653dc451cad764c21d9f",
+      "size": 1783
     }
   },
   "scripts": {

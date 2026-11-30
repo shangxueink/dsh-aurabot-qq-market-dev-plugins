@@ -1,13 +1,13 @@
 {
-  "@shangxueink/bilibili": "2.0.0-beta.9",
-  "@shangxueink/database-jsonl": "1.1.0",
-  "@shangxueink/model-switch": "2.0.0-beta.7",
-  "@shangxueink/new-year-themes": "1.1.0",
-  "@shangxueink/playmusic": "2.0.0-beta.9",
-  "@shangxueink/qq-toolkit": "2.0.0-beta.6",
-  "@shangxueink/qzone": "2.0.0-beta.9",
-  "@shangxueink/reverse-gif": "1.0.3",
-  "@shangxueink/tell-owner": "2.0.0-beta.7",
-  "@shangxueink/web-search": "1.0.2",
-  "@shangxueink/webqq": "2.0.0-beta.6"
+  "@aurabot-plugin/bilibili": "2.0.0-beta.10",
+  "@aurabot-plugin/database-jsonl": "2.0.0",
+  "@aurabot-plugin/model-switch": "2.0.0-beta.8",
+  "@aurabot-plugin/new-year-themes": "1.1.1",
+  "@aurabot-plugin/playmusic": "2.0.0-beta.10",
+  "@aurabot-plugin/qq-toolkit": "2.0.0-beta.7",
+  "@aurabot-plugin/qzone": "2.0.0-beta.10",
+  "@aurabot-plugin/reverse-gif": "1.0.4",
+  "@aurabot-plugin/tell-owner": "2.0.0-beta.8",
+  "@aurabot-plugin/web-search": "1.0.3",
+  "@aurabot-plugin/webqq": "2.0.0-beta.7"
 }
