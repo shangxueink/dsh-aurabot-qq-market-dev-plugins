@@ -1,0 +1,35 @@
+.tell-owner-panel .feedback-total {
+  margin-block-end: 8px;
+}
+.tell-owner-panel .feedback-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+.tell-owner-panel table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.tell-owner-panel :is(th, td) {
+  padding: 8px 6px;
+  text-align: start;
+  vertical-align: top;
+}
+.tell-owner-panel th {
+  border-bottom: 2px solid var(--ab-line, #ddd);
+  white-space: nowrap;
+}
+.tell-owner-panel td {
+  border-top: 1px solid var(--ab-line, #eee);
+  max-inline-size: 320px;
+  overflow-wrap: anywhere;
+}
+.tell-owner-panel .feedback-count {
+  white-space: nowrap;
+}
+.tell-owner-panel .feedback-count b {
+  color: var(--ab-success, #2e7d32);
+}
+.tell-owner-panel .feedback-count b[data-over='true'] {
+  color: var(--ab-danger, #c62828);
+}
