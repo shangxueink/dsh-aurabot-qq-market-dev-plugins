@@ -12,7 +12,7 @@ function fixture(dir = mkdtempSync(join(tmpdir(), 'ab-tickets-'))) {
   const ctx = { root: { config: { owners } }, config: {}, dataDir: () => dir, logger: { warn() {} },
     on: (e, fn) => handlers[e] = fn, command: () => ({ description: () => ({ action: fn => handlers.submit = fn }) }),
     tool: fn => builders.push(fn), defineTool: spec => spec, chat: { turnSenders: () => ['friend'] },
-    isOwner: (id, platform, botId) => owners.some(o => o.platform === platform && o.botId === botId && o.userId === id),
+    services: {get: () => ({level: ({id, platform, botId}) => owners.some(o => o.platform === platform && o.botId === botId && o.userId === id) ? 4 : 1})},
     server: { body: async req => req, get: (p, fn) => routes.set(p, fn), post: (p, fn) => routes.set(p, fn) },
     bots: { get: (botId, platform) => ({ status: 'online',
       sendPrivateMessage: (id, content) => ctx.deliver({ botId, platform, type: 'private', id }, content),

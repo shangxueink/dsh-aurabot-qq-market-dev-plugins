@@ -39,7 +39,7 @@ export function apply(ctx: Ctx) {
       owners.find((o) => o.platform === t.platform && !o.botId)
     )
   }
-  const isOwner = (t: Target) => t.type === 'private' && ctx.isOwner(t.id, t.platform, t.botId)
+  const isOwner = (t: Target) => t.type === 'private' && (ctx.services.get('identity-directory')?.level({kind:'user', id:String(t.id), platform:t.platform, botId:t.botId}) >= 4)
   const accepts = (t: Target) =>
     t.type !== 'private' ||
     (isOwner(t) ? ctx.config.ownerPrivateEnabled === true : ctx.config.privateEnabled !== false)
