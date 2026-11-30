@@ -1,6 +1,6 @@
 {
-  "name": "webqq",
-  "version": "2.0.0-beta.5",
+  "name": "@shangxueink/webqq",
+  "version": "2.0.0-beta.6",
   "description": "在控制台打开本机托管的 Stapxs QQ Lite，连接你的 OneBot 服务",
   "type": "module",
   "license": "AGPL-3.0-only",
@@ -27,7 +27,7 @@
     "check": "tsc --noEmit"
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "file:../../vendor/aurabot-plugin-api-2.0.0-beta.24.tgz",
+    "@aurabot/plugin-api": "https://raw.githubusercontent.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/d56047134bce2dae323105f99a1747fe2380b405/vendor/aurabot-plugin-api-2.0.0-beta.25.tgz",
     "@types/node": "^22.20.5",
     "fflate": "0.8.2",
     "typescript": "^5.6.3"
