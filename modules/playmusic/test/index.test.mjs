@@ -334,7 +334,16 @@ test('sendsong 工具：缓存命中直接发语音条，不再下载', async ()
   const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
   const r = await tool.execute({ platform: 'bilibili', id: 'BV1zzzzzzzzz', title: '多幸运' })
   assert.equal(r.ok, true)
-  assert.equal(r.cached, true)
+  assert.equal(r.queued, true)
+  await new Promise((resolve,reject)=>{
+    const deadline=Date.now()+3000
+    function delivered() {
+      if (env.sentVoices.length) return resolve()
+      if (Date.now()>deadline) return reject(Error('后台未投递语音'))
+      setTimeout(delivered,10)
+    }
+    delivered()
+  })
   assert.equal(env.sentVoices.length, 1, '发了一条语音条')
   assert.equal(env.sentVoices[0].target.id, String(GROUP))
 })
@@ -354,7 +363,16 @@ test('sendsong 工具：整条 B 站链接也能抠出 BV 号', async () => {
   const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
   const r = await tool.execute({ platform: 'bilibili', id: 'https://www.bilibili.com/video/BV1zzzzzzzzz?p=1' })
   assert.equal(r.ok, true)
-  assert.equal(r.cached, true)
+  assert.equal(r.queued, true)
+  await new Promise((resolve,reject)=>{
+    const deadline=Date.now()+3000
+    function delivered() {
+      if (env.sentVoices.length) return resolve()
+      if (Date.now()>deadline) return reject(Error('后台未投递语音'))
+      setTimeout(delivered,10)
+    }
+    delivered()
+  })
 })
 
 test('rule：默认提示词含两个工具名并替换 {{source}} 等变量', () => {
