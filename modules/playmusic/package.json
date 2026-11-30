@@ -1,6 +1,6 @@
 {
   "name": "playmusic",
-  "version": "2.0.0-beta.6",
+  "version": "2.0.0-beta.7",
   "description": "点歌：搜哔哩哔哩/网易云的原唱，按匹配度挑最优一首，下载后抽成 mp3 当语音条发到当前会话。不需要任何 Cookie",
   "type": "module",
   "private": true,
@@ -22,12 +22,7 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/playmusic-v2.0.0-beta.6/playmusic-v2.0.0-beta.6.zip",
-      "sha256": "085f91618c6a1357cd7560656f686850e73ad9978b30332bb7367436d5a18374",
-      "size": 20412
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "build": "node build.mjs",
