@@ -3,7 +3,7 @@ import { prepareAudio } from './audio'
 import styles from './panel.css'
 
 interface SampleInfo { name: string; seconds: number; transcript: string }
-interface Status { enabled: boolean; sample: SampleInfo | null }
+interface Status { installed: boolean; enabled: boolean; sample: SampleInfo | null }
 
 export default function Panel({ running = true }: { running?: boolean }) {
   const [status, setStatus] = React.useState<Status | null>(null)
@@ -28,22 +28,33 @@ export default function Panel({ running = true }: { running?: boolean }) {
     setMessage('')
     try {
       const pcm = await prepareAudio(file)
-      const result = await call<{ sample: SampleInfo }>('/reference', { name: file.name, transcript, pcm })
+      const result = await call<Status>('/reference', { name: file.name, transcript, pcm })
       if (!result.ok) throw Error(result.message || '保存失败')
-      setStatus(previous => ({ enabled: previous?.enabled ?? false, sample: result.sample }))
+      setStatus(result)
       setFile(null)
       setTranscript('')
       if (input.current) input.current.value = ''
-      setMessage('参考音色已保存，下次合成时使用。')
+      setMessage(result.message || '参考音色已保存')
     } catch (error) {
       setMessage(error instanceof Error ? error.message : '读取音频失败，请换用 WAV 文件')
     } finally { setBusy(false) }
   }
 
-  return <ui.Card title="参考音色" desc="在「服务 → 自定义服务」中开启并保存「语音合成」，即可使用这个音色。">
+  async function install() {
+    setBusy(true)
+    try {
+      const result = await call<Status>('/install', {})
+      if (!result.ok) throw Error(result.message || '安装失败')
+      setStatus(previous => previous && { ...previous, installed: result.installed, enabled: result.enabled })
+      setMessage('VoxCPM 语音脚本已就绪。')
+    } catch (error) { setMessage((error as Error).message) }
+    finally { setBusy(false) }
+  }
+
+  return <ui.Card title="参考音色" desc="在「服务 → 自定义服务」可生成语音合成模板。保存参考音色后，插件会安装 tts.mjs 或替换未修改的模板。">
     <style>{styles}</style>
     <div className="voxcpm-reference">
-      {running && status && <p>语音合成{status.enabled ? '已开启' : '未开启'}。{status.sample
+      {running && status && <p>语音合成{status.installed ? '由 VoxCPM 接管' : status.enabled ? '正使用其他脚本' : '尚未安装脚本'}。{status.sample
         ? '当前音色：' + status.sample.name + '（' + status.sample.seconds.toFixed(1) + ' 秒）'
         : '尚未设置参考音色。'}</p>}
       <p>选一段不超过 40 秒、能代表说话人平常声音的录音。使用自然音调、清晰连续的单人说话声，避开频繁叹气、白噪声、尖叫或刻意压低嗓音的片段。</p>
@@ -53,6 +64,7 @@ export default function Panel({ running = true }: { running?: boolean }) {
         placeholder="填写录音里实际说的话，供精细克隆使用" onChange={e => setTranscript(e.target.value)} /></label>
       <p>样本保存在本机。每次合成会将样本、逐字稿和待朗读文字发送到 ModelBest。</p>
       <div><ui.Btn disabled={!running || !file || busy} onClick={save}>{busy ? '正在处理…' : '保存参考音色'}</ui.Btn></div>
+      {running && status?.sample && !status.installed && <div><ui.Btn disabled={busy} onClick={install}>安装 VoxCPM 语音脚本</ui.Btn></div>}
       <span role="status">{running ? message : '启用插件后可上传参考音频。'}</span>
     </div>
   </ui.Card>

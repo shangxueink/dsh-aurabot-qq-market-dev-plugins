@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { synthesize } from '../lib/modelbest.js'
@@ -43,11 +44,44 @@ test('接受 40 秒，拒绝多一个采样点，替换失败仍可读取原音�
   const dir = await mkdtemp(join(tmpdir(), 'voxcpm-sample-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const handlers = {}
-  const ctx = { get: () => ({ active: () => true, registerTts: () => () => {} }), effect() {}, dataDir: n => join(dir,n),
-    server: { raw: async data => Buffer.from(JSON.stringify(data)), get: (p, fn) => handlers.status = fn, post: (p, fn) => handlers.save = fn } }
+  let script = '', cleanup
+  const digest = () => script && createHash('sha256').update(script).digest('hex')
+  const local = {
+    active: () => !!script, digest, watch: () => () => {},
+    install(slot, source, previous) {
+      assert.equal(slot, 'tts')
+      assert.ok(!script || digest() === previous || source === script)
+      script = source
+      return digest()
+    },
+    remove(slot, expected) {
+      if (digest() !== expected) return {ok: false}
+      script = ''
+      return {ok: true}
+    },
+  }
+  const ctx = { get: () => local, effect: fn => { cleanup = fn }, signal: new AbortController().signal,
+    logger: console, dataDir: n => join(dir,n), server: { raw: async data => Buffer.from(JSON.stringify(data)),
+      get: (p, fn) => handlers.status = fn, post: (p, fn) => { handlers[p] = fn } } }
   apply(ctx)
-  await handlers.save(sample)
-  await assert.rejects(handlers.save({ pcm: pcm(maxSamples + 1) }), /40 秒/)
-  await assert.rejects(handlers.save({ pcm: '@@@' }), /不完整/)
+  await handlers['/reference'](sample)
+  await assert.rejects(handlers['/reference']({ pcm: pcm(maxSamples + 1) }), /40 秒/)
+  await assert.rejects(handlers['/reference']({ pcm: '@@@' }), /不完整/)
+  assert.equal((await handlers.status()).installed, true)
+  assert.match(script, /export/)
+  assert.ok(!script.includes('__VOXCPM_REFERENCE_JSON__'))
+  cleanup()
+  assert.equal(script, '')
+  apply(ctx)
+  assert.ok(script)
+  script = ''
+  cleanup()
+  apply(ctx)
+  assert.equal(script, '', '手动删除后重新加载仍然关闭')
+  await handlers['/install']()
+  assert.ok(script)
+  script = '// user edit'
+  cleanup()
+  assert.equal(script, '// user edit')
   assert.deepEqual((await handlers.status()).sample, { name: sample.name, transcript: sample.transcript, seconds: 0.1 })
 })

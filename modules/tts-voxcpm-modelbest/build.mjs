@@ -24,3 +24,14 @@ await build({
   target: 'es2022',
   charset: 'utf8',
 })
+
+await build({
+  absWorkingDir: root,
+  entryPoints: ['src/script.ts'],
+  outfile: 'dist/tts.template.mjs',
+  bundle: true,
+  platform: 'node',
+  format: 'esm',
+  target: 'node22',
+  charset: 'utf8',
+})
