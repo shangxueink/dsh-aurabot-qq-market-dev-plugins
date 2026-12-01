@@ -1,0 +1,5 @@
+.voxcpm-reference { display: grid; gap: 12px; min-width: 0; }
+.voxcpm-reference label { display: grid; gap: 5px; min-width: 0; }
+.voxcpm-reference input, .voxcpm-reference textarea { box-sizing: border-box; width: 100%; min-width: 0; font: inherit; }
+.voxcpm-reference p { margin: 0; overflow-wrap: anywhere; }
+.voxcpm-reference [role="status"]:empty { display: none; }

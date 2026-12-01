@@ -12,6 +12,7 @@
 - 指令切换模型 · model-switch
 - 网页搜索 · web-search
 - GIF 图片倒放 · reverse-gif
+- VoxCPM 参考音色语音 · tts-voxcpm-modelbest
 
 ## 目录约定
 
