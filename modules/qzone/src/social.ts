@@ -109,8 +109,10 @@ export function createSocial(ctx: Ctx, account: Account) {
   const self = () => bot.selfId
   const owner = () => String(ctx.root.config.ownerName || '主人')
   const ownerId = (id: number | string) => (ctx.services.get('identity-directory')?.level({kind:'user', id:String(id), platform:'qq', botId:bot.id}) >= 4)
-  const remember = (who: string, uid: string | number, text: string) =>
-    ctx.chatLog.append({ platform: bot.platform, botId: bot.id, type: 'channel', id: 'qzone/' + bot.selfId }, who, text, String(uid))
+  const remember = async (who: string, uid: string | number, text: string) => {
+    const saved = await ctx.chatLog.append({ platform: bot.platform, botId: bot.id, type: 'channel', id: 'qzone/' + bot.selfId }, who, text, String(uid))
+    if (!saved) log.warn('QQ 空间互动已完成，聊天流水未写入')
+  }
   const load = () =>
     account.load<State>('social', () => ({
       day: '',
@@ -169,7 +171,7 @@ export function createSocial(ctx: Ctx, account: Account) {
         if (!t.pending.length) continue
         for (const id of t.pending.map((x) => x.id)) handled.add(id) // 这一串新消息只回一次，回不回都不再看
         for (const x of t.pending)
-          remember(
+          await remember(
             x.name,
             x.uin,
             `在你的说说「${String(m.content).slice(0, 30)}」下面说：${String(x.content).slice(0, 200)}`,
@@ -227,7 +229,7 @@ export function createSocial(ctx: Ctx, account: Account) {
         .replace(/&nbsp;/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
-      remember(f.nickname, f.uin, '发了说说：' + brief.slice(0, 300))
+      await remember(f.nickname, f.uin, '发了说说：' + brief.slice(0, 300))
       const isOwner = ownerId(f.uin)
       const chance = isOwner ? Math.max(c.friendChance, c.ownerChance) : c.friendChance
       if (Math.random() >= chance) continue
