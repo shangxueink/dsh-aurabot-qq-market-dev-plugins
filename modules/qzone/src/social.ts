@@ -197,7 +197,7 @@ export function createSocial(ctx: Ctx, account: Account) {
         await sendComment(m.tid, `回复 ${last.name}：${text}`)
         s.replied[m.tid] = [...handled].slice(-200)
         save(s)
-        ctx.get<Memory>('memory')?.addEvent({
+        await ctx.get<Memory>('memory')?.addEvent({
           text: `在空间回复了${last.name}的评论：${text}`,
           about: String(last.uin),
           aboutName: last.name,
@@ -282,7 +282,7 @@ export function createSocial(ctx: Ctx, account: Account) {
       await sendComment(f.key, text, f.uin)
       s.seen = [...seen].slice(-300)
       save(s)
-      ctx.get<Memory>('memory')?.addEvent({
+      await ctx.get<Memory>('memory')?.addEvent({
         text: `在空间评论了${isOwner ? owner() : f.nickname}的说说「${content.slice(0, 24)}」：${text}`,
         about: String(f.uin),
         aboutName: f.nickname,

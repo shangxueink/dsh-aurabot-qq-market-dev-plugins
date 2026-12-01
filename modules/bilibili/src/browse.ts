@@ -96,7 +96,7 @@ export function browse(
         journal.remember(entry)
         processed.push(entry)
         if (!thought) continue
-        ctx
+        await ctx
           .get<Memory>('memory')
           ?.addEvent({ text: '浏览《' + entry.title + '》：' + thought, tags: ['B站'], kind: 'event' })
         await share.offer(entry)
