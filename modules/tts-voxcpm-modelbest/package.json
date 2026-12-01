@@ -23,9 +23,9 @@
     "requires": [],
     "reloadOnConfig": false,
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-tts-voxcpm-modelbest-v1.1.1/aurabot-plugin-tts-voxcpm-modelbest-v1.1.1.zip",
-      "sha256": "eaed1b2c1af571f3f5dca8317bc128718acbffd4b2b8194565aa512d2e9542f7",
-      "size": 12435
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-tts-voxcpm-modelbest-v1.1.2/aurabot-plugin-tts-voxcpm-modelbest-v1.1.2.zip",
+      "sha256": "638718c64a65aabb537ae0ce5cb25dbad569a3372969bf1a662c0fdcdea486e4",
+      "size": 12872
     }
   },
   "scripts": {
