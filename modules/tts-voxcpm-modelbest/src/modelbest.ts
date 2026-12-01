@@ -25,6 +25,7 @@ function outputUrl(events: string) {
 
 export async function synthesize(text: string, outDir: string, sample: Sample, signal: AbortSignal, request = fetch) {
   if (!text.trim()) throw Error('合成文本为空')
+  if (!sample.transcript?.trim()) throw Error('请填写录音逐字稿')
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(58_000)])
   async function call(url: string | URL, stage: string, options: RequestInit = {}) {
     const result = await request(url, { ...options, signal: deadline, redirect: 'error' })
@@ -36,7 +37,7 @@ export async function synthesize(text: string, outDir: string, sample: Sample, s
   form.append('files', new Blob([new Uint8Array(wav(sample))], { type: 'audio/wav' }), 'reference.wav')
   const uploaded = await (await call(api + '/upload?upload_id=' + randomUUID(), '上传参考音频', { method: 'POST', body: form })).json()
   if (!Array.isArray(uploaded) || typeof uploaded[0] !== 'string' || !uploaded[0]) throw Error('参考音频上传未得到文件路径')
-  const data = [text, '', { path: uploaded[0], meta: { _type: 'gradio.FileData' } }, Boolean(sample.transcript), sample.transcript, 2, false, false, 10, 'aurabot']
+  const data = [text, '', { path: uploaded[0], meta: { _type: 'gradio.FileData' } }, true, sample.transcript, 2, false, false, 10, 'aurabot']
   const job = await (await call(api + '/call/generate', '提交合成', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data }),
   })).json()

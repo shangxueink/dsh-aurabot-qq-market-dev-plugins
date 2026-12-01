@@ -1,17 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { synthesize } from '../lib/modelbest.js'
 import { maxSamples, parseSample, wav } from '../lib/sample.js'
-import { apply } from '../lib/index.js'
+import { apply, config } from '../lib/index.js'
 
-const pcm = n => Buffer.alloc(n * 2).toString('base64')
+const pcm = (n) => Buffer.alloc(n * 2).toString('base64')
 const sample = { name: 'test.wav', pcm: pcm(2400), transcript: '样本' }
 
-test('两次合成都重新上传样本，每次只使用当次的云端路径', async t => {
+test('两次合成都重新上传样本，每次只使用当次的云端路径', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'voxcpm-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   let uploads = 0
@@ -25,63 +25,88 @@ test('两次合成都重新上传样本，每次只使用当次的云端路径',
     if (path.endsWith('/call/generate')) {
       const { data } = JSON.parse(options.body)
       refs.push(data[2].path)
-      assert.deepEqual(data.slice(3,5), [true, '样本'])
+      assert.deepEqual(data.slice(3, 5), [true, '样本'])
       return Response.json({ event_id: 'id' })
     }
-    if (path.endsWith('/generate/id')) return new Response('event: heartbeat\ndata: null\n\nevent: complete\ndata: [{"path":"/tmp/result.wav"}]\n\n')
+    if (path.endsWith('/generate/id'))
+      return new Response(
+        'event: heartbeat\ndata: null\n\nevent: complete\ndata: [{"path":"/tmp/result.wav"}]\n\n',
+      )
     assert.equal(path, '/gradio_api/file=/tmp/result.wav')
     return new Response(wav(sample))
   }
   const speak = () => synthesize('测试', dir, sample, new AbortController().signal, request)
-  const a = await speak(), b = await speak()
-  assert.notEqual(a,b)
+  const a = await speak(),
+    b = await speak()
+  assert.notEqual(a, b)
   assert.deepEqual(await readFile(a), wav(sample))
   assert.deepEqual(refs, ['/tmp/ref-1', '/tmp/ref-2'])
 })
 
-test('接受 40 秒，拒绝多一个采样点，替换失败仍可读取原音色', async t => {
-  parseSample({ pcm: pcm(maxSamples) })
-  const dir = await mkdtemp(join(tmpdir(), 'voxcpm-sample-'))
+test('声明式配置需要参考音频与逐字稿，旧音频可补录，重载保护用户脚本', async (t) => {
+  assert.ok(config.toSettings().some((field) => field.type === 'path' && field.path.allowCreate))
+  const audioPath = 'data/files/示例.wav'
+  for (const transcript of [undefined, '', '  ']) {
+    assert.equal(config.validate({ referenceAudio: audioPath, transcript }).ok, false)
+    assert.throws(() => parseSample({ ...sample, transcript }), /逐字稿/)
+  }
+  assert.ok(config.validate({ referenceAudio: audioPath, transcript: '测试' }).ok)
+  parseSample({ ...sample, pcm: pcm(maxSamples) })
+  assert.throws(() => parseSample({ ...sample, pcm: pcm(maxSamples + 1) }), /40 秒/)
+  const dir = await mkdtemp(join(tmpdir(), 'vox-config-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  const handlers = {}
-  let script = '', cleanup
+  const data = join(dir, 'data')
+  await mkdir(join(data, 'files'), { recursive: true })
+  await writeFile(join(dir, audioPath), wav(sample))
+  let script = '',
+    cleanup
   const digest = () => script && createHash('sha256').update(script).digest('hex')
   const local = {
-    active: () => !!script, digest, watch: () => () => {},
-    install(slot, source, previous) {
+    digest,
+    watch: () => () => {},
+    install(slot, source, expected) {
       assert.equal(slot, 'tts')
-      assert.ok(!script || digest() === previous || source === script)
+      if (script && digest() !== expected && script !== source) throw Error('已有自定义脚本')
       script = source
       return digest()
     },
     remove(slot, expected) {
-      if (digest() !== expected) return {ok: false}
+      if (digest() !== expected) return { ok: false }
       script = ''
-      return {ok: true}
+      return { ok: true }
     },
   }
-  const ctx = { get: () => local, effect: fn => { cleanup = fn }, signal: new AbortController().signal,
-    logger: console, dataDir: n => join(dir,n), server: { raw: async data => Buffer.from(JSON.stringify(data)),
-      get: (p, fn) => handlers.status = fn, post: (p, fn) => { handlers[p] = fn } } }
-  apply(ctx)
-  await handlers['/reference'](sample)
-  await assert.rejects(handlers['/reference']({ pcm: pcm(maxSamples + 1) }), /40 秒/)
-  await assert.rejects(handlers['/reference']({ pcm: '@@@' }), /不完整/)
-  assert.equal((await handlers.status()).installed, true)
+  const ctx = {
+    get: () => local,
+    config: {},
+    baseDir: dir,
+    dataDir: (name) => join(data, name),
+    updateConfig(patch) {
+      Object.assign(this.config, patch)
+    },
+    effect: (fn) => (cleanup = fn),
+    signal: new AbortController().signal,
+    logger: console,
+    ffmpeg: {
+      path: () => 'ffmpeg',
+      run: async (args) => {
+        assert.ok(args.includes('24000'))
+        return { stdout: Buffer.from(sample.pcm, 'base64') }
+      },
+    },
+  }
+  await writeFile(join(data, 'reference.json'), JSON.stringify({ ...sample, transcript: '' }))
+  await apply(ctx)
+  assert.equal(script, '')
+  Object.assign(ctx.config, { referenceAudio: audioPath, transcript: '逐字稿' })
+  await apply(ctx)
   assert.match(script, /export/)
-  assert.ok(!script.includes('__VOXCPM_REFERENCE_JSON__'))
+  assert.equal(JSON.parse(await readFile(join(data, 'reference.json'))).transcript, '逐字稿')
   cleanup()
   assert.equal(script, '')
-  apply(ctx)
-  assert.ok(script)
-  script = ''
-  cleanup()
-  apply(ctx)
-  assert.equal(script, '', '手动删除后重新加载仍然关闭')
-  await handlers['/install']()
-  assert.ok(script)
+  await apply(ctx)
+  assert.match(script, /export/)
   script = '// user edit'
   cleanup()
   assert.equal(script, '// user edit')
-  assert.deepEqual((await handlers.status()).sample, { name: sample.name, transcript: sample.transcript, seconds: 0.1 })
 })

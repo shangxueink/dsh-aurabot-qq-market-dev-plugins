@@ -17,7 +17,9 @@ export function parseSample(input: Partial<Sample>): Sample {
     throw Error('参考音频须大于 0 秒且不超过 40 秒')
   const bytes = Buffer.from(input.pcm, 'base64')
   if (bytes.length % 2 || !bytes.length || bytes.toString('base64') !== input.pcm) throw Error('参考音频数据不完整')
-  return { name: String(input.name || '参考音频').slice(0, 160), transcript: String(input.transcript || '').trim().slice(0, 2000), pcm: input.pcm }
+  const transcript = typeof input.transcript === 'string' ? input.transcript.trim() : ''
+  if (!transcript || transcript.length > 2000) throw Error('请填写录音逐字稿（1–2000 字）')
+  return { name: String(input.name || '参考音频').slice(0, 160), transcript, pcm: input.pcm }
 }
 
 export function summary(sample: Sample) {
