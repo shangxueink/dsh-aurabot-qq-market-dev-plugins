@@ -33,7 +33,7 @@ modules/<name>/
 └─ LICENSE
 ```
 
-`package.json` 的 `name` 只写包名本身（小写字母/数字/`-`），**不要加用户名前缀、不要带 @**——市场构建时用仓库 owner 拼成 `owner/name`。`type` 必须是 `module`。
+官方社区插件在 `package.json` 的 `name` 中填写完整的 `@aurabot-plugin/name`。服务插件按提供的服务命名，例如 JSONL 数据库使用 `@aurabot-plugin/database-jsonl`。各类别前缀见[社区服务插件命名](https://aureth-labs.github.io/dsh-aurabot-qq-docs/dev/market-publish#社区服务插件命名)。`type` 必须是 `module`。
 
 ## 加自己的插件
 
