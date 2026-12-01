@@ -9,5 +9,6 @@
   "@aurabot-plugin/reverse-gif": "1.0.4",
   "@aurabot-plugin/tell-owner": "2.0.0-beta.9",
   "@aurabot-plugin/web-search": "1.0.3",
-  "@aurabot-plugin/webqq": "2.0.0-beta.7"
+  "@aurabot-plugin/webqq": "2.0.0-beta.7",
+  "@aurabot-plugin/tts-voxcpm-modelbest": "1.0.0"
 }
