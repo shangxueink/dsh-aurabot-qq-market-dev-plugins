@@ -11,19 +11,12 @@ export interface Account {
   save<T>(key: string, value: T): void
 }
 
-export function chooseBot(ctx: Ctx, id: string) {
-  if (id) return ctx.bots.get(id, 'qq')
-  const bots = ctx.bots.list().filter((bot) => bot.platform === 'qq')
-  return bots.length === 1 ? bots[0] : undefined
-}
-
-export function account(ctx: Ctx, bot: Bot, active: () => boolean): Account {
+export function account(ctx: Ctx, bot: Bot, settings: () => Config, active: () => boolean): Account {
   const selfId = bot.selfId
   const key = createHash('sha256')
     .update(JSON.stringify([bot.id, selfId]))
     .digest('hex')
   const file = (name: string) => ctx.dataDir(key + '-' + name + '.json')
-  const settings = () => ctx.config as Config
   return {
     bot,
     settings,
@@ -33,7 +26,7 @@ export function account(ctx: Ctx, bot: Bot, active: () => boolean): Account {
         ctx.root.config.enabled === false ||
         bot.status !== 'online' ||
         bot.selfId !== selfId ||
-        chooseBot(ctx, settings().botId) !== bot
+        ctx.bots.get(bot.id, 'qq') !== bot
       )
         throw Error('QQ 账号或插件状态已变化')
       return bot.internal(action, params, { timeoutMs })

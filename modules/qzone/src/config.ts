@@ -1,6 +1,6 @@
 import { Schema } from '@aurabot/plugin-api'
 
-export const config = Schema.object({
+const fields = () => ({
   attachImage: Schema.boolean().default(true).description('普通日记附带今天的画作或表情'),
   rich: Schema.boolean().default(false).description('根据公开浏览素材生成图文日记'),
   browsing: Schema.boolean().default(false).description('选用公开浏览作品和视频帧'),
@@ -12,7 +12,6 @@ export const config = Schema.object({
   archiveFolder: Schema.string().default('').description('公开浏览图的归档目录'),
   middlewareEnabled: Schema.boolean().default(true).description('解析消息并记录日记素材'),
   commands: Schema.boolean().default(false).description('启用主人日记指令'),
-  botId: Schema.string().role('qq-bot').default('').description('发布日记的 QQ 机器人'),
   diary: Schema.boolean().default(true).description('自动写日记'),
   timesPerDay: Schema.natural().max(48).default(2).description('每天篇数'),
   windowStart: Schema.string().role('time').default('10:00').description('最早发布时间'),
@@ -34,6 +33,18 @@ export const config = Schema.object({
   intervalMin: Schema.natural().min(1).default(30).description('互动间隔（分钟）'),
   awakeFrom: Schema.natural().max(24).default(8).description('开始互动的小时'),
   awakeTo: Schema.natural().max(24).default(23).description('结束互动的小时'),
+})
+
+export const profileSchema = Schema.object(fields())
+export const config = Schema.object({
+  // Read existing flat settings until the operator saves account profiles.
+  ...Object.fromEntries(Object.entries(fields()).map(([key, field]) => [key, field.hidden()])),
+  botId: Schema.string().default('').hidden(),
+  profiles: Schema.array(Schema.object({
+    botId: Schema.string().required(),
+    enabled: Schema.boolean().default(false),
+    ...fields(),
+  })).default([]).hidden(),
 })
 
 export interface Config {

@@ -5,6 +5,7 @@ declare global {
     Card: ComponentType<{ title: string; desc?: string; extra?: ReactNode; children?: ReactNode }>
     Btn: ComponentType<{ disabled?: boolean; small?: boolean; kind?: string; onClick(): void; children: ReactNode }>
     Empty: ComponentType<{ icon: string; text: string }>
+    SchemaField: ComponentType<{ field: {key: string; label: string}; value: unknown; onChange(value: unknown): void }>
     Row: ComponentType<{ label: string; hint?: string; children: ReactNode }>
   }
 }

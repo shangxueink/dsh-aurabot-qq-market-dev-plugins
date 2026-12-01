@@ -1,4 +1,6 @@
 import React from 'react'
+import type { Config } from '../src/config.js'
+import { accountProfiles, sections, type Profile, type Settings } from '../src/profiles.js'
 import styles from './panel.css'
 
 interface Picture {
@@ -32,23 +34,74 @@ declare const call: <T extends Result = Result>(
   path: string,
   body?: object,
 ) => Promise<T>
+type BotOption = { platform?: string; id: string; selfId?: string; nickname?: string }
+declare const PROFILE_FIELDS: Array<{ key: string; label: string; default?: unknown }>
+declare const PROFILE_DEFAULTS: Omit<Config, 'botId'>
 interface Props {
   running?: boolean
   toast(message: string, kind?: string): void
-  id?: string
-  module?: { id: string }
+  accounts?: BotOption[]
+  draftSettings: Settings
+  settings: Settings
+  setSettings(patch: { profiles: Profile[] }): void
 }
 
-export default function QzonePanel({ toast, running = true }: Props) {
+export default function QzonePanel({ accounts = [], draftSettings, settings, setSettings, toast, running = true }: Props) {
+  const [selected, select] = React.useState('')
+  const [connected, setConnected] = React.useState<BotOption[] | null>(null)
+  React.useEffect(() => {
+    let active = true
+    if (running) call<{ok: boolean; accounts: BotOption[]}>('/accounts').then(result => {
+      if (active && result.ok) setConnected(result.accounts)
+    }).catch(error => { if (active) toast(String(error), 'err') })
+    return () => { active = false }
+  }, [running])
+  const configured = accounts.filter(bot => bot.platform === 'qq')
+  const ids = (connected ?? configured).map(bot => bot.id)
+  const rows = accountProfiles(draftSettings, ids, PROFILE_DEFAULTS)
+  const options = new Map<string, BotOption>()
+  for (const bot of [...(connected || []), ...configured]) options.set(bot.id, bot)
+  for (const row of rows) if (!options.has(row.botId)) options.set(row.botId, { id: row.botId })
+  const id = options.has(selected) ? selected : options.size === 1 ? [...options.keys()][0] : ''
+  const values = rows.find(row => row.botId === id) ?? { ...PROFILE_DEFAULTS, enabled: false, botId: id }
+  const saved = accountProfiles(settings, ids, PROFILE_DEFAULTS).find(row => row.botId === id)
+  const change = (patch: Partial<Profile>) => {
+    const next = { ...values, ...patch }
+    setSettings({ profiles: rows.some(row => row.botId === id) ? rows.map(row => row.botId === id ? next : row) : [...rows, next] })
+  }
+  return <div className="ab-grid">
+    <ui.Card title="QQ 空间账号">
+      <select className="ab-input" aria-label="QQ 空间账号" value={id} onChange={event => select(event.target.value)}>
+        <option value="">选择 QQ 机器人</option>
+        {[...options.values()].map(bot => <option key={bot.id} value={bot.id}>{bot.nickname ? bot.nickname + ' · ' : ''}{bot.id}</option>)}
+      </select>
+      {id && <ui.Row label="为此账号启用 QQ 空间">
+        <input type="checkbox" aria-label="为此账号启用 QQ 空间" checked={values.enabled} onChange={e => change({ enabled: e.target.checked })}/>
+      </ui.Row>}
+    </ui.Card>
+    {id && sections.map(section => <ui.Card key={section.title} title={section.title}>
+      {section.fields.map(key => {
+        const field = PROFILE_FIELDS.find(f => f.key === key)!
+        return <ui.Row key={key} label={field.label}>
+          <ui.SchemaField field={field} value={values[key as keyof Config]} onChange={value => change({ [key]: value })} />
+        </ui.Row>
+      })}
+    </ui.Card>)}
+    {id && saved?.enabled && <AccountActivity key={id} botId={id} running={running} toast={toast} />}
+  </div>
+}
+
+function AccountActivity({ botId, running, toast }: { botId: string; running: boolean; toast: Props['toast'] }) {
+  const scoped = (path: string) => path + '?botId=' + encodeURIComponent(botId)
   const [state, setState] = React.useState<State | null>(null)
   const [draft, setDraft] = React.useState<Result | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [pending, setPending] = React.useState('')
-  const load = async () => setState(await call<State>('/state'))
+  const load = async () => setState(await call<State>(scoped('/state')))
   React.useEffect(() => {
     if (!running) return
     let active = true
-    call<State>('/state')
+    call<State>(scoped('/state'))
       .then((s) => {
         if (active) setState(s)
       })
@@ -61,7 +114,7 @@ export default function QzonePanel({ toast, running = true }: Props) {
     if (busy) return
     setBusy(true)
     try {
-      const r = await call(path, body)
+      const r = await call(scoped(path), body)
       if (!r.ok) throw Error(r.message || '操作失败')
       if (path === '/diary/preview') setDraft(r)
       else setDraft(null)

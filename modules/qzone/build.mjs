@@ -10,7 +10,9 @@ for (const project of ['tsconfig.json', 'tsconfig.client.json']) {
 }
 
 // AuraBot invokes the bundle as a function body with React, ui and call in scope.
+const { profileSchema } = await import('./lib/config.js')
 await build({
+  define: { PROFILE_FIELDS: JSON.stringify(profileSchema.toSettings()), PROFILE_DEFAULTS: JSON.stringify(profileSchema.defaults()) },
   absWorkingDir: root,
   entryPoints: ['client/client.ts'],
   outfile: 'dist/panel.js',

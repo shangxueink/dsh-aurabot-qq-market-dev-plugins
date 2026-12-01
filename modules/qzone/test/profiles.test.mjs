@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { apply } from '../lib/index.js'
+import { profileSchema } from '../lib/config.js'
+import { accountProfiles } from '../lib/profiles.js'
+
+const defaults = profileSchema.defaults()
+test('旧设置只用于原绑定账号或唯一候选账号', () => {
+  const old = { visibility: 'self', social: false }
+  assert.deepEqual(accountProfiles(old, ['a', 'b'], defaults), [])
+  const rows = accountProfiles(old, ['b'], defaults)
+  assert.deepEqual(rows, accountProfiles({ ...old, botId: 'b' }, ['a','b'], defaults))
+  assert.deepEqual(rows[0], { ...defaults, ...old, botId:'b', enabled:true })
+})
+
+test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不能发布', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'qzone-profiles-'))
+  t.after(() => rmSync(root, { recursive:true, force:true }))
+  const calls = []
+  const bots = ['a','b'].map(id => ({
+    id, platform:'qq', selfId:id, status:'online',
+    internal: async (action, params) => { calls.push([id, action, params]); return {tid:id} },
+  }))
+  const profiles = bots.map(({id}, i) => ({ ...defaults, botId:id, enabled:true, visibility:i ? 'friends' : 'self' }))
+  const routes = new Map()
+  let factory
+  apply({
+    config:{profiles}, root:{config:{enabled:true}}, signal:new AbortController().signal,
+    bots:{list:() => bots, get:id => bots.find(bot => bot.id === id)},
+    effect() {}, middleware() {}, setInterval() {}, tool(fn) { factory = fn },
+    server:{get:(p, fn) => routes.set(p, fn), post:(p, fn) => routes.set(p, fn), query:req => req},
+    turnFromOwner:() => true, text:{clean:s => s, isSilence:() => false},
+    logger:{warn() {}}, get() {}, dataDir:path => join(root, path),
+  })
+  const tool = id => factory({target:{platform:'qq',botId:id},level:'full',sessionId:id})
+  const first = tool('a')
+  await first.execute({content:'第一条'})
+  await tool('b').execute({content:'第二条'})
+  assert.deepEqual(calls.map(([id, action, params]) => [id, action, params.ugc_right]), [
+    ['a','send_qzone_msg',64], ['b','send_qzone_msg',4],
+  ])
+  assert.deepEqual(routes.get('/state')({botId:'a'}).history.map(row => row.text), ['第一条'])
+  assert.deepEqual(routes.get('/state')({botId:'b'}).history.map(row => row.text), ['第二条'])
+  await assert.rejects(routes.get('/friends')({}), /请选择/)
+  profiles[0].enabled = false
+  assert.equal(tool('a'), null)
+  await assert.rejects(first.execute({content:'过期请求'}), /已停用|已变化/)
+  await routes.get('/friends')({botId:'b'})
+  assert.deepEqual(calls.map(([id]) => id), ['a','b','b'])
+})
