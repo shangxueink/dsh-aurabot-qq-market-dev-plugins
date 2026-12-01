@@ -9,7 +9,13 @@
 *.webp -text
 *.woff2 -text
 
-# GitHub 语言统计：只算插件源码，测试与脚本不参与
-* linguist-vendored
-modules/*/src/** -linguist-vendored
-modules/*/client/** -linguist-vendored
+# GitHub 语言统计：只计入插件源码，沿用 Linguist 对源码语言的识别。
+* -linguist-detectable
+/modules/*/src/** !linguist-detectable
+/modules/*/client/** !linguist-detectable
+/scripts/host-react.js !linguist-detectable
+
+# 测试移入源码目录后也要排除。
+**/test/** -linguist-detectable
+**/tests/** -linguist-detectable
+**/__tests__/** -linguist-detectable
