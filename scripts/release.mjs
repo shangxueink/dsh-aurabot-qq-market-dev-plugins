@@ -141,7 +141,6 @@ async function buildAndPackage(dir, pkg) {
 
   const sha256 = createHash('sha256').update(buffer).digest('hex')
   const url = `https://github.com/${REPO}/releases/download/${tag}/${file}`
-  if (!DRY) ensureRelease(tag, join(DIST, file), sha256)
   return { tag, file, url, sha256, size: buffer.length }
 }
 
@@ -150,7 +149,8 @@ async function main() {
 
   const state = existsSync(STATE_FILE) ? readJson(STATE_FILE) : {}
   const seen = new Set()
-  const published = []
+  const pending = []
+  const marketManifests = []
   const preview = []
   const owner = DRY ? previewOwner() : undefined
 
@@ -168,37 +168,32 @@ async function main() {
     if (!DRY && state[pkg.name] === pkg.version && asset?.url === publishedUrl &&
         /^[0-9a-f]{64}$/.test(asset.sha256) && Number.isSafeInteger(asset.size) && asset.size > 0) {
       console.log(`- ${pkg.name}@${pkg.version} 没有变化，跳过`)
+      marketManifests.push(pkgPath)
       continue
     }
 
     console.log(`+ 构建 ${pkg.name}@${pkg.version}`)
     const result = await buildAndPackage(dir, pkg)
-    // dry-run 只验构建：不写 artifact 地址、不记版本。
-    // 写进去的 URL 会缺 GITHUB_REPOSITORY（变成 https://github//…），
-    // 状态文件被提前记上版本还会让下一次真正的 CI 直接跳过这个版本。
-    if (DRY) {
-      const manifestPath = join(DIST,'manifests',entry.name,'package.json')
-      const artifact = { url: 'https://preview.invalid/' + result.file, sha256: result.sha256, size: result.size }
-      writeJson(manifestPath, { ...pkg, aurabot: { ...pkg.aurabot, artifact } })
-      preview.push(JSON.stringify({ url: manifestPath, owner }))
-    } else {
-      pkg.aurabot = pkg.aurabot || {}
-      pkg.aurabot.artifact = { url: result.url, sha256: result.sha256, size: result.size }
-      writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')
-      state[pkg.name] = pkg.version
-    }
-    published.push(`${pkg.name}@${pkg.version} → ${result.file}（${result.size} 字节）`)
+    const manifestPath = join(DIST, 'manifests', entry.name, 'package.json')
+    const url = DRY ? 'https://preview.invalid/' + result.file : result.url
+    pkg.aurabot.artifact = { url, sha256: result.sha256, size: result.size }
+    writeJson(manifestPath, pkg)
+    marketManifests.push(manifestPath)
+    pending.push({ pkg, pkgPath, result })
+    if (DRY) preview.push(JSON.stringify({ url: manifestPath, owner }))
   }
 
-  // 模块被删掉后，状态里也不留
-  for (const name of Object.keys(state)) if (!seen.has(name)) delete state[name]
-  if (!DRY) writeJson(STATE_FILE, state)
-
-  if (!published.length) {
+  if (!pending.length) {
     console.log('没有需要发布的模块')
     return
   }
-  console.log(published.join('\n'))
+  const validator = process.env.AURABOT_MARKET_VALIDATOR
+  if (validator) {
+    run(process.execPath, [validator, '--packed', ...marketManifests], ROOT)
+  }
+  for (const { pkg, result } of pending) {
+    console.log(`${pkg.name}@${pkg.version} → ${result.file}（${result.size} 字节）`)
+  }
 
   if (DRY) {
     mkdirSync(DIST,{recursive:true})
@@ -207,6 +202,13 @@ async function main() {
     return
   }
 
+  for (const { pkg, pkgPath, result } of pending) {
+    ensureRelease(result.tag, join(DIST, result.file), result.sha256)
+    writeJson(pkgPath, pkg)
+    state[pkg.name] = pkg.version
+  }
+  for (const name of Object.keys(state)) if (!seen.has(name)) delete state[name]
+  writeJson(STATE_FILE, state)
   run('git', ['add', '-A'], ROOT)
   let dirty = true
   try {
