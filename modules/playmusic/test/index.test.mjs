@@ -343,13 +343,15 @@ test('sendsong 工具：缓存命中直接发语音条，不再下载', async ()
   await new Promise((resolve,reject)=>{
     const deadline=Date.now()+3000
     function delivered() {
-      if (env.sentVoices.length) return resolve()
+      if (env.sentVoices.length >= 2) return resolve()
       if (Date.now()>deadline) return reject(Error('后台未投递语音'))
       setTimeout(delivered,10)
     }
     delivered()
   })
-  assert.equal(env.sentVoices.length, 1, '发了一条语音条')
+  assert.equal(env.sentVoices.length, 2)
+  assert.match(JSON.stringify(env.sentVoices[0].voice), /audio/)
+  assert.match(JSON.stringify(env.sentVoices[1].voice), /多幸运.*点好了/)
   assert.equal(env.sentVoices[0].target.id, String(GROUP))
 })
 

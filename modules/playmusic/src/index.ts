@@ -32,10 +32,10 @@ interface Settings {
 const DEFAULT_PROMPT = [
   '你会点歌（只点原唱，不做翻唱/变声），当前搜索来源：{{source}}。',
   '有人想听歌（说「点歌 xxx / 放一首 xxx / 来首 xxx」）时：',
-  '① 先调用 {{searchTool}}，song 填歌名（可带歌手）；',
+  '① 先用 <message> 告诉对方正在点歌，再调用 {{searchTool}}，song 填歌名（可带歌手）；',
   '② 拿到一张或多张候选表格后，你判断最像「原唱」的那一条，判断维度包括时长、发布者、标题/歌名，',
   '   调用 {{sendTool}}，传 platform（bilibili 或 netease，用英文名）和它的 id（哔哩哔哩填 BV 号，网易云填歌曲数字 id）；',
-  '③ 插件会自动下载、转码并发语音条，下载通常要几十秒，期间可告诉对方稍等。',
+  '③ 插件会自动下载、转码并发语音条，后台受理后等待实际投递，插件会在语音送达后通知对方。',
   '用户直接给了 BV 号或网易云歌曲 id 时，可跳过搜索而直接 {{sendTool}}。一次只点一首。',
 ].join('\n')
 
@@ -259,11 +259,11 @@ export function apply(ctx: Ctx) {
         downloads.add(job)
         void playSong(ctx, cache, target, platform, key, String(args?.title || ''), effective)
           .then(async result => {
-            if (!result.ok && !ctx.signal?.aborted) await sendTo(ctx, target, h.text(result.message))
+            if (!ctx.signal?.aborted) await sendTo(ctx, target, h.text(result.ok ? `《${result.title || key}》点好了。` : result.message))
           })
           .catch(error => ctx.logger.warn('后台点歌失败', String(error)))
           .finally(() => downloads.delete(job))
-        return { ok: true, queued: true, message: '已受理，下载完成后将在当前会话发送语音。' }
+        return { ok: true, queued: true, message: '已受理。请勿报告已送达，插件会在语音实际发送后通知对方。' }
       },
     })
   })
