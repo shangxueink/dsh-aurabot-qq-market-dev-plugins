@@ -43,8 +43,8 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
       if (!card || !timeline?.enabled()) return
       const text = '向会话分享了《' + item.title.slice(0, 120) + '》 ' + link(item)
       const { room } = timeline.read(target, bot.selfId, card.id)
-      timeline.record(target, bot.selfId, card.id, { role: 'assistant', speaker: card.name, text, at: Date.now() })
-      ctx.get<RoomMemory>('room-memory')?.remember({ room, persona: card.id, user: target.type === 'private' ? target.id : bot.selfId }, text)
+      await timeline.record(target, bot.selfId, card.id, { role: 'assistant', speaker: card.name, text, at: Date.now() })
+      await ctx.get<RoomMemory>('room-memory')?.remember({ room, persona: card.id, user: target.type === 'private' ? target.id : bot.selfId }, text)
     } catch (error) {
       ctx.logger.warn('分享已送达，记录记忆失败', error)
     }
