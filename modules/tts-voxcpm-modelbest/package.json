@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/tts-voxcpm-modelbest",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "使用 ModelBest VoxCPM2 和上传的参考音色合成机器人语音。",
   "type": "module",
   "private": true,
@@ -10,7 +10,7 @@
   "aurabot": {
     "displayName": "VoxCPM 参考音色语音",
     "panel": "./dist/panel.js",
-    "category": "service",
+    "category": "creative",
     "capabilities": [
       "filesystem",
       "network"
