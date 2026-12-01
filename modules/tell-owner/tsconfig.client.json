@@ -1,22 +1,4 @@
 {
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "jsx": "react",
-    "lib": [
-      "ES2022",
-      "DOM"
-    ],
-    "types": [
-      "react"
-    ],
-    "strict": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "allowUmdGlobalAccess": true
-  },
-  "include": [
-    "client"
-  ]
+  "extends": "../../tsconfig.panel.json",
+  "include": ["client"]
 }

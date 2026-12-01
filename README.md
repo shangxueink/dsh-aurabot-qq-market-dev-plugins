@@ -18,11 +18,13 @@
 ```
 .github/workflows/release.yml   # push 后构建 + 发 Release + 回写 artifact
 scripts/release.mjs             # workflow 调用的脚本
+tsconfig.panel.json             # 所有面板共享的 JSX 和浏览器类型选项
 modules/<name>/
 ├─ package.json      # 唯一清单：name(包名本身) / version / aurabot 段
 ├─ tsconfig.json     # 后台：NodeNext，src → lib
 ├─ tsconfig.client.json  # 面板的 TypeScript 类型检查
 ├─ src/index.ts      # 入口，默认导出插件对象
+├─ client/tsconfig.json # VS Code 自动发现的面板项目入口
 ├─ client/client.ts  # 自定义面板入口，打包为 dist/panel.js
 ├─ client/Panel.tsx  # React 组件
 ├─ client/panel.css  # 面板样式
@@ -41,6 +43,8 @@ modules/<name>/
 4. 想进市场：把 `https://raw.githubusercontent.com/<你>/<仓库>/main/modules/<模块>/package.json` 提交到插件市场的收录表
 
 ## 本地开发
+
+可以在 VS Code 中打开插件目录、整个仓库或仓库的上级目录。编辑面板时，语言服务会从源文件向上找到 `client/tsconfig.json`。各插件通过 `extends` 使用仓库的 `tsconfig.panel.json`，可以在自己的配置里覆盖选项。构建时 React 由宿主提供。要把面板单独复制到另一个仓库，请一并带上共享配置和 `scripts/host-react.js`，或直接使用自带这两部分的 auto-reply 模板。
 
 ```bash
 cd modules/playmusic

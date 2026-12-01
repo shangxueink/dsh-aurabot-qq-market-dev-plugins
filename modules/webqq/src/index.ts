@@ -22,6 +22,8 @@ const mime: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 }
 
+const pagePath = '/webqq/'
+
 async function staticFiles(root: string) {
   const files = new Map<string, string>()
   async function walk(prefix: string) {
@@ -58,6 +60,17 @@ function serveFiles(files: Map<string, string>) {
       res.writeHead(400).end()
       return
     }
+    if (path === '/' || path === '/webqq' || path === '/index.html') {
+      res.writeHead(307, { Location: pagePath + new URL(req.url!, 'http://localhost').search, 'Cache-Control': 'no-store' }).end()
+      return
+    }
+    if (path === '/sw.js') {
+      // 旧版在端口根目录注册过 worker。更新时注销它，保留同源其他应用的缓存。
+      res.writeHead(200, { 'Content-Type': mime['.js'], 'Cache-Control': 'no-store' })
+        .end(req.method === 'HEAD' ? undefined : "self.addEventListener('install', e => e.waitUntil(self.skipWaiting())); self.addEventListener('activate', e => e.waitUntil(self.registration.unregister()));")
+      return
+    }
+    if (path.startsWith(pagePath)) path = '/' + path.slice(pagePath.length)
     if (path === '/aurabot-theme.js') {
       res.writeHead(200, { 'Content-Type':'text/javascript; charset=utf-8' }).end(req.method === 'HEAD' ? undefined : themeScript)
       return
@@ -70,7 +83,7 @@ function serveFiles(files: Map<string, string>) {
     try {
       const raw = req.method === 'HEAD' ? undefined : await readFile(file)
       const data = raw && file.endsWith('index.html')
-        ? raw.toString('utf8').replace('</head>', '<script src="/aurabot-theme.js"></script></head>')
+        ? raw.toString('utf8').replace('</head>', '<script src="./aurabot-theme.js"></script></head>')
         : raw
       res
         .writeHead(200, {
@@ -126,7 +139,7 @@ export async function apply(ctx: Ctx) {
       path: '/webqq', icon,
       name,
       group: 'platform',
-      url: 'http://' + urlHost + ':' + port + '/',
+      url: 'http://' + urlHost + ':' + port + pagePath,
       followConsoleNetwork: true,
     })
   } catch (error) {
