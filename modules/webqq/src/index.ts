@@ -133,7 +133,6 @@ export async function apply(ctx: Ctx) {
       server.closeAllConnections()
     })
   try {
-    ctx.signal.throwIfAborted()
     const urlHost = address.includes(':') ? '[' + address + ']' : address
     ctx.page({
       path: '/webqq', icon,

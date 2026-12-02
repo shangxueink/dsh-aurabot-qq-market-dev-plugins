@@ -47,13 +47,13 @@ export function apply(ctx: Context) {
     const keyword = typeof query === 'string' ? query.trim() : ''
     if (!keyword || keyword.length > 300) return { ok: false, message: '请输入 1 到 300 字的搜索关键词。' }
     const service = ctx.puppeteer
-    if (!service || ctx.signal.aborted) return { ok: false, message: '浏览器服务未启用。' }
+    if (!service) return { ok: false, message: '浏览器服务未启用。' }
     const source = engines[engine]
     const url = new URL(source.url)
     url.searchParams.set(source.param, keyword)
     let browser: Browser | undefined
     try {
-      browser = await service.launch<Browser>({ headless: true, signal: ctx.signal })
+      browser = await service.launch<Browser>({ headless: true })
       const page = await browser.newPage()
       await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 20000 })
       await page.waitForSelector(source.ready, { timeout: 7000 }).catch(() => {})
