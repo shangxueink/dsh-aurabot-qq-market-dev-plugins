@@ -56,4 +56,4 @@ npm test
 
 ## 发版
 
-改 `modules/<name>/package.json` 的 `version`，push 即可。脚本只构建版本号变过的模块，产物地址写在 `aurabot.artifact` 里，不要手改；`.aurabot/versions.json` 由首次构建生成并提交，别加进 `.gitignore`。
+改 `modules/<name>/package.json` 的 `version`，push 即可。CI 会先刷新 GitHub 分支 `plugin-api-latest` 上的 SDK，用它构建插件。发布成功后，脚本只提交仓库根目录的 `.aurabot/versions.json`，按包名记录版本、ZIP 地址、字节数和 SHA-256。市场按清单中的包名和版本查找对应记录。

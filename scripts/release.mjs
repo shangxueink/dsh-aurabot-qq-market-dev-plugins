@@ -1,4 +1,4 @@
-// 只构建「package.json 里 version 变过」的模块，构建完发 Release，再把产物地址回写进 package.json。
+// 只构建「package.json 里 version 变过」的模块，构建完发 Release，再把产物记录写入 .aurabot/versions.json。
 //
 //   node scripts/release.mjs             CI：构建 → 打 zip → 发 Release → 回写 artifact → 提交
 //   node scripts/release.mjs --dry-run   本地：只构建和打包到 dist/，不发 Release、不提交
@@ -119,8 +119,10 @@ function ensureRelease(tag, asset, sha256) {
 }
 
 async function buildAndPackage(dir, pkg) {
-  if (existsSync(join(dir, 'package-lock.json'))) run('npm', ['ci', '--ignore-scripts'], dir)
-  else run('npm', ['install', '--ignore-scripts', '--no-package-lock'], dir)
+  if (existsSync(join(dir, 'package-lock.json'))) {
+    run('npm', ['update', '@aurabot/plugin-api', '--package-lock-only', '--prefer-online', '--ignore-scripts', '--no-audit'], dir)
+    run('npm', ['ci', '--ignore-scripts'], dir)
+  } else run('npm', ['install', '--ignore-scripts', '--no-package-lock'], dir)
   run('npm', ['run', 'build'], dir)
 
   const main = pkg.main || 'lib/index.js'
@@ -128,7 +130,6 @@ async function buildAndPackage(dir, pkg) {
   const entry = await import(pathToFileURL(join(dir, main)).href)
   const settings = (entry.config ?? entry.Config)?.toSettings?.()
   const metadata = { ...pkg.aurabot }
-  delete metadata.artifact
   if (settings?.length) metadata.settings = settings
   if (entry.configSections?.length) metadata.configSections = entry.configSections
   files.set('package.json', Buffer.from(JSON.stringify({ ...pkg, aurabot: metadata }, null, 2) + '\n'))
@@ -161,38 +162,39 @@ async function main() {
     if (!existsSync(pkgPath)) continue
 
     const pkg = readJson(pkgPath)
+    if (seen.has(pkg.name)) throw Error('插件包名重复：' + pkg.name)
     seen.add(pkg.name)
+    const manifestPath = join(DIST, 'manifests', entry.name, 'package.json')
     const tag = pkg.name.replace(/^@/, '').replace('/', '-') + '-v' + pkg.version
-    const asset = pkg.aurabot?.artifact
+    const released = state[pkg.name]
+    const asset = released?.artifact
     const publishedUrl = 'https://github.com/' + REPO + '/releases/download/' + tag + '/' + tag + '.zip'
-    if (!DRY && state[pkg.name] === pkg.version && asset?.url === publishedUrl &&
+    if (!DRY && released?.version === pkg.version && asset?.url === publishedUrl &&
         /^[0-9a-f]{64}$/.test(asset.sha256) && Number.isSafeInteger(asset.size) && asset.size > 0) {
       if (process.argv.includes('--check-unchanged')) {
         console.log(`校验已发布模块的源码构建：${pkg.name}@${pkg.version}`)
         await buildAndPackage(dir, pkg)
       }
       console.log(`- ${pkg.name}@${pkg.version} 已发布`)
-      marketManifests.push(pkgPath)
+      writeJson(manifestPath, pkg)
+      marketManifests.push(manifestPath)
       continue
     }
 
     console.log(`+ 构建 ${pkg.name}@${pkg.version}`)
     const result = await buildAndPackage(dir, pkg)
-    const manifestPath = join(DIST, 'manifests', entry.name, 'package.json')
     const url = DRY ? 'https://preview.invalid/' + result.file : result.url
-    pkg.aurabot.artifact = { url, sha256: result.sha256, size: result.size }
+    state[pkg.name] = { version: pkg.version, artifact: { url, sha256: result.sha256, size: result.size } }
     writeJson(manifestPath, pkg)
     marketManifests.push(manifestPath)
-    pending.push({ pkg, pkgPath, result })
+    pending.push({ pkg, result })
     if (DRY) preview.push(JSON.stringify({ url: manifestPath, owner }))
   }
 
-  if (!pending.length) {
-    console.log('没有需要发布的模块')
-    return
-  }
+  for (const name of Object.keys(state)) if (!seen.has(name)) delete state[name]
+  writeJson(join(DIST, '.aurabot', 'versions.json'), state)
   const validator = process.env.AURABOT_MARKET_VALIDATOR
-  if (validator) {
+  if (validator && marketManifests.length) {
     run(process.execPath, [validator, '--packed', ...marketManifests], ROOT)
   }
   for (const { pkg, result } of pending) {
@@ -206,17 +208,14 @@ async function main() {
     return
   }
 
-  for (const { pkg, pkgPath, result } of pending) {
+  for (const { result } of pending) {
     ensureRelease(result.tag, join(DIST, result.file), result.sha256)
-    writeJson(pkgPath, pkg)
-    state[pkg.name] = pkg.version
   }
-  for (const name of Object.keys(state)) if (!seen.has(name)) delete state[name]
   writeJson(STATE_FILE, state)
-  run('git', ['add', '-A'], ROOT)
+  run('git', ['add', '--', '.aurabot/versions.json'], ROOT)
   let dirty = true
   try {
-    execFileSync('git', ['diff', '--cached', '--quiet'], { cwd: ROOT, stdio: 'ignore' })
+    execFileSync('git', ['diff', '--cached', '--quiet', '--', '.aurabot/versions.json'], { cwd: ROOT, stdio: 'ignore' })
     dirty = false
   } catch {
     dirty = true
@@ -225,7 +224,7 @@ async function main() {
     console.log('产物和上次一致，没有需要提交的回写')
     return
   }
-  run('git', ['-c', 'user.name=aurabot-bot', '-c', 'user.email=aurabot-bot@users.noreply.github.com', 'commit', '-m', 'chore: 回写构建产物 [skip ci]'], ROOT)
+  run('git', ['-c', 'user.name=aurabot-bot', '-c', 'user.email=aurabot-bot@users.noreply.github.com', 'commit', '-m', 'chore: 更新插件发布记录 [skip ci]', '--', '.aurabot/versions.json'], ROOT)
   run('git', ['push'], ROOT)
 }
 

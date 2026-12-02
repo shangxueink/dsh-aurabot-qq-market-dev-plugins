@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/qzone",
-  "version": "2.0.0-beta.16",
+  "version": "2.0.0-beta.17",
   "description": "按 QQ 机器人账号写空间日记、回复评论并浏览好友动态",
   "type": "module",
   "license": "MIT",
@@ -19,19 +19,14 @@
       "qq"
     ],
     "reloadOnConfig": true,
-    "panel": "./dist/panel.js",
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-qzone-v2.0.0-beta.16/aurabot-plugin-qzone-v2.0.0-beta.16.zip",
-      "sha256": "93ed3fc7c1d0d735356c8b122602c24e729071f7c34a5996cce3f9ca8874559e",
-      "size": 37463
-    }
+    "panel": "./dist/panel.js"
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",
     "build": "aurabot-build-sdk && node build.mjs"
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-v2.0.0-beta.34",
+    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-latest",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "esbuild": "^0.28.2",
