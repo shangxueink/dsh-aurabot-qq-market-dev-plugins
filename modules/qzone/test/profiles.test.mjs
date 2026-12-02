@@ -28,7 +28,7 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   const routes = new Map()
   let factory
   apply({
-    config:{profiles}, root:{config:{enabled:true}}, signal:new AbortController().signal,
+    config:{profiles}, root:{config:{enabled:true}}, scope:{isActive:true},
     bots:{list:() => bots, get:id => bots.find(bot => bot.id === id)},
     effect() {}, middleware() {}, setInterval() {}, tool(fn) { factory = fn },
     server:{get:(p, fn) => routes.set(p, fn), post:(p, fn) => routes.set(p, fn), query:req => req},
