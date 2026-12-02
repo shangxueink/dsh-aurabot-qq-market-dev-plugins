@@ -12,9 +12,6 @@ export { config } from './config.js'
 export const name = 'QQ 空间'
 
 export function apply(ctx: Ctx) {
-  // Older beta.24 hosts expose the lifetime signal without the scope facade.
-  const scope = (ctx as Ctx & { scope?: { readonly isActive: boolean } }).scope
-  const isActive = () => scope ? scope.isActive : !ctx.signal.aborted
   const defaults = profileSchema.defaults() as Omit<Config, 'botId'>
   const qqBots = () => ctx.bots.list().filter(bot => bot.platform === 'qq')
   const profiles = () => accountProfiles(ctx.config, qqBots().map(bot => bot.id), defaults)
@@ -31,7 +28,8 @@ export function apply(ctx: Ctx) {
       if (!selected) throw Error('此账号的 QQ 空间已停用')
       return selected
     }
-    const selected = account(ctx, bot, settings, () => isActive() && bot.status === 'online' &&
+    const selected: ReturnType<typeof account> = account(ctx, bot, settings, (): boolean =>
+      connections.get(bot.id)?.selected === selected && bot.status === 'online' &&
       bot.selfId === selfId && ctx.bots.get(bot.id, 'qq') === bot && !!profile(bot.id))
     return { bot, selfId, selected, diary: createDiary(ctx, selected), archive: createArchive(ctx, selected), social: createSocial(ctx, selected) }
   }

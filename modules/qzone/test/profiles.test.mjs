@@ -26,11 +26,12 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   }))
   const profiles = bots.map(({id}, i) => ({ ...defaults, botId:id, enabled:true, visibility:i ? 'friends' : 'self' }))
   const routes = new Map()
+  let dispose
   let factory
   apply({
-    config:{profiles}, root:{config:{enabled:true}}, scope:{isActive:true},
+    config:{profiles}, root:{config:{enabled:true}},
     bots:{list:() => bots, get:id => bots.find(bot => bot.id === id)},
-    effect() {}, middleware() {}, setInterval() {}, tool(fn) { factory = fn },
+    effect(fn) { dispose = fn }, middleware() {}, setInterval() {}, tool(fn) { factory = fn },
     server:{get:(p, fn) => routes.set(p, fn), post:(p, fn) => routes.set(p, fn), query:req => req},
     turnFromOwner:() => true, text:{clean:s => s, isSilence:() => false},
     logger:{warn() {}}, get() {}, dataDir:path => join(root, path),
@@ -56,5 +57,8 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   assert.equal(tool('a'), null)
   await assert.rejects(first.execute({content:'过期请求'}), /已停用|已变化/)
   await routes.get('/friends')({botId:'b'})
+  const savedTool = tool('b')
+  dispose()
+  await assert.rejects(savedTool.execute({content:'插件已停用'}), /已变化/)
   assert.deepEqual(calls.map(([id]) => id), ['a','b','b'])
 })
