@@ -19,7 +19,12 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true
+    "reloadOnConfig": true,
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-model-switch-v2.0.0-beta.10/aurabot-plugin-model-switch-v2.0.0-beta.10.zip",
+      "sha256": "48f58a2607f2171aa06c97a57d11124ec233da495e30e21ff322ab270242df87",
+      "size": 2903
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

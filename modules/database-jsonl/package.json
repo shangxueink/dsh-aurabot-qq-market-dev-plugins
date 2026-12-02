@@ -15,7 +15,12 @@
     "minPluginVersion": "2.0.0-beta.25",
     "capabilities": [
       "filesystem"
-    ]
+    ],
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-database-jsonl-v3.0.0/aurabot-plugin-database-jsonl-v3.0.0.zip",
+      "sha256": "9e8462716f3492c5e95a40962e369006cb6c7d1a6caba1a8c2e4da4b4712edf2",
+      "size": 2920
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"

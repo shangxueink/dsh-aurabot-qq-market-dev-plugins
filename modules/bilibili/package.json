@@ -19,7 +19,12 @@
       "*"
     ],
     "reloadOnConfig": true,
-    "panel": "./dist/panel.js"
+    "panel": "./dist/panel.js",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-v2.0.0-beta.13/aurabot-plugin-bilibili-v2.0.0-beta.13.zip",
+      "sha256": "1fe3193a1565d9b850b1d77eaf6282da913272501459c0a62c6fb6eb8882ae65",
+      "size": 23668
+    }
   },
   "scripts": {
     "build": "node build.mjs"

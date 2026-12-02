@@ -18,7 +18,12 @@
     "platforms": [
       "qq"
     ],
-    "reloadOnConfig": true
+    "reloadOnConfig": true,
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-qq-toolkit-v2.0.0-beta.8/aurabot-plugin-qq-toolkit-v2.0.0-beta.8.zip",
+      "sha256": "943875eb810b0923014a321aa5eac3ed1c82dd6ea8662400dc90c8bb2ed2d54a",
+      "size": 27819
+    }
   },
   "scripts": {
     "build": "node build.mjs",
