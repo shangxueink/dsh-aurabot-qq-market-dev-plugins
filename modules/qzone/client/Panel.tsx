@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Config } from '../src/config.js'
-import { accountProfiles, sections, type Profile, type Settings } from '../src/profiles.js'
+import { accountProfiles, sections, supportsQzone, type Profile, type Settings } from '../src/profiles.js'
 import styles from './panel.css'
 
 interface Picture {
@@ -34,7 +34,7 @@ declare const call: <T extends Result = Result>(
   path: string,
   body?: object,
 ) => Promise<T>
-type BotOption = { platform?: string; id: string; selfId?: string; nickname?: string }
+type BotOption = { nativeActions?: readonly string[]; platform?: string; id: string; selfId?: string; nickname?: string }
 declare const PROFILE_FIELDS: Array<{ key: string; label: string; default?: unknown }>
 declare const PROFILE_DEFAULTS: Omit<Config, 'botId'>
 interface Props {
@@ -49,19 +49,20 @@ interface Props {
 export default function QzonePanel({ accounts = [], draftSettings, settings, setSettings, toast, running = true }: Props) {
   const [selected, select] = React.useState('')
   const [connected, setConnected] = React.useState<BotOption[] | null>(null)
+  const hostReportsActions = accounts.some(bot => Array.isArray(bot.nativeActions))
   React.useEffect(() => {
     let active = true
-    if (running) call<{ok: boolean; accounts: BotOption[]}>('/accounts').then(result => {
+    if (running && !hostReportsActions) call<{ok: boolean; accounts: BotOption[]}>('/accounts').then(result => {
       if (active && result.ok) setConnected(result.accounts)
     }).catch(error => { if (active) toast(String(error), 'err') })
     return () => { active = false }
-  }, [running])
+  }, [running, hostReportsActions])
   const configured = accounts.filter(bot => bot.platform === 'qq')
-  const ids = (connected ?? configured).map(bot => bot.id)
+  const ids = configured.map(bot => bot.id)
   const rows = accountProfiles(draftSettings, ids, PROFILE_DEFAULTS)
   const options = new Map<string, BotOption>()
-  for (const bot of [...(connected || []), ...configured]) options.set(bot.id, bot)
-  for (const row of rows) if (!options.has(row.botId)) options.set(row.botId, { id: row.botId })
+  const candidates = hostReportsActions ? configured.filter(supportsQzone) : running ? connected ?? [] : []
+  for (const bot of candidates) options.set(bot.id, bot)
   const id = options.has(selected) ? selected : options.size === 1 ? [...options.keys()][0] : ''
   const values = rows.find(row => row.botId === id) ?? { ...PROFILE_DEFAULTS, enabled: false, botId: id }
   const saved = accountProfiles(settings, ids, PROFILE_DEFAULTS).find(row => row.botId === id)
@@ -71,8 +72,8 @@ export default function QzonePanel({ accounts = [], draftSettings, settings, set
   }
   return <div className="ab-grid">
     <ui.Card title="QQ 空间账号">
-      <select className="ab-input" aria-label="QQ 空间账号" value={id} onChange={event => select(event.target.value)}>
-        <option value="">选择 QQ 机器人</option>
+      <select disabled={!options.size} className="ab-input" aria-label="QQ 空间账号" value={id} onChange={event => select(event.target.value)}>
+        <option value="">{options.size ? '选择 QQ 机器人' : '暂无确认支持发布空间说说的账号'}</option>
         {[...options.values()].map(bot => <option key={bot.id} value={bot.id}>{bot.nickname ? bot.nickname + ' · ' : ''}{bot.id}</option>)}
       </select>
       {id && <ui.Row label="为此账号启用 QQ 空间">

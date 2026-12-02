@@ -6,7 +6,7 @@ import { audience, createDiary } from './diary.js'
 import { createSocial } from './social.js'
 
 import { profileSchema, type Config } from './config.js'
-import { accountProfiles } from './profiles.js'
+import { accountProfiles, supportsQzone } from './profiles.js'
 
 export { config } from './config.js'
 export const name = 'QQ 空间'
@@ -15,7 +15,11 @@ export function apply(ctx: Ctx) {
   const defaults = profileSchema.defaults() as Omit<Config, 'botId'>
   const qqBots = () => ctx.bots.list().filter(bot => bot.platform === 'qq')
   const profiles = () => accountProfiles(ctx.config, qqBots().map(bot => bot.id), defaults)
-  const profile = (id: string) => profiles().find(row => row.botId === id && row.enabled)
+  const enabledProfiles = () => profiles().filter(row => {
+    const bot = ctx.bots.get(row.botId, 'qq')
+    return row.enabled && bot && supportsQzone(bot)
+  })
+  const profile = (id: string) => enabledProfiles().find(row => row.botId === id)
   const connections = new Map<string, ReturnType<typeof connect>>()
   function connect(bot: Bot) {
     const selfId = bot.selfId
@@ -45,7 +49,7 @@ export function apply(ctx: Ctx) {
   }
   function requireAccount(req: Parameters<typeof ctx.server.query>[0]) {
     const id = ctx.server.query(req).botId
-    const enabled = profiles().filter(row => row.enabled)
+    const enabled = enabledProfiles()
     const acct = online(id || (enabled.length === 1 ? enabled[0].botId : ''))
     if (!acct) throw Error('请选择已启用 QQ 空间的在线机器人')
     return acct
@@ -53,8 +57,8 @@ export function apply(ctx: Ctx) {
   let ambiguous = false
   async function eachAccount(run: (acct: ReturnType<typeof connect>) => Promise<unknown>) {
     if (ctx.root.config.enabled === false) return
-    const rows = profiles()
-    const needsSelection = !rows.length && qqBots().length > 1
+    const rows = enabledProfiles()
+    const needsSelection = !profiles().length && qqBots().filter(supportsQzone).length > 1
     if (needsSelection && !ambiguous) ctx.logger.warn('QQ 空间有多个候选账号，请在插件配置中选择并启用机器人。')
     ambiguous = needsSelection
     for (const id of new Set([...connections.keys(), ...rows.map(row => row.botId)])) {
@@ -74,7 +78,7 @@ export function apply(ctx: Ctx) {
     await acct.diary.tick()
     await acct.social.tick()
   }))
-  if (ctx.config.profiles?.length ? profiles().some(row => row.enabled && row.commands) : ctx.config.commands)
+  if (profiles().some(row => row.enabled && row.commands))
     ctx
       .command('diary')
       .alias('日记')
@@ -112,10 +116,10 @@ export function apply(ctx: Ctx) {
     }
   })
 
-  ctx.server.get('/accounts', () => ({ok: true, accounts: qqBots().map(bot => ({id: bot.id, selfId: bot.selfId}))}))
+  ctx.server.get('/accounts', () => ({ok: true, accounts: qqBots().filter(supportsQzone).map(bot => ({id: bot.id, selfId: bot.selfId}))}))
   ctx.server.get('/state', req => {
     const id = ctx.server.query(req).botId
-    const rows = profiles().filter(row => row.enabled)
+    const rows = enabledProfiles()
     const acct = online(id || (rows.length === 1 ? rows[0].botId : ''))
     if (!acct) return { ok: true, online: false }
     return {

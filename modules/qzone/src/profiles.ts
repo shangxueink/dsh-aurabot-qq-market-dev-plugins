@@ -1,5 +1,9 @@
 import type { Config } from './config.js'
 
+export function supportsQzone(bot: { platform?: string; nativeActions?: readonly string[] }): boolean {
+  return bot.platform === 'qq' && bot.nativeActions?.includes('send_qzone_msg') === true
+}
+
 export type Profile = Config & { enabled: boolean }
 export type Settings = Partial<Config> & { profiles?: Profile[] }
 

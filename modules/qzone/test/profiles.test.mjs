@@ -20,8 +20,8 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   const root = mkdtempSync(join(tmpdir(), 'qzone-profiles-'))
   t.after(() => rmSync(root, { recursive:true, force:true }))
   const calls = []
-  const bots = ['a','b'].map(id => ({
-    id, platform:'qq', selfId:id, status:'online',
+  const bots = ['a','b','official'].map(id => ({
+    id, platform:'qq', selfId:id, status:'online', nativeActions: id === 'official' ? [] : ['send_qzone_msg'],
     internal: async (action, params) => { calls.push([id, action, params]); return {tid:id} },
   }))
   const profiles = bots.map(({id}, i) => ({ ...defaults, botId:id, enabled:true, visibility:i ? 'friends' : 'self' }))
@@ -36,6 +36,9 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
     logger:{warn() {}}, get() {}, dataDir:path => join(root, path),
   })
   const tool = id => factory({target:{platform:'qq',botId:id},level:'full',sessionId:id})
+  assert.equal(tool('official'), null)
+  assert.deepEqual(routes.get('/accounts')().accounts.map(bot => bot.id), ['a','b'])
+  await assert.rejects(routes.get('/friends')({botId:'official'}), /请选择/)
   const first = tool('a')
   await first.execute({content:'第一条'})
   await tool('b').execute({content:'第二条'})
@@ -45,6 +48,10 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   assert.deepEqual(routes.get('/state')({botId:'a'}).history.map(row => row.text), ['第一条'])
   assert.deepEqual(routes.get('/state')({botId:'b'}).history.map(row => row.text), ['第二条'])
   await assert.rejects(routes.get('/friends')({}), /请选择/)
+  bots[0].nativeActions = []
+  assert.equal(tool('a'), null)
+  await assert.rejects(first.execute({content:'已失去能力'}), /已停用|已变化/)
+  bots[0].nativeActions = ['send_qzone_msg']
   profiles[0].enabled = false
   assert.equal(tool('a'), null)
   await assert.rejects(first.execute({content:'过期请求'}), /已停用|已变化/)
