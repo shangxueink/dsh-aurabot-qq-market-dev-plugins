@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/web-search",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "使用本机浏览器搜索网页，把结果标题、摘要和链接返回给 AI。",
   "type": "module",
   "private": true,
@@ -15,18 +15,13 @@
       "process",
       "plugin-config"
     ],
-    "minPluginVersion": "2.0.0-beta.25",
+    "minPluginVersion": "2.0.0-beta.26",
     "api": 3,
     "platforms": [
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-web-search-v2.0.0/aurabot-plugin-web-search-v2.0.0.zip",
-      "sha256": "c2f1cfa84681cbc1bb6f00ed5d4c60855b19b582d4ba47782343f506a9ab8d0c",
-      "size": 4957
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",

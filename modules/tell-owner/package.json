@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/tell-owner",
-  "version": "2.0.0-beta.10",
+  "version": "2.0.0-beta.11",
   "description": "群里/私聊有人托话，记成工单送达主人；主人处理完，机器人自己找对工单回群引用原消息告诉本人",
   "type": "module",
   "private": true,
@@ -17,18 +17,13 @@
       "network",
       "plugin-internals"
     ],
-    "minPluginVersion": "2.0.0-beta.25",
+    "minPluginVersion": "2.0.0-beta.26",
     "api": 3,
     "platforms": [
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-tell-owner-v2.0.0-beta.10/aurabot-plugin-tell-owner-v2.0.0-beta.10.zip",
-      "sha256": "33e786bebbc2fa466fdf61608bcba067a52e0ad952f94aeb27688e9f932897ac",
-      "size": 12320
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",

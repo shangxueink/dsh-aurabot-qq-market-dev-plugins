@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/playmusic",
-  "version": "2.0.0-beta.14",
+  "version": "2.0.0-beta.15",
   "description": "点歌：搜哔哩哔哩/网易云的原唱，按匹配度挑最优一首，下载后抽成 mp3 当语音条发到当前会话。不需要任何 Cookie",
   "type": "module",
   "private": true,
@@ -16,18 +16,13 @@
       "network",
       "process"
     ],
-    "minPluginVersion": "2.0.0-beta.25",
+    "minPluginVersion": "2.0.0-beta.26",
     "api": 3,
     "platforms": [
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-playmusic-v2.0.0-beta.14/aurabot-plugin-playmusic-v2.0.0-beta.14.zip",
-      "sha256": "a60dc0cfd6cdecb4646baab443a2490199e58286192cfeda49785dd241352b79",
-      "size": 21608
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",
