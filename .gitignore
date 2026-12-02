@@ -3,3 +3,5 @@ lib/
 dist/
 *.tsbuildinfo
 .future/
+
+/vendor/aurabot-plugin-api-*.tgz
