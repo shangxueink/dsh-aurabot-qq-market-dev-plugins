@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { apply } from '../lib/index.js'
 import { profileSchema } from '../lib/config.js'
-import { accountProfiles } from '../lib/profiles.js'
+import { accountProfiles, isOneBotAccount } from '../lib/profiles.js'
 
 const defaults = profileSchema.defaults()
 test('旧设置只用于原绑定账号或唯一候选账号', () => {
@@ -16,14 +16,32 @@ test('旧设置只用于原绑定账号或唯一候选账号', () => {
   assert.deepEqual(rows[0], { ...defaults, ...old, botId:'b', enabled:true })
 })
 
+test('仅接纳 OneBot 主账号和实例，兼容旧 ID，未启用的新账号只供选择', () => {
+  for (const id of ['adapter-onebot', 'adapter-onebot@a', 'adapter-qq-onebot-v11', 'adapter-qq-onebot-v11@b'])
+    assert.ok(isOneBotAccount({ id, platform: 'qq' }))
+  for (const id of ['adapter-qq-official', 'adapter-satori@qq', 'adapter-onebot-other'])
+    assert.equal(isOneBotAccount({ id, platform: 'qq', nativeActions: ['send_qzone_msg'] }), false)
+  assert.equal(isOneBotAccount({ id: 'adapter-onebot', platform: 'sandbox' }), false)
+  assert.deepEqual(accountProfiles({ ...defaults, profiles: [] }, ['adapter-onebot'], defaults), [])
+})
+
 test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不能发布', async t => {
   const root = mkdtempSync(join(tmpdir(), 'qzone-profiles-'))
   t.after(() => rmSync(root, { recursive:true, force:true }))
   const calls = []
-  const bots = ['a','b','official'].map(id => ({
-    id, platform:'qq', selfId:id, status:'online', nativeActions: id === 'official' ? [] : ['send_qzone_msg'],
-    internal: async (action, params) => { calls.push([id, action, params]); return {tid:id} },
+  const bots = ['adapter-onebot','adapter-qq-onebot-v11@second','adapter-qq-official'].map((id, i) => ({
+    id, platform:'qq', selfId:String(12000+i), status:'online',
+    internal: async (action) => {
+      if (action === 'get_cookies') return { cookies: 'uin=o'+(12000+i)+'; p_skey=test' }
+      calls.push([id, action, {}])
+      return []
+    },
   }))
+  t.mock.method(globalThis, 'fetch', async (_url, {body}) => {
+    const id = bots.find(bot => bot.selfId === body.get('hostuin')).id
+    calls.push([id, 'publish', {ugc_right: Number(body.get('ugc_right'))}])
+    return Response.json({code:0, tid:id})
+  })
   const profiles = bots.map(({id}, i) => ({ ...defaults, botId:id, enabled:true, visibility:i ? 'friends' : 'self' }))
   const routes = new Map()
   let dispose
@@ -37,37 +55,42 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
     logger:{warn() {}}, get() {}, dataDir:path => join(root, path),
   })
   const tool = id => factory({target:{platform:'qq',botId:id},level:'full',sessionId:id})
-  assert.equal(tool('official'), null)
-  assert.deepEqual(routes.get('/accounts')().accounts.map(bot => bot.id), ['a','b'])
-  await assert.rejects(routes.get('/friends')({botId:'official'}), /请选择/)
-  const first = tool('a')
+  assert.equal(tool('adapter-qq-official'), null)
+  assert.deepEqual(routes.get('/accounts')().accounts.map(bot => bot.id), ['adapter-onebot','adapter-qq-onebot-v11@second'])
+  await assert.rejects(routes.get('/friends')({botId:'adapter-qq-official'}), /请选择/)
+  const first = tool('adapter-onebot')
   await first.execute({content:'第一条'})
-  await tool('b').execute({content:'第二条'})
+  await tool('adapter-qq-onebot-v11@second').execute({content:'第二条'})
   assert.deepEqual(calls.map(([id, action, params]) => [id, action, params.ugc_right]), [
-    ['a','send_qzone_msg',64], ['b','send_qzone_msg',4],
+    ['adapter-onebot','publish',64], ['adapter-qq-onebot-v11@second','publish',4],
   ])
-  assert.deepEqual(routes.get('/state')({botId:'a'}).history.map(row => row.text), ['第一条'])
-  assert.deepEqual(routes.get('/state')({botId:'b'}).history.map(row => row.text), ['第二条'])
+  assert.deepEqual(routes.get('/state')({botId:'adapter-onebot'}).history.map(row => row.text), ['第一条'])
+  assert.deepEqual(routes.get('/state')({botId:'adapter-qq-onebot-v11@second'}).history.map(row => row.text), ['第二条'])
   await assert.rejects(routes.get('/friends')({}), /请选择/)
-  bots[0].nativeActions = []
-  assert.equal(tool('a'), null)
-  await assert.rejects(first.execute({content:'已失去能力'}), /已停用|已变化/)
-  bots[0].nativeActions = ['send_qzone_msg']
+  bots[0].status = 'offline'
+  assert.equal(tool('adapter-onebot'), null)
+  await assert.rejects(first.execute({content:'已断开连接'}), /已停用|已变化/)
+  bots[0].status = 'online'
   profiles[0].enabled = false
-  assert.equal(tool('a'), null)
+  assert.equal(tool('adapter-onebot'), null)
   await assert.rejects(first.execute({content:'过期请求'}), /已停用|已变化/)
-  await routes.get('/friends')({botId:'b'})
-  const savedTool = tool('b')
+  await routes.get('/friends')({botId:'adapter-qq-onebot-v11@second'})
+  const original = bots[1].internal
+  bots[1].internal = async () => { throw Error('网关未实现 get_cookies') }
+  await assert.rejects(tool(bots[1].id).execute({content:'未发布'}), /网关未实现/)
+  assert.equal(routes.get('/state')({botId:bots[1].id}).history.length, 1)
+  bots[1].internal = original
+  const savedTool = tool('adapter-qq-onebot-v11@second')
   dispose()
   await assert.rejects(savedTool.execute({content:'插件已停用'}), /已变化/)
-  assert.deepEqual(calls.map(([id]) => id), ['a','b','b'])
+  assert.deepEqual(calls.map(([id]) => id), ['adapter-onebot','adapter-qq-onebot-v11@second','adapter-qq-onebot-v11@second'])
 })
 
 test('旧配置同时遇到空间账号和官方 QQ 时提示确认，保存前不注册发布工具', async () => {
   const config = { visibility: 'self', botId: '' }
-  const bots = ['one', 'official'].map(id => ({
+  const bots = ['adapter-onebot@first', 'adapter-qq-official'].map(id => ({
     id, selfId: id, status: 'online', platform: 'qq',
-    nativeActions: id === 'one' ? ['send_qzone_msg'] : [],
+
   }))
   const routes = new Map()
   const timers = []
@@ -80,16 +103,16 @@ test('旧配置同时遇到空间账号和官方 QQ 时提示确认，保存前�
     server: { get: (path, fn) => routes.set(path, fn), post() {}, query: req => req },
     logger: { warn: message => warnings.push(message) }, get() {}, dataDir: path => path,
   })
-  const tool = () => factory({ target: { platform: 'qq', botId: 'one' }, level: 'full' })
+  const tool = () => factory({ target: { platform: 'qq', botId: 'adapter-onebot@first' }, level: 'full' })
   const choices = routes.get('/accounts')()
-  assert.deepEqual(choices.accounts.map(bot => bot.id), ['one'])
+  assert.deepEqual(choices.accounts.map(bot => bot.id), ['adapter-onebot@first'])
   assert.match(choices.hint, /1 个可选账号/)
-  assert.equal(routes.get('/state')({ botId: 'one' }).reason, choices.hint)
+  assert.equal(routes.get('/state')({ botId: 'adapter-onebot@first' }).reason, choices.hint)
   assert.equal(tool(), null)
   await timers[0]()
   await timers[0]()
   assert.deepEqual(warnings, [choices.hint])
-  config.profiles = [{ ...defaults, visibility: 'self', botId: 'one', enabled: true }]
+  config.profiles = [{ ...defaults, visibility: 'self', botId: 'adapter-onebot@first', enabled: true }]
   assert.equal(routes.get('/accounts')().hint, '')
   assert.equal(tool().name, 'qq_send_qzone')
 })

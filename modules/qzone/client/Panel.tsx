@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Config } from '../src/config.js'
-import { accountHint, accountProfiles, sections, supportsQzone, type Profile, type Settings } from '../src/profiles.js'
+import { accountHint, accountProfiles, sections, isOneBotAccount, type Profile, type Settings } from '../src/profiles.js'
 import styles from './panel.css'
 
 interface Picture {
@@ -34,7 +34,7 @@ declare const call: <T extends Result = Result>(
   path: string,
   body?: object,
 ) => Promise<T>
-type BotOption = { nativeActions?: readonly string[]; platform?: string; id: string; selfId?: string; nickname?: string }
+type BotOption = { platform?: string; id: string; selfId?: string; nickname?: string }
 declare const PROFILE_FIELDS: Array<{ key: string; label: string; default?: unknown }>
 declare const PROFILE_DEFAULTS: Omit<Config, 'botId'>
 interface Props {
@@ -46,27 +46,27 @@ interface Props {
   setSettings(patch: { profiles: Profile[] }): void
 }
 
-export default function QzonePanel({ accounts = [], draftSettings, settings, setSettings, toast, running = true }: Props) {
+export default function QzonePanel({ accounts, draftSettings, settings, setSettings, toast, running = true }: Props) {
   const [selected, select] = React.useState('')
   const [discovery, setDiscovery] = React.useState<{ accounts: BotOption[]; qqIds: string[]; error?: string } | null>(null)
-  const hostReportsActions = accounts.some(bot => Array.isArray(bot.nativeActions))
+  const hasHostAccounts = Array.isArray(accounts)
   React.useEffect(() => {
-    if (!running || hostReportsActions) return
+    if (!running || hasHostAccounts) return
     let active = true
     const failed = (message: string) => {
-      if (active) setDiscovery({ accounts: [], qqIds: [], error: message || '读取账号能力失败，请重新打开面板。' })
+      if (active) setDiscovery({ accounts: [], qqIds: [], error: message || '读取 OneBot 账号失败，请重新打开面板。' })
     }
     call<Result & { accounts: BotOption[]; qqIds: string[] }>('/accounts').then(result => {
       if (!result.ok) return failed(result.message || '')
       if (active) setDiscovery(result)
     }).catch(error => failed(String(error)))
     return () => { active = false }
-  }, [running, hostReportsActions])
-  const configured = accounts.filter(bot => bot.platform === 'qq')
-  const fallback = !hostReportsActions && running ? discovery : null
+  }, [running, hasHostAccounts])
+  const configured = (accounts ?? []).filter(bot => bot.platform === 'qq')
+  const fallback = !hasHostAccounts && running ? discovery : null
   const ids = fallback?.qqIds ?? configured.map(bot => bot.id)
   const rows = accountProfiles(draftSettings, ids, PROFILE_DEFAULTS)
-  const candidates = hostReportsActions ? configured.filter(supportsQzone) : fallback?.accounts ?? []
+  const candidates = hasHostAccounts ? configured.filter(isOneBotAccount) : fallback?.accounts ?? []
   const options = new Map(candidates.map(bot => [bot.id, bot]))
   const id = options.has(selected) ? selected : options.size === 1 ? [...options.keys()][0] : ''
   const hint = fallback?.error || accountHint(draftSettings, ids.length, candidates)
@@ -83,11 +83,11 @@ export default function QzonePanel({ accounts = [], draftSettings, settings, set
     <ui.Card title="QQ 空间账号">
       {hint && <p role="status">{hint}</p>}
       <select disabled={!options.size} className="ab-input" aria-label="QQ 空间账号" value={id} onChange={event => select(event.target.value)}>
-        <option value="">{options.size ? '选择 QQ 机器人' : '暂无确认支持发布空间说说的账号'}</option>
-        {[...options.values()].map(bot => <option key={bot.id} value={bot.id}>{bot.nickname ? bot.nickname + ' · ' : ''}{bot.id}</option>)}
+        <option value="">{options.size ? '选择 OneBot 账号' : '暂无 OneBot QQ 账号'}</option>
+        {[...options.values()].map(bot => <option key={bot.id} value={bot.id}>{bot.nickname ? bot.nickname + ' · ' : ''}{bot.selfId || bot.id}</option>)}
       </select>
       {id && <ui.Row label="为此账号启用 QQ 空间">
-        <input type="checkbox" aria-label="为此账号启用 QQ 空间" checked={values.enabled} onChange={e => change({ enabled: e.target.checked })}/>
+        <ui.Switch label="为此账号启用 QQ 空间" on={values.enabled} onChange={enabled => change({ enabled })} />
       </ui.Row>}
     </ui.Card>
     {id && sections.map(section => <ui.Card key={section.title} title={section.title}>

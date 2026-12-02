@@ -17,6 +17,7 @@ export const configSections = [
 
 export { config } from './settings.js'
 export const name = '哔哩哔哩'
+export const usage = '直接让机器人按关键词搜索视频，或发一个 BV 号查看分 P、字幕和热评。浏览公开视频可留空账号凭据。开启主动分享时，请先选好平台、机器人和接收会话。'
 export function apply(ctx: Ctx) {
   const cookie = String(ctx.config.cookie || '')
   const active = () =>

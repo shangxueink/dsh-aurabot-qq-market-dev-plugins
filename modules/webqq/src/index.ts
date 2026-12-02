@@ -2,13 +2,12 @@ import { icon } from './client.js'
 import { themeScript } from './theme.js'
 import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
-import { once } from 'node:events'
 import { hostname } from 'node:os'
-import { isIP, type AddressInfo } from 'node:net'
 import { extname, join } from 'node:path'
 import type { Ctx } from '@aurabot/plugin-api'
 
 export const name = 'WebQQ'
+export const usage = '启用后打开控制台侧栏的 **WebQQ**。在连接页填写 OneBot 服务地址及对应凭据，再点击「连接」。'
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -97,53 +96,10 @@ function serveFiles(files: Map<string, string>) {
   })
 }
 
-async function listen(server: ReturnType<typeof serveFiles>, host: string, start: number, end: number) {
-  for (let port = start; port <= end; port++) {
-    try {
-      const listening = once(server, 'listening')
-      server.listen(port, host)
-      await listening
-      return (server.address() as AddressInfo).port
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'EADDRINUSE') throw error
-    }
-  }
-  throw Error('WebQQ 在控制台配置的端口范围内没有找到空闲端口（' + start + '–' + end + '）')
-}
-
 export async function apply(ctx: Ctx) {
-  const { host, portStart, portEnd } = ctx.root.config.consoleNetwork
-  if (
-    !Number.isInteger(portStart) ||
-    !Number.isInteger(portEnd) ||
-    portStart < 1 ||
-    portEnd > 65535 ||
-    portStart > portEnd
-  ) {
-    throw Error('请检查控制台监听端口范围')
-  }
   const files = await staticFiles(join(ctx.baseDir, 'dist'))
-  const server = serveFiles(files)
-  const address = host === 'localhost' ? '127.0.0.1' : host
-  if (!isIP(address)) throw Error('请检查控制台监听地址')
-  const port = await listen(server, address, portStart, portEnd)
-  const close = () =>
-    new Promise<void>((resolve) => {
-      server.close(() => resolve())
-      server.closeAllConnections()
-    })
-  try {
-    const urlHost = address.includes(':') ? '[' + address + ']' : address
-    ctx.page({
-      path: '/webqq', icon,
-      name,
-      group: 'platform',
-      url: 'http://' + urlHost + ':' + port + pagePath,
-      followConsoleNetwork: true,
-    })
-  } catch (error) {
-    await close()
-    throw error
-  }
-  return { dispose: close }
+  await ctx.page({
+    path: '/webqq', name, icon, group: 'platform', entry: pagePath,
+    createServer: () => serveFiles(files),
+  })
 }

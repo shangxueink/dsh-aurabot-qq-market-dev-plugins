@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/qq-toolkit",
-  "version": "2.0.0-beta.11",
+  "version": "2.0.0-beta.12",
   "description": "QQ 专属工具：协议扩展接口、群管、资料修改、好友与加群申请",
   "type": "module",
   "license": "MIT",

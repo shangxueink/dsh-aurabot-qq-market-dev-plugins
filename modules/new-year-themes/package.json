@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/new-year-themes",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "为控制台添加朱砂春联和元宵灯市两套春节配色。",
   "type": "module",
   "license": "MIT",

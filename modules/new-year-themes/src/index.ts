@@ -1,5 +1,6 @@
 import type { Ctx } from '@aurabot/plugin-api'
 export const name = '新年配色方案'
+export const usage = '启用后打开 **外观 → 配色方案**，选择浅色的「朱砂春联」或暗色的「元宵灯市」。'
 
 export function apply(ctx: Ctx) {
   ctx.theme('ext-spring-couplets', {

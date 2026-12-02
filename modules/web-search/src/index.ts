@@ -2,6 +2,7 @@ import { readResults } from './read-results.js'
 import { Schema, defineTool, type Context, type ManagedBrowser } from '@aurabot/plugin-api'
 
 export const name = '网页搜索'
+export const usage = '先启用 **浏览器** 服务，再勾选允许模型使用的搜索引擎。可以在聊天里说「用必应搜索 FFmpeg 官方文档，并给我链接」。'
 export const inject = ['tools']
 export const reloadOnConfig = true
 export const config = Schema.object({

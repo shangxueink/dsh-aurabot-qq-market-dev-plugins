@@ -13,10 +13,10 @@ async function download() {
 const bytes = process.env.WEBQQ_ARCHIVE ? await readFile(process.env.WEBQQ_ARCHIVE) : await download()
 if (createHash('sha256').update(bytes).digest('hex') !== digest) throw new Error('WebQQ 发行包校验失败')
 const root = resolve('dist')
-// Stapxs v3.5.2 hides its login screen until window.load. Its optional pinyin
-// download starts during idle time and can hold window.load open indefinitely.
-const pinyinAppend = 'e.dataset.ssqqPinyinLib="true",document.body.appendChild(e)'
-const appendAfterLogin = 'e.dataset.ssqqPinyinLib="true",document.readyState==="complete"?document.body.appendChild(e):window.addEventListener("load",()=>document.body.appendChild(e),{once:true})'
+// The root component is already mounted here. Waiting for window.load leaves
+// the login overlay up while optional map or pinyin scripts are pending.
+const bootStart = 'window.onload=async()=>{var Ze;await C.init()'
+const bootEnd = '},window.onbeforeunload='
 let patchedPath = ''
 let revision = ''
 for (const [name, data] of Object.entries(unzipSync(bytes))) {
@@ -24,10 +24,12 @@ for (const [name, data] of Object.entries(unzipSync(bytes))) {
   const path = resolve(name)
   if (!path.startsWith(root + sep)) throw new Error('无效的发行包路径')
   await mkdir(dirname(path), { recursive: true })
-  if (name.endsWith('.js') && Buffer.from(data).includes(pinyinAppend)) {
+  if (name.endsWith('.js') && Buffer.from(data).includes(bootStart)) {
     const source = Buffer.from(data).toString('utf8')
-    if (patchedPath || source.split(pinyinAppend).length !== 2) throw new Error('WebQQ 拼音库入口不唯一')
-    const patched = source.replace(pinyinAppend, appendAfterLogin)
+    if (patchedPath || source.split(bootStart).length !== 2 || source.split(bootEnd).length !== 2 ||
+        source.indexOf(bootEnd) < source.indexOf(bootStart)) throw new Error('WebQQ 启动入口已改变')
+    const patched = source.replace(bootStart, 'queueMicrotask(async()=>{var Ze;await C.init()')
+      .replace(bootEnd, '}),window.onbeforeunload=')
     await writeFile(path, patched)
     patchedPath = name.slice('dist/'.length)
     revision = createHash('sha256').update(patched).digest('hex')
@@ -35,7 +37,7 @@ for (const [name, data] of Object.entries(unzipSync(bytes))) {
     await writeFile(path, data)
   }
 }
-if (!patchedPath) throw new Error('WebQQ 发行包的拼音库加载方式已改变，请重新验证登录页')
+if (!patchedPath) throw new Error('WebQQ 发行包的启动方式已改变，请重新验证登录页')
 // Workbox treats hash-named assets as immutable. Revise the precache entry
 // so existing installations also receive the corrected bundle.
 const serviceWorker = resolve(root, 'sw.js')

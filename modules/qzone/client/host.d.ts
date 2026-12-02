@@ -6,6 +6,7 @@ declare global {
     Btn: ComponentType<{ disabled?: boolean; small?: boolean; kind?: string; onClick(): void; children: ReactNode }>
     Empty: ComponentType<{ icon: string; text: string }>
     SchemaField: ComponentType<{ field: {key: string; label: string}; value: unknown; onChange(value: unknown): void }>
+    Switch: ComponentType<{ label: string; on: boolean; onChange(value: boolean): void }>
     Row: ComponentType<{ label: string; hint?: string; children: ReactNode }>
   }
 }

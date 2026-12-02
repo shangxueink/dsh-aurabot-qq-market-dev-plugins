@@ -15,6 +15,7 @@ function fixture(settings = {}, handler = () => ({})) {
   const account = {
     bot: { id: 'qq-a', selfId: '123456' },
     settings: () => cfg,
+    publish: async params => { calls.push({ action: 'publish', params }); return handler('publish', params) },
     call: async (action, params) => {
       calls.push({ action, params })
       return handler(action, params)

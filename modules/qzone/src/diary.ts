@@ -89,19 +89,14 @@ export function createDiary(ctx: Ctx, account: Account) {
     const text = ctx.text.clean(content, '空间日记')
     if (!text || ctx.text.isSilence(text)) throw Error('说说正文为空')
     audience(account.settings(), requested)
-    const attachments = media.map((p) => 'base64://' + assets.read(p.id).toString('base64'))
+    const attachments = media.map(p => assets.read(p.id))
     for (const url of images.slice(0, 4)) {
       if (!/^https?:\/\//i.test(url)) throw Error('此图片需要有效的网络地址')
       const bytes = await ctx.media.download(url, 16 * 1024 * 1024)
-      attachments.push('base64://' + bytes.toString('base64'))
+      attachments.push(Buffer.from(bytes))
     }
     const { visibility, label, ...params } = audience(account.settings(), requested)
-    const result = await account.call<{ tid?: string; id?: string } | string>(
-      'send_qzone_msg',
-      { content: text, ...params, ...(attachments.length ? { images: attachments } : {}) },
-      60_000,
-    )
-    const tid = typeof result === 'string' ? result : String(result?.tid || result?.id || '')
+    const { tid } = await account.publish({ content: text, images: attachments, ...params })
     account.save(
       'diary',
       [{ at: Date.now(), tid, text, visibility, media, images: attachments.length }, ...history()].slice(

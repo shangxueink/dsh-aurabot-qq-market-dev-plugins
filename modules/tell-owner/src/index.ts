@@ -7,6 +7,7 @@ import { dayRange } from './utils/time.js'
 import type { Ticket, TicketMedia } from './tickets/types.js'
 
 export const name = '转告主人反馈'
+export const usage = '先在全局设置中为机器人绑定主人。用户在群聊或私聊发送 `/反馈 内容` 即可提交工单；主人在同一机器人的私聊中处理，回复会送回原会话。'
 export const config = Schema.object({
   privateEnabled: Schema.boolean().default(true).title('接受私聊反馈'),
   ownerPrivateEnabled: Schema.boolean().default(false).title('接受主人私聊测试'),

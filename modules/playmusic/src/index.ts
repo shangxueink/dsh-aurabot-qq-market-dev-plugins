@@ -71,6 +71,7 @@ function esc(text: string): string {
 }
 
 export const name = '语音点歌'
+export const usage = '在聊天里说「点歌 歌名」，机器人会搜索原唱，提取音频并以语音条发回当前会话。请先确认 **FFmpeg** 服务可用。'
 export const config = Schema.object({
   source: Schema.union(Object.entries(SOURCE_LABEL).map(([value, label]) => Schema.const(value).title(label))).default('both').title('搜索来源'),
   targetMinutes: Schema.natural().min(4).max(30).default(10).title('最长时长（分钟）'),

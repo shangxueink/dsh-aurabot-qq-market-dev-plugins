@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/web-search",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "使用本机浏览器搜索网页，把结果标题、摘要和链接返回给 AI。",
   "type": "module",
   "private": true,

@@ -6,10 +6,11 @@ import { audience, createDiary } from './diary.js'
 import { createSocial } from './social.js'
 
 import { profileSchema, type Config } from './config.js'
-import { accountHint, accountProfiles, supportsQzone } from './profiles.js'
+import { accountHint, accountProfiles, isOneBotAccount } from './profiles.js'
 
 export { config } from './config.js'
 export const name = 'QQ 空间'
+export const usage = '选择通过 **OneBot v11** 接入的 QQ 账号，勾选「为此账号启用 QQ 空间」并保存。日记、可见范围和互动排期按账号分别设置。'
 
 export function apply(ctx: Ctx) {
   const defaults = profileSchema.defaults() as Omit<Config, 'botId'>
@@ -17,7 +18,7 @@ export function apply(ctx: Ctx) {
   const profiles = () => accountProfiles(ctx.config, qqBots().map(bot => bot.id), defaults)
   const enabledProfiles = () => profiles().filter(row => {
     const bot = ctx.bots.get(row.botId, 'qq')
-    return row.enabled && bot && supportsQzone(bot)
+    return row.enabled && bot && isOneBotAccount(bot)
   })
   const profile = (id: string) => enabledProfiles().find(row => row.botId === id)
   const connections = new Map<string, ReturnType<typeof connect>>()
@@ -57,7 +58,7 @@ export function apply(ctx: Ctx) {
   }
   function selectionHint() {
     const bots = qqBots()
-    return accountHint(ctx.config, bots.length, bots.filter(supportsQzone))
+    return accountHint(ctx.config, bots.length, bots.filter(isOneBotAccount))
   }
   let lastHint = ''
   async function eachAccount(run: (acct: ReturnType<typeof connect>) => Promise<unknown>) {
@@ -123,7 +124,7 @@ export function apply(ctx: Ctx) {
 
   ctx.server.get('/accounts', () => {
     const bots = qqBots()
-    const accounts = bots.filter(supportsQzone).map(bot => ({ id: bot.id, selfId: bot.selfId }))
+    const accounts = bots.filter(isOneBotAccount).map(bot => ({ id: bot.id, selfId: bot.selfId }))
     return { ok: true, accounts, qqIds: bots.map(bot => bot.id), hint: accountHint(ctx.config, bots.length, accounts) }
   })
   ctx.server.get('/state', req => {

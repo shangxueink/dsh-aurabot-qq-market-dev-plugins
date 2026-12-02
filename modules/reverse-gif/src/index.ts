@@ -2,6 +2,7 @@ import { Schema, h, type Context, type Element } from '@aurabot/plugin-api'
 import { maxBytes, reverseGif } from './gif.js'
 
 export const name = 'GIF 图片倒放'
+export const usage = '先确认 **FFmpeg** 服务可用。在聊天里发送 `倒放GIF`，收到提示后于一分钟内发一张 GIF，机器人会发回倒放后的动图。'
 
 export const Config = Schema.object({
   commandEnabled: Schema.boolean().default(true).title('是否注册指令'),

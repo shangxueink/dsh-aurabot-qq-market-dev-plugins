@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
+import { publishQzone, type SpacePost } from './publish.js'
 import type { Config } from './config.js'
 
 export interface Account {
   bot: Bot
+  publish(post: SpacePost): Promise<{ tid: string }>
   settings(): Config
   call<T>(action: string, params: Record<string, unknown>, timeoutMs?: number): Promise<T>
   load<T>(key: string, initial: () => T): T
@@ -17,18 +19,24 @@ export function account(ctx: Ctx, bot: Bot, settings: () => Config, active: () =
     .update(JSON.stringify([bot.id, selfId]))
     .digest('hex')
   const file = (name: string) => ctx.dataDir(key + '-' + name + '.json')
+  function checkActive() {
+    if (
+      !active() ||
+      ctx.root.config.enabled === false ||
+      bot.status !== 'online' ||
+      bot.selfId !== selfId ||
+      ctx.bots.get(bot.id, 'qq') !== bot
+    )
+      throw Error('QQ 账号或插件状态已变化')
+  }
   return {
     bot,
     settings,
+    publish(post) {
+      return publishQzone(selfId, post, () => bot.internal('get_cookies', { domain: 'qzone.qq.com' }), checkActive, ctx.signal)
+    },
     call(action, params, timeoutMs = 20_000) {
-      if (
-        !active() ||
-        ctx.root.config.enabled === false ||
-        bot.status !== 'online' ||
-        bot.selfId !== selfId ||
-        ctx.bots.get(bot.id, 'qq') !== bot
-      )
-        throw Error('QQ 账号或插件状态已变化')
+      checkActive()
       return bot.internal(action, params, { timeoutMs })
     },
     load<T>(name: string, initial: () => T) {

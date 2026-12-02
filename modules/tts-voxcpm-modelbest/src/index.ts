@@ -6,6 +6,7 @@ import { installation, type LocalScripts } from './installation.js'
 import { maxSamples, parseSample, saveSample, wav, type Sample } from './sample.js'
 
 export const name = 'VoxCPM 参考音色语音'
+export const usage = '1. 确认 **FFmpeg** 服务可用，然后选择一段不超过 **40 秒**的清晰单人录音。\n2. 填写录音逐字稿并保存设置。\n3. 打开 **服务 → 自定义服务** 测试合成。每次合成都会向 ModelBest 发送参考音频、逐字稿和待朗读文本。'
 export const config = Schema.object({
   referenceAudio: Schema.path({
     allowCreate: true,
