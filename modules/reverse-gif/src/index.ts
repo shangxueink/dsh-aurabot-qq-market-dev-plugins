@@ -28,7 +28,6 @@ export function apply(ctx: Context) {
     rendering++
     try {
       const gif = await reverseGif(service, await readImage(ctx, image))
-      ctx.signal.throwIfAborted()
       return h.image('data:image/gif;base64,' + gif.toString('base64'), { sticker: true })
     } finally { rendering-- }
   }
@@ -45,7 +44,7 @@ export function apply(ctx: Context) {
       const image = h.select(reply, 'image')[0]
       if (!image) return session.send('这个不是动图哦，请重新触发指令。')
       try { await session.send(await render(image)) }
-      catch (error) { if (!ctx.signal.aborted) await session.send(reason(error)) }
+      catch (error) { if (ctx.scope.isActive) await session.send(reason(error)) }
     })
   }
   if (ctx.config.toolEnabled !== false) {

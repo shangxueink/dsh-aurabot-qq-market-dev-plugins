@@ -20,14 +20,14 @@ export const name = '哔哩哔哩'
 export function apply(ctx: Ctx) {
   const cookie = String(ctx.config.cookie || '')
   const active = () =>
-    !ctx.signal.aborted && ctx.root.config.enabled !== false && cookie === String(ctx.config.cookie || '')
+    ctx.scope.isActive && ctx.root.config.enabled !== false && cookie === String(ctx.config.cookie || '')
   const accountKey =
     /\bDedeUserID=(\d+)\b/.exec(cookie)?.[1] || /\bSESSDATA=([^;]+)/.exec(cookie)?.[1] || 'anonymous'
   const key = createHash('sha256').update(accountKey).digest('hex').slice(0, 24)
   const journal = new Journal(ctx.dataDir(key + '-browsing.json'))
-  const api = new Client(() => cookie, fetch, ctx.signal)
+  const api = new Client(() => cookie, (url, init) => ctx.scope.run(signal => fetch(url, { ...init, signal }), init?.signal ?? undefined))
   const videos = new Library(api)
-  const shots = frames(ctx, api, ctx.signal, key)
+  const shots = frames(ctx, api, key)
   const share = sharing(ctx, journal, active)
   const duty = browse(ctx, videos, journal, shots, share, active)
   const state = () => ({

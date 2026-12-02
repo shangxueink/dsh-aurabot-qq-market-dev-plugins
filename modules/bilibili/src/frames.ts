@@ -23,7 +23,7 @@ interface Shot {
   path: string
   public: boolean
 }
-export function frames(ctx: Ctx, client: Client, signal: AbortSignal, accountKey: string) {
+export function frames(ctx: Ctx, client: Client, accountKey: string) {
   const directory = ctx.dataDir('frames-' + accountKey)
   mkdirSync(directory, { recursive: true })
   const list = (): Shot[] =>
@@ -50,7 +50,6 @@ export function frames(ctx: Ctx, client: Client, signal: AbortSignal, accountKey
     const url = mediaUrl(stream?.baseUrl || stream?.base_url || result.durl?.[0]?.url)
     if (!url) return []
     const bytes = await ctx.media.download(url, 48 * 1024 * 1024)
-    signal.throwIfAborted()
     const temp = mkdtempSync(join(tmpdir(), 'aurabot-bili-')),
       input = join(temp, 'video.mp4')
     const count = Math.min(6, Math.max(1, Number(ctx.config.visionFrames) || 1))
@@ -83,7 +82,7 @@ export function frames(ctx: Ctx, client: Client, signal: AbortSignal, accountKey
             'image2pipe',
             'pipe:1',
           ],
-          { timeoutMs: 15000, signal },
+          { timeoutMs: 15000 },
         )
         if (!stdout.byteLength || stdout.byteLength > 2 * 1024 * 1024) continue
         const md5 = createHash('md5').update(stdout).digest('hex'),
