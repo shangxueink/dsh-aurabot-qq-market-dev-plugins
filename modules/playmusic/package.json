@@ -22,7 +22,12 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true
+    "reloadOnConfig": true,
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-playmusic-v2.0.0-beta.13/aurabot-plugin-playmusic-v2.0.0-beta.13.zip",
+      "sha256": "21b0bee9545053f77dd61ac56518eb3b6f197b51498e24b0ddbb592790bfa0d0",
+      "size": 21686
+    }
   },
   "scripts": {
     "build": "node build.mjs",

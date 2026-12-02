@@ -15,7 +15,12 @@
       "network"
     ],
     "api": 2,
-    "minPluginVersion": "2.0.0-beta.25"
+    "minPluginVersion": "2.0.0-beta.25",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-webqq-v2.0.0-beta.8/aurabot-plugin-webqq-v2.0.0-beta.8.zip",
+      "sha256": "b38fbf164dbdb362af010ba0c5a8706a85ce22a6700ad69bfa995317e9505340",
+      "size": 6069482
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/build-web.mjs",
