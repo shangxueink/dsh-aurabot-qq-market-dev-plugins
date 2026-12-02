@@ -13,7 +13,12 @@
       "*"
     ],
     "capabilities": [],
-    "minPluginVersion": "2.0.0-beta.26"
+    "minPluginVersion": "2.0.0-beta.26",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-new-year-themes-v2.0.1/aurabot-plugin-new-year-themes-v2.0.1.zip",
+      "sha256": "0304a82e68c8f980aff8ffb6619c79ab2a660cf77bae1cb14f766f0c6d1ac8ea",
+      "size": 1856
+    }
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",

@@ -1,14 +1,14 @@
 {
-  "@aurabot-plugin/bilibili": "2.0.0-beta.13",
-  "@aurabot-plugin/database-jsonl": "3.0.0",
-  "@aurabot-plugin/model-switch": "2.0.0-beta.10",
-  "@aurabot-plugin/new-year-themes": "2.0.0",
-  "@aurabot-plugin/playmusic": "2.0.0-beta.14",
-  "@aurabot-plugin/qq-toolkit": "2.0.0-beta.8",
-  "@aurabot-plugin/qzone": "2.0.0-beta.14",
-  "@aurabot-plugin/reverse-gif": "2.0.0",
-  "@aurabot-plugin/tell-owner": "2.0.0-beta.10",
-  "@aurabot-plugin/web-search": "2.0.0",
-  "@aurabot-plugin/webqq": "2.0.0-beta.9",
-  "@aurabot-plugin/tts-voxcpm-modelbest": "2.0.0"
+  "@aurabot-plugin/bilibili": "2.0.0-beta.14",
+  "@aurabot-plugin/database-jsonl": "3.0.1",
+  "@aurabot-plugin/model-switch": "2.0.0-beta.11",
+  "@aurabot-plugin/new-year-themes": "2.0.1",
+  "@aurabot-plugin/playmusic": "2.0.0-beta.15",
+  "@aurabot-plugin/qq-toolkit": "2.0.0-beta.9",
+  "@aurabot-plugin/qzone": "2.0.0-beta.15",
+  "@aurabot-plugin/reverse-gif": "2.0.1",
+  "@aurabot-plugin/tell-owner": "2.0.0-beta.11",
+  "@aurabot-plugin/web-search": "2.0.1",
+  "@aurabot-plugin/webqq": "2.0.0-beta.10",
+  "@aurabot-plugin/tts-voxcpm-modelbest": "2.0.1"
 }

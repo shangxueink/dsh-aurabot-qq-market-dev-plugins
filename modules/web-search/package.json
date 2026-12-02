@@ -21,7 +21,12 @@
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true
+    "reloadOnConfig": true,
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-web-search-v2.0.1/aurabot-plugin-web-search-v2.0.1.zip",
+      "sha256": "ba422e968ff55fa2c31f555d7e0229b1836a02e5d6d7d9926839ed0ddbed83dc",
+      "size": 4987
+    }
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",

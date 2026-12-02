@@ -19,7 +19,12 @@
       "qq"
     ],
     "reloadOnConfig": true,
-    "panel": "./dist/panel.js"
+    "panel": "./dist/panel.js",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-qzone-v2.0.0-beta.15/aurabot-plugin-qzone-v2.0.0-beta.15.zip",
+      "sha256": "073c25d118a68449deb9d8b8e5a2042e4726e6f0003730a4138dff275a549994",
+      "size": 37463
+    }
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",
