@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/new-year-themes",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "为控制台添加朱砂春联和元宵灯市两套春节配色。",
   "type": "module",
   "license": "MIT",
@@ -13,19 +13,14 @@
       "*"
     ],
     "capabilities": [],
-    "minPluginVersion": "2.0.0-beta.26",
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-new-year-themes-v2.0.1/aurabot-plugin-new-year-themes-v2.0.1.zip",
-      "sha256": "0304a82e68c8f980aff8ffb6619c79ab2a660cf77bae1cb14f766f0c6d1ac8ea",
-      "size": 1856
-    }
+    "minPluginVersion": "2.0.0-beta.26"
   },
   "scripts": {
     "postinstall": "aurabot-build-sdk",
     "build": "aurabot-build-sdk && tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-v2.0.0-beta.33",
+    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-v2.0.0-beta.34",
     "typescript": "^5.6.3"
   }
 }
