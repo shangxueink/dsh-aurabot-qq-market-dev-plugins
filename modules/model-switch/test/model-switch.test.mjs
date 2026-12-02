@@ -14,7 +14,7 @@ test('自定义指令只允许主人修改当前账号的当前会话，卸载�
   const scopedBot = new Proxy(bot, {})
   const session = { get authority() {return owner ? 4 : 1}, bot, target, isPrivate: false, async send() {} }
   apply({ config: { command: '选模型', groupChats: true }, bots: { get: () => scopedBot },
-    llm: { config: { model } }, signal: lifetime.signal, command(signature) {
+    llm: { config: { model } }, scope: { get isActive() { return !lifetime.signal.aborted } }, command(signature) {
       assert.equal(signature, '选模型 [choice:text]')
       return { alias() { return this }, action(fn) { run = fn } }
     },
@@ -39,7 +39,7 @@ test('只回复序号也可以选择模型和该模型的思考强度', async ()
   const model = { get: () => null, list: async () => [row], set: (...args) => writes.push(args), setEffort: (...args) => writes.push(args) }
   let run
   apply({ config: { groupChats: true }, bots: { get: () => bot },
-    llm: { config: { model } }, signal: new AbortController().signal, command() { return { alias() { return this }, action(fn) { run = fn } } } })
+    llm: { config: { model } }, scope: { isActive: true }, command() { return { alias() { return this }, action(fn) { run = fn } } } })
   await run({ session: { authority:4, bot, target, isPrivate: false, send: text => {
     sent.push(text)
     if (answers.length) {

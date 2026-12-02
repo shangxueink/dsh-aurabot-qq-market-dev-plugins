@@ -23,7 +23,7 @@ export function apply(ctx: Ctx) {
       const selfId = bot.selfId
       const connection = ctx.bots.get(bot.id, bot.platform)
       const current = () =>
-        !ctx.signal.aborted &&
+        ctx.scope.isActive &&
         connection?.selfId === selfId &&
         connection?.status === 'online' &&
         ctx.bots.get(bot.id, bot.platform) === connection &&
