@@ -1,6 +1,6 @@
 import React from 'react'
 import type { Config } from '../src/config.js'
-import { accountProfiles, sections, supportsQzone, type Profile, type Settings } from '../src/profiles.js'
+import { accountHint, accountProfiles, sections, supportsQzone, type Profile, type Settings } from '../src/profiles.js'
 import styles from './panel.css'
 
 interface Picture {
@@ -48,23 +48,32 @@ interface Props {
 
 export default function QzonePanel({ accounts = [], draftSettings, settings, setSettings, toast, running = true }: Props) {
   const [selected, select] = React.useState('')
-  const [connected, setConnected] = React.useState<BotOption[] | null>(null)
+  const [discovery, setDiscovery] = React.useState<{ accounts: BotOption[]; qqIds: string[]; error?: string } | null>(null)
   const hostReportsActions = accounts.some(bot => Array.isArray(bot.nativeActions))
   React.useEffect(() => {
+    if (!running || hostReportsActions) return
     let active = true
-    if (running && !hostReportsActions) call<{ok: boolean; accounts: BotOption[]}>('/accounts').then(result => {
-      if (active && result.ok) setConnected(result.accounts)
-    }).catch(error => { if (active) toast(String(error), 'err') })
+    const failed = (message: string) => {
+      if (active) setDiscovery({ accounts: [], qqIds: [], error: message || '读取账号能力失败，请重新打开面板。' })
+    }
+    call<Result & { accounts: BotOption[]; qqIds: string[] }>('/accounts').then(result => {
+      if (!result.ok) return failed(result.message || '')
+      if (active) setDiscovery(result)
+    }).catch(error => failed(String(error)))
     return () => { active = false }
   }, [running, hostReportsActions])
   const configured = accounts.filter(bot => bot.platform === 'qq')
-  const ids = configured.map(bot => bot.id)
+  const fallback = !hostReportsActions && running ? discovery : null
+  const ids = fallback?.qqIds ?? configured.map(bot => bot.id)
   const rows = accountProfiles(draftSettings, ids, PROFILE_DEFAULTS)
-  const options = new Map<string, BotOption>()
-  const candidates = hostReportsActions ? configured.filter(supportsQzone) : running ? connected ?? [] : []
-  for (const bot of candidates) options.set(bot.id, bot)
+  const candidates = hostReportsActions ? configured.filter(supportsQzone) : fallback?.accounts ?? []
+  const options = new Map(candidates.map(bot => [bot.id, bot]))
   const id = options.has(selected) ? selected : options.size === 1 ? [...options.keys()][0] : ''
-  const values = rows.find(row => row.botId === id) ?? { ...PROFILE_DEFAULTS, enabled: false, botId: id }
+  const hint = fallback?.error || accountHint(draftSettings, ids.length, candidates)
+  // Keep private visibility, audience lists and schedules when confirming a legacy profile.
+  const legacy = !rows.length && id && !draftSettings?.profiles?.length && !draftSettings?.botId
+    ? accountProfiles(draftSettings || {}, [id], PROFILE_DEFAULTS)[0] : undefined
+  const values = rows.find(row => row.botId === id) ?? { ...(legacy || PROFILE_DEFAULTS), enabled: false, botId: id }
   const saved = accountProfiles(settings, ids, PROFILE_DEFAULTS).find(row => row.botId === id)
   const change = (patch: Partial<Profile>) => {
     const next = { ...values, ...patch }
@@ -72,6 +81,7 @@ export default function QzonePanel({ accounts = [], draftSettings, settings, set
   }
   return <div className="ab-grid">
     <ui.Card title="QQ 空间账号">
+      {hint && <p role="status">{hint}</p>}
       <select disabled={!options.size} className="ab-input" aria-label="QQ 空间账号" value={id} onChange={event => select(event.target.value)}>
         <option value="">{options.size ? '选择 QQ 机器人' : '暂无确认支持发布空间说说的账号'}</option>
         {[...options.values()].map(bot => <option key={bot.id} value={bot.id}>{bot.nickname ? bot.nickname + ' · ' : ''}{bot.id}</option>)}

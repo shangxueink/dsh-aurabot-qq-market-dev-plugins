@@ -1,12 +1,12 @@
 import { createAssets } from './media/assets.js'
 import { createArchive } from './media/archive.js'
-import type { Bot, Ctx } from '@aurabot/plugin-api'
+import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
 import { account } from './account.js'
 import { audience, createDiary } from './diary.js'
 import { createSocial } from './social.js'
 
 import { profileSchema, type Config } from './config.js'
-import { accountProfiles, supportsQzone } from './profiles.js'
+import { accountHint, accountProfiles, supportsQzone } from './profiles.js'
 
 export { config } from './config.js'
 export const name = 'QQ 空间'
@@ -33,7 +33,7 @@ export function apply(ctx: Ctx) {
       bot.selfId === selfId && ctx.bots.get(bot.id, 'qq') === bot && !!profile(bot.id))
     return { bot, selfId, selected, diary: createDiary(ctx, selected), archive: createArchive(ctx, selected), social: createSocial(ctx, selected) }
   }
-  ctx.effect(() => {
+  ctx.on('dispose', () => {
     for (const acct of connections.values()) acct.archive.dispose()
     connections.clear()
   })
@@ -55,13 +55,17 @@ export function apply(ctx: Ctx) {
     if (!acct) throw Error('请选择已启用 QQ 空间的在线机器人')
     return acct
   }
-  let ambiguous = false
+  function selectionHint() {
+    const bots = qqBots()
+    return accountHint(ctx.config, bots.length, bots.filter(supportsQzone))
+  }
+  let lastHint = ''
   async function eachAccount(run: (acct: ReturnType<typeof connect>) => Promise<unknown>) {
     if (ctx.root.config.enabled === false) return
     const rows = enabledProfiles()
-    const needsSelection = !profiles().length && qqBots().filter(supportsQzone).length > 1
-    if (needsSelection && !ambiguous) ctx.logger.warn('QQ 空间有多个候选账号，请在插件配置中选择并启用机器人。')
-    ambiguous = needsSelection
+    const hint = selectionHint()
+    if (hint && hint !== lastHint) ctx.logger.warn(hint)
+    lastHint = hint
     for (const id of new Set([...connections.keys(), ...rows.map(row => row.botId)])) {
       const acct = online(id)
       if (acct) {
@@ -75,10 +79,10 @@ export function apply(ctx: Ctx) {
       acct.diary.remember(session.userName || session.userId, session.content)
     return next()
   })
-  ctx.setInterval(60_000, () => eachAccount(async acct => {
+  ctx.setInterval(() => eachAccount(async acct => {
     await acct.diary.tick()
     await acct.social.tick()
-  }))
+  }), 60_000)
   if (profiles().some(row => row.enabled && row.commands))
     ctx
       .command('diary')
@@ -117,12 +121,16 @@ export function apply(ctx: Ctx) {
     }
   })
 
-  ctx.server.get('/accounts', () => ({ok: true, accounts: qqBots().filter(supportsQzone).map(bot => ({id: bot.id, selfId: bot.selfId}))}))
+  ctx.server.get('/accounts', () => {
+    const bots = qqBots()
+    const accounts = bots.filter(supportsQzone).map(bot => ({ id: bot.id, selfId: bot.selfId }))
+    return { ok: true, accounts, qqIds: bots.map(bot => bot.id), hint: accountHint(ctx.config, bots.length, accounts) }
+  })
   ctx.server.get('/state', req => {
     const id = ctx.server.query(req).botId
     const rows = enabledProfiles()
     const acct = online(id || (rows.length === 1 ? rows[0].botId : ''))
-    if (!acct) return { ok: true, online: false }
+    if (!acct) return { ok: true, online: false, reason: selectionHint() || '请选择已启用 QQ 空间的在线机器人' }
     return {
       ok: true,
       online: true,
@@ -132,7 +140,7 @@ export function apply(ctx: Ctx) {
       social: acct.social.state(),
     }
   })
-  ctx.setInterval(300_000, () => eachAccount(acct => acct.archive.collect()))
+  ctx.setInterval(() => eachAccount(acct => acct.archive.collect()), 300_000)
   ctx.server.get('/archive', req => requireAccount(req).archive.state())
   ctx.server.post('/archive/collect', req => requireAccount(req).archive.collect())
   const assets = createAssets(ctx)

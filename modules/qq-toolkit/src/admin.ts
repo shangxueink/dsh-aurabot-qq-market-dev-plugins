@@ -1,4 +1,4 @@
-import type { Bot, Ctx } from '@aurabot/plugin-api'
+import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
 import { done, fail, resolve, type Where } from './shared.js'
 
 type Role = 'owner' | 'admin' | 'member' | ''

@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/bilibili",
-  "version": "2.0.0-beta.12",
+  "version": "2.0.0-beta.13",
   "description": "浏览 B 站视频与分 P，用会话中的机器人分享公开视频和图像",
   "type": "module",
   "license": "MIT",
@@ -14,23 +14,18 @@
       "plugin-config"
     ],
     "minPluginVersion": "2.0.0-beta.25",
-    "api": 2,
+    "api": 3,
     "platforms": [
       "*"
     ],
     "reloadOnConfig": true,
-    "panel": "./dist/panel.js",
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-v2.0.0-beta.12/aurabot-plugin-bilibili-v2.0.0-beta.12.zip",
-      "sha256": "22e2bbbf875153400691520718802108786b98ce41d3827b26c5a30fa8fe1457",
-      "size": 23753
-    }
+    "panel": "./dist/panel.js"
   },
   "scripts": {
     "build": "node build.mjs"
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "https://raw.githubusercontent.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/da2cc572e02ea3a75a6d90ede00e267e39a3d4ed/vendor/aurabot-plugin-api-2.0.0-beta.29.tgz",
+    "@aurabot/plugin-api": "file:../../vendor/aurabot-plugin-api-2.0.0-beta.31.tgz",
     "@types/node": "^22.20.5",
     "@types/react": "^19.3.3",
     "esbuild": "^0.28.2",

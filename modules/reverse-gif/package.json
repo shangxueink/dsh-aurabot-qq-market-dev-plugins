@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/reverse-gif",
-  "version": "1.0.5",
+  "version": "2.0.0",
   "description": "发送「倒放GIF」后上传动图，通过 FFmpeg 倒放并以图片回复。",
   "type": "module",
   "private": true,
@@ -16,24 +16,19 @@
       "process"
     ],
     "minPluginVersion": "2.0.0-beta.25",
-    "api": 2,
+    "api": 3,
     "platforms": [
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-reverse-gif-v1.0.5/aurabot-plugin-reverse-gif-v1.0.5.zip",
-      "sha256": "4440f953b8da6394208c491cd7369bdec20a4d0ff84db8a35a2b10556188958c",
-      "size": 6163
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "https://raw.githubusercontent.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/da2cc572e02ea3a75a6d90ede00e267e39a3d4ed/vendor/aurabot-plugin-api-2.0.0-beta.29.tgz",
+    "@aurabot/plugin-api": "file:../../vendor/aurabot-plugin-api-2.0.0-beta.31.tgz",
     "@types/node": "^22.20.5",
     "typescript": "^5.6.3"
   }

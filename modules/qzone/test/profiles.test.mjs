@@ -31,7 +31,7 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   apply({
     config:{profiles}, root:{config:{enabled:true}},
     bots:{list:() => bots, get:id => bots.find(bot => bot.id === id)},
-    effect(fn) { dispose = fn }, middleware() {}, setInterval() {}, tool(fn) { factory = fn },
+    on(event, fn) { if (event === 'dispose') dispose = fn }, middleware() {}, setInterval() {}, tool(fn) { factory = fn },
     server:{get:(p, fn) => routes.set(p, fn), post:(p, fn) => routes.set(p, fn), query:req => req},
     turnFromOwner:() => true, text:{clean:s => s, isSilence:() => false},
     logger:{warn() {}}, get() {}, dataDir:path => join(root, path),
@@ -61,4 +61,35 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   dispose()
   await assert.rejects(savedTool.execute({content:'插件已停用'}), /已变化/)
   assert.deepEqual(calls.map(([id]) => id), ['a','b','b'])
+})
+
+test('旧配置同时遇到空间账号和官方 QQ 时提示确认，保存前不注册发布工具', async () => {
+  const config = { visibility: 'self', botId: '' }
+  const bots = ['one', 'official'].map(id => ({
+    id, selfId: id, status: 'online', platform: 'qq',
+    nativeActions: id === 'one' ? ['send_qzone_msg'] : [],
+  }))
+  const routes = new Map()
+  const timers = []
+  const warnings = []
+  let factory
+  apply({
+    config, root: { config: { enabled: true } }, signal: new AbortController().signal,
+    bots: { list: () => bots, get: id => bots.find(bot => bot.id === id) },
+    on() {}, middleware() {}, setInterval(fn, _ms) { timers.push(fn) }, tool(fn) { factory = fn },
+    server: { get: (path, fn) => routes.set(path, fn), post() {}, query: req => req },
+    logger: { warn: message => warnings.push(message) }, get() {}, dataDir: path => path,
+  })
+  const tool = () => factory({ target: { platform: 'qq', botId: 'one' }, level: 'full' })
+  const choices = routes.get('/accounts')()
+  assert.deepEqual(choices.accounts.map(bot => bot.id), ['one'])
+  assert.match(choices.hint, /1 个可选账号/)
+  assert.equal(routes.get('/state')({ botId: 'one' }).reason, choices.hint)
+  assert.equal(tool(), null)
+  await timers[0]()
+  await timers[0]()
+  assert.deepEqual(warnings, [choices.hint])
+  config.profiles = [{ ...defaults, visibility: 'self', botId: 'one', enabled: true }]
+  assert.equal(routes.get('/accounts')().hint, '')
+  assert.equal(tool().name, 'qq_send_qzone')
 })

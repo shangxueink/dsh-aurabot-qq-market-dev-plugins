@@ -1,9 +1,7 @@
-interface Palette { name: string; mode: 'light' | 'dark'; colors: string; dots: string; styles?: Record<string, Record<string,string>> }
-interface Context { theme(id: string, palette: Palette): () => void }
-
+import type { Ctx } from '@aurabot/plugin-api'
 export const name = '新年配色方案'
 
-export function apply(ctx: Context) {
+export function apply(ctx: Ctx) {
   ctx.theme('ext-spring-couplets', {
     styles: {
       sidebar: { 'border-block-start':'3px solid #A33328', background:'linear-gradient(165deg,#fff8e8,#fbf6ec 45%,#f3e1c2)' },

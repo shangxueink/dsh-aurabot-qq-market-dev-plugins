@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/tts-voxcpm-modelbest",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "description": "使用 ModelBest VoxCPM2 和上传的参考音色合成机器人语音。",
   "type": "module",
   "private": true,
@@ -15,17 +15,12 @@
       "network"
     ],
     "minPluginVersion": "2.0.0-beta.25",
-    "api": 2,
+    "api": 3,
     "platforms": [
       "*"
     ],
     "requires": [],
-    "reloadOnConfig": true,
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-tts-voxcpm-modelbest-v1.2.1/aurabot-plugin-tts-voxcpm-modelbest-v1.2.1.zip",
-      "sha256": "f4c543a25f381638c0a3c3bb99a5848fcfe5e30da258beadb05fa0c7b2f3c590",
-      "size": 10719
-    }
+    "reloadOnConfig": true
   },
   "scripts": {
     "build": "node build.mjs",
@@ -33,7 +28,7 @@
     "test": "npm run build && node --test \"test/*.test.mjs\""
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "https://raw.githubusercontent.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/da2cc572e02ea3a75a6d90ede00e267e39a3d4ed/vendor/aurabot-plugin-api-2.0.0-beta.29.tgz",
+    "@aurabot/plugin-api": "file:../../vendor/aurabot-plugin-api-2.0.0-beta.31.tgz",
     "@types/node": "^22.20.5",
     "esbuild": "^0.28.2",
     "typescript": "^5.6.3"

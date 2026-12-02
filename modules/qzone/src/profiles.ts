@@ -24,3 +24,12 @@ export function accountProfiles(config: Settings, botIds: string[], defaults: Om
   }
   return [{ ...legacy, botId, enabled: true }]
 }
+
+export function accountHint(config: Settings, qqCount: number, candidates: readonly { id: string }[]): string {
+  if (!candidates.length) return '请连接 QQ 机器人，并确认宿主和网关能报告 send_qzone_msg 发布能力。'
+  if (!config.profiles?.length && config.botId && !candidates.some(bot => bot.id === config.botId))
+    return `旧配置绑定的账号 ${config.botId} 尚未报告空间发布能力。请核对该账号的连接与网关。`
+  if (!config.profiles?.length && !config.botId && qqCount > 1)
+    return `有 ${candidates.length} 个可选账号。请确认原设置所属的机器人，勾选启用并保存；确认前不会执行空间任务。`
+  return ''
+}

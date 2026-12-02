@@ -19,14 +19,14 @@ test('自定义指令只允许主人修改当前账号的当前会话，卸载�
       return { alias() { return this }, action(fn) { run = fn } }
     },
   })
-  await run({ session, args: '1' })
+  await run({ session, rawArgs: '1' })
   assert.equal(writes.length, 0)
   owner = true
-  await run({ session, args: '1' })
-  await run({ session, args: '默认' })
+  await run({ session, rawArgs: '1' })
+  await run({ session, rawArgs: '默认' })
   assert.deepEqual(writes, [[target, 'self', selected], [target, 'self', null]])
   lifetime.abort()
-  await run({ session, args: '1' })
+  await run({ session, rawArgs: '1' })
   assert.equal(writes.length, 2)
 })
 
@@ -51,7 +51,7 @@ test('只回复序号也可以选择模型和该模型的思考强度', async ()
     const answer = new Promise(resolve => { receive = resolve })
     await this.send(question)
     return answer
-  } }, args: '' })
+  } }, rawArgs: '' })
   assert.equal(sent.length, 3)
   assert.deepEqual(writes, [[target, 'me', row], [target, 'me', row, 'high']])
 })

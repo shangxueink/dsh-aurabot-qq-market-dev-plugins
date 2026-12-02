@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import type { Bot, Ctx, PlatformNotice, ToolSpec } from '@aurabot/plugin-api'
+import type { ConnectedBot as Bot, Ctx, PlatformNotice, ToolSpec } from '@aurabot/plugin-api'
 import type { Config } from './config.js'
 import { done, fail, permits, resolve, visible, type Where } from './shared.js'
 

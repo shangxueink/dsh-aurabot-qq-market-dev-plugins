@@ -1,8 +1,8 @@
 import { Schema } from '@aurabot/plugin-api'
 
 const level = (label: string) =>
-  Schema.union<string | { value: string; label: string }>([
-    { value: 'off', label: '关闭' }, { value: 'owner', label: '仅主人' }, { value: 'all', label: '所有人' },
+  Schema.union([
+    Schema.const('off').description('关闭'), Schema.const('owner').description('仅主人'), Schema.const('all').description('所有人'),
   ]).default('owner').description(label)
 
 export const config = Schema.object({

@@ -270,7 +270,7 @@ export function apply(ctx: Ctx) {
 
   const command = String(s().commandName || 'music').trim().replace(/^[/／]/, '')
   if (s().commandEnabled && /^[\w-]+$/.test(command)) {
-    ctx.command(command + ' [song:text]').description('搜索歌曲并发送语音').action(async ({ session, args }) => {
+    ctx.command(command + ' [song:text]').description('搜索歌曲并发送语音').action(async ({ session, rawArgs: args }) => {
       if (s().ownerOnly && !(session.authority >= 4)) return
       const song = args.trim()
       if (!song) return session.send('点歌用法：/' + command + ' 歌名（可带歌手）')

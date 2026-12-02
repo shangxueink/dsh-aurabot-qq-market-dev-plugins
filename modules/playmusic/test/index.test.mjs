@@ -236,7 +236,7 @@ function makeEnv(settingsPatch = {}) {
     const authority = String(msg.userId) === String(OWNER) ? 4 : 1
     if (!commands.has(name) || (ctx.config.ownerOnly && authority < 4)) return false
     const send = async text => sentTexts.push({ text })
-    await commands.get(name)({ args, session: { ...msg, authority, target: targetOf(msg), send } })
+    await commands.get(name)({ rawArgs: args, session: { ...msg, authority, target: targetOf(msg), send } })
     return true
   }
   return { dir, exported, sentVoices, sentTexts, toolsFor, toolNamed, rules, routes, feedMessage }

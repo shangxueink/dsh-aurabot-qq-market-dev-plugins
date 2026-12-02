@@ -1,31 +1,27 @@
 {
   "name": "@aurabot-plugin/database-jsonl",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "description": "以 JSONL 事务日志保存 AuraBot 插件数据。支持与 SQLite 校验迁移。",
   "type": "module",
   "license": "MIT",
   "main": "lib/index.js",
   "aurabot": {
-    "api": 2,
+    "api": 3,
     "displayName": "JSONL 数据库",
     "platforms": [
       "*"
     ],
     "category": "manage",
-    "minPluginVersion": "2.0.0-beta.23",
+    "minPluginVersion": "2.0.0-beta.25",
     "capabilities": [
       "filesystem"
-    ],
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-database-jsonl-v2.0.0/aurabot-plugin-database-jsonl-v2.0.0.zip",
-      "sha256": "2edab356bf3cb0378103b22c9919b510accfaf769baa4d30e6e6e364c0e6aed8",
-      "size": 2884
-    }
+    ]
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@aurabot/plugin-api": "file:../../vendor/aurabot-plugin-api-2.0.0-beta.31.tgz",
     "@types/node": "^22.20.5",
     "typescript": "^5.6.3"
   }

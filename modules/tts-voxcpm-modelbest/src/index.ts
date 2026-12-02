@@ -103,7 +103,7 @@ export async function apply(ctx: Ctx) {
       ctx.logger.warn(String(error))
     }
   })
-  ctx.effect(() => {
+  ctx.on('dispose', () => {
     unwatch()
     scripts.dispose()
   })

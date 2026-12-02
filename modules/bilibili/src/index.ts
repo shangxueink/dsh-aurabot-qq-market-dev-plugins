@@ -43,7 +43,7 @@ export function apply(ctx: Ctx) {
     state,
     publicShots: () => (ctx.config.shareHistory ? shots.list().filter((s) => s.public) : []),
   })
-  ctx.setInterval(60000, async () => { await duty.run() }, '浏览 B 站')
+  ctx.setInterval(async () => { await duty.run() }, 60000, '浏览 B 站')
   ctx.tool(({ target }) => {
     if (!target || !active()) return null
     const field = (description: string) => ({ type: 'string', description })

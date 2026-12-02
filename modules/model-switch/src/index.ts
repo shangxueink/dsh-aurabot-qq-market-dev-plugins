@@ -18,7 +18,7 @@ export function apply(ctx: Ctx) {
   ctx
     .command(command + ' [choice:text]')
     .alias('模型', '换模型')
-    .action(async ({ session, args }) => {
+    .action(async ({ session, rawArgs: args }) => {
       const { bot, target } = session
       const selfId = bot.selfId
       const connection = ctx.bots.get(bot.id, bot.platform)

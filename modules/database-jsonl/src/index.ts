@@ -1,3 +1,4 @@
+import type { Ctx } from '@aurabot/plugin-api'
 import { randomUUID } from 'node:crypto'
 import {
   accessSync,
@@ -24,10 +25,6 @@ interface Table {
   config: { primary: string | string[] }
   sequence: number
   rows: Record<string, unknown>[]
-}
-interface Context {
-  dataDir(...parts: string[]): string
-  provide(name: string, service: object): unknown
 }
 type Delta = { table:Omit<Table,'rows'>; upsert:Table['rows']; remove:string[] }
 type Batch = { version: 2; put: Table[]; drop: string[]; changes?:Delta[] }
@@ -143,10 +140,10 @@ export function jsonlBackend(path: string) {
 }
 export const name = 'JSONL 数据库'
 export const kind = 'service'
-export function openDatabaseBackend(ctx: Pick<Context, 'dataDir'>) {
+export function openDatabaseBackend(ctx: Pick<Ctx, 'dataDir'>) {
   return jsonlBackend(ctx.dataDir('records.jsonl'))
 }
-export function apply(ctx: Context) {
+export function apply(ctx: Ctx) {
   const backend = openDatabaseBackend(ctx)
   ctx.provide('database-backend', backend)
   return {

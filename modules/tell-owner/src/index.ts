@@ -10,8 +10,8 @@ export const name = '转告主人反馈'
 export const config = Schema.object({
   privateEnabled: Schema.boolean().default(true).title('接受私聊反馈'),
   ownerPrivateEnabled: Schema.boolean().default(false).title('接受主人私聊测试'),
-  forwardMode: Schema.union<string | { value: string; label: string }>([
-    { value: 'natural-sign', label: '附发起人署名' }, { value: 'natural', label: '不附署名' },
+  forwardMode: Schema.union([
+    Schema.const('natural-sign').description('附发起人署名'), Schema.const('natural').description('不附署名'),
   ]).default('natural-sign').title('转发署名'),
   perUserPerDay: Schema.natural().min(1).max(10).default(2).title('每人每日上限'),
 })
@@ -123,7 +123,7 @@ export function apply(ctx: Ctx) {
   ctx
     .command('反馈 <内容:text>')
     .description('把本条消息作为工单转告本机器人的主人')
-    .action(async ({ session, args }) => session.send((await submit(session, args)).message))
+    .action(async ({ session, rawArgs: args }) => session.send((await submit(session, args)).message))
   ctx.tool(({ target, sessionId }) => {
     if (!target) return []
     const actor = () => {
