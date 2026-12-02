@@ -72,7 +72,7 @@ function esc(text: string): string {
 
 export const name = '语音点歌'
 export const config = Schema.object({
-  source: Schema.union<string | { value: string; label: string }>(Object.entries(SOURCE_LABEL).map(([value, label]) => ({ value, label }))).default('both').title('搜索来源'),
+  source: Schema.union(Object.entries(SOURCE_LABEL).map(([value, label]) => Schema.const(value).title(label))).default('both').title('搜索来源'),
   targetMinutes: Schema.natural().min(4).max(30).default(10).title('最长时长（分钟）'),
   ownerOnly: Schema.boolean().default(false).title('仅主人可用'),
   commandEnabled: Schema.boolean().default(false).title('注册点歌指令'),
@@ -259,7 +259,7 @@ export function apply(ctx: Ctx) {
         downloads.add(job)
         void playSong(ctx, cache, target, platform, key, String(args?.title || ''), effective)
           .then(async result => {
-            if (!ctx.signal?.aborted) await sendTo(ctx, target, h.text(result.ok ? `《${result.title || key}》点好了。` : result.message))
+            await sendTo(ctx, target, h.text(result.ok ? `《${result.title || key}》点好了。` : result.message))
           })
           .catch(error => ctx.logger.warn('后台点歌失败', String(error)))
           .finally(() => downloads.delete(job))
@@ -373,9 +373,7 @@ async function playSong(
 }
 
 async function sendVoice(ctx: Ctx, target: Target, file: string, title?: string) {
-  ctx.signal?.throwIfAborted()
   const bytes = await readFile(file)
-  ctx.signal?.throwIfAborted()
   const receipt = await sendTo(ctx, target, h.voice('data:audio/mpeg;base64,' + bytes.toString('base64'), { name: title || '点歌' }))
   return ctx.text.sent(receipt)
 }

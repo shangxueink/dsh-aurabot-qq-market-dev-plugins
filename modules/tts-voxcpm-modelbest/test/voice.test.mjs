@@ -85,7 +85,7 @@ test('声明式配置需要参考音频与逐字稿，旧音频可补录，重�
       Object.assign(this.config, patch)
     },
     effect: (fn) => (cleanup = fn),
-    signal: new AbortController().signal,
+    scope: { run: work => work(new AbortController().signal) },
     logger: console,
     ffmpeg: {
       path: () => 'ffmpeg',

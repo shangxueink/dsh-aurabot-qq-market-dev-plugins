@@ -82,7 +82,7 @@ export async function apply(ctx: Ctx) {
       's16le',
       'pipe:1',
     ],
-    { signal: ctx.signal, timeoutMs: 15000 },
+    { timeoutMs: 15000 },
   )
   if (audio.stdout.byteLength > maxSamples * 2) throw Error('参考音频不得超过 40 秒')
   const sample: Sample = parseSample({
@@ -90,9 +90,7 @@ export async function apply(ctx: Ctx) {
     transcript,
     pcm: Buffer.from(audio.stdout).toString('base64'),
   })
-  ctx.signal.throwIfAborted()
-  await saveSample(file, sample)
-  ctx.signal.throwIfAborted()
+  await ctx.scope.run(() => saveSample(file, sample))
   scripts.reconcile(true)
   let digest = local.digest('tts')
   const unwatch = local.watch(() => {
