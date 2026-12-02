@@ -167,7 +167,11 @@ async function main() {
     const publishedUrl = 'https://github.com/' + REPO + '/releases/download/' + tag + '/' + tag + '.zip'
     if (!DRY && state[pkg.name] === pkg.version && asset?.url === publishedUrl &&
         /^[0-9a-f]{64}$/.test(asset.sha256) && Number.isSafeInteger(asset.size) && asset.size > 0) {
-      console.log(`- ${pkg.name}@${pkg.version} 没有变化，跳过`)
+      if (process.argv.includes('--check-unchanged')) {
+        console.log(`校验已发布模块的源码构建：${pkg.name}@${pkg.version}`)
+        await buildAndPackage(dir, pkg)
+      }
+      console.log(`- ${pkg.name}@${pkg.version} 已发布`)
       marketManifests.push(pkgPath)
       continue
     }
