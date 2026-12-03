@@ -116,7 +116,7 @@ test('fetchRace：validate 不过关的结果被丢弃，换另一条通道', as
   }
 })
 
-test('searchBili：归一化 + 过滤翻唱 + 标题匹配优先', async () => {
+test('searchBili：搜索词仅去空格，过滤翻唱并优先匹配标题', async () => {
   const realFetch = globalThis.fetch
   const payload = {
     code: 0,
@@ -126,9 +126,14 @@ test('searchBili：归一化 + 过滤翻唱 + 标题匹配优先', async () => {
       { bvid: 'BV3ccccccccc', video: { title: '别的歌' }, stat: { duration: '03:00', video: 10 }, owner: { name: 'UP3' } },
     ],
   }
-  globalThis.fetch = async () => new Response(JSON.stringify(payload), { status: 200 })
+  const queries = []
+  globalThis.fetch = async (url) => {
+    queries.push(new URL(url).searchParams.get('msg'))
+    return new Response(JSON.stringify(payload), { status: 200 })
+  }
   try {
-    const rows = await searchBili('多幸运', { limit: 5 })
+    const rows = await searchBili('多幸运 韩雪', { limit: 5, proxy: 'direct' })
+    assert.deepEqual(queries, ['多幸运韩雪'])
     assert.equal(rows[0].bvid, 'BV1aaaaaaaaa', '应选官方原唱')
     assert.ok(!rows.some((r) => r.bvid === 'BV2bbbbbbbbb'), '翻唱被排除')
     assert.ok(rows.every((r) => r.duration > 0), 'duration 已转秒')
@@ -152,7 +157,7 @@ test('searchNetease：走公开搜索接口，不发 Cookie', async () => {
     })
   }
   try {
-    const rows = await searchNetease('晴天')
+    const rows = await searchNetease('晴天 原唱')
     assert.equal(rows.length, 1)
     assert.equal(rows[0].id, 5)
     assert.equal(rows[0].artists, '周杰伦')
@@ -160,6 +165,7 @@ test('searchNetease：走公开搜索接口，不发 Cookie', async () => {
     assert.equal(rows[0].alias, 'Sunny')
     const direct = seen.find((s) => s.url.includes('music.163.com'))
     assert.ok(direct, '应有直连请求')
+    assert.equal(new URL(direct.url).searchParams.get('s'), '晴天 原唱')
     assert.ok(direct.url.includes('/api/search/get/web'))
     assert.ok(!direct.url.includes('weapi'))
     assert.ok(seen.every((s) => s.cookie === undefined), '任何通道都不应带 Cookie')

@@ -131,27 +131,19 @@ export async function searchBili(song: string, opts: SearchOptions = {}): Promis
   if (!base) return []
   const limit = Math.max(1, opts.limit || 5)
   const proxy = opts.proxy
-  const queries = [`${base} 原唱`, `${base.replace(/\s+/g, '')}原唱`, base]
+  const url = `${SEARCH_API}?${new URLSearchParams({ msg: base.replace(/\s+/g, ''), n: '20' })}`
+  const data = await fetchJson(url, { proxy, requireData: true, retries: 2 }).catch(() => null)
+  if (!Array.isArray(data?.data)) return []
   const seen = new Set<string>()
   const items: Array<{ bvid: string; title: string; duration: number; author: string; play: number }> = []
-  for (const q of queries) {
-    try {
-      const url = `${SEARCH_API}?${new URLSearchParams({ msg: q, n: '20' })}`
-      const data = await fetchJson(url, { proxy, requireData: true, retries: 2 })
-      if (Number(data?.code ?? -1) !== 0) continue
-      for (const row of data?.data || []) {
-        const bvid = String(row?.bvid || '').trim()
-        if (!bvid || seen.has(bvid)) continue
-        const title = String(row?.video?.title || '').trim()
-        const duration = toSeconds(row?.stat?.duration)
-        if (!title || duration <= 0) continue
-        seen.add(bvid)
-        items.push({ bvid, title, duration, author: row?.owner?.name || '', play: Number(row?.stat?.video || 0) })
-      }
-      if (items.length) break
-    } catch {
-      /* 换下一个 query 再试 */
-    }
+  for (const row of data.data) {
+    const bvid = String(row?.bvid || '').trim()
+    if (!bvid || seen.has(bvid)) continue
+    const title = String(row?.video?.title || '').trim()
+    const duration = toSeconds(row?.stat?.duration)
+    if (!title || duration <= 0) continue
+    seen.add(bvid)
+    items.push({ bvid, title, duration, author: row?.owner?.name || '', play: Number(row?.stat?.video || 0) })
   }
   const usable = items
     .filter((it) => !DENY.some((w) => it.title.toLowerCase().includes(w.toLowerCase())))
