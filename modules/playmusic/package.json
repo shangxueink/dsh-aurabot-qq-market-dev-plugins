@@ -1,7 +1,7 @@
 {
   "name": "@aurabot-plugin/playmusic",
   "version": "2.0.0-beta.18",
-  "description": "点歌：搜哔哩哔哩/网易云的原唱，按匹配度挑最优一首，下载后抽成 mp3 当语音条发到当前会话。不需要任何 Cookie",
+  "description": "搜索哔哩哔哩或网易云的歌曲，在当前会话发送语音条或可下载的 MP3 文件。",
   "type": "module",
   "private": true,
   "license": "MIT",

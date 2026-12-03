@@ -51,7 +51,7 @@ export default function PlaymusicPanel({ running = true, toast }: PanelProps) {
               </span>
             </ui.Row>
             <ui.Row label="搜索来源">{info.sourceLabel || info.source || '—'}</ui.Row>
-            <ui.Row label="语音条上限">{info.targetMinutes || 0} 分钟</ui.Row>
+            <ui.Row label="音频时长上限">{info.targetMinutes || 0} 分钟</ui.Row>
             <ui.Row label="代理">{info.proxyMode === 'direct' ? '直连' : info.proxy || '内置 apifox'}</ui.Row>
             <ui.Row label="点歌指令">{info.commandEnabled ? '/' + (info.commandName || 'music') : '未注册'}</ui.Row>
           </>

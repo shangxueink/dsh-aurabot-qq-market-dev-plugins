@@ -209,7 +209,7 @@ const OWNER = 1919892171
 const OTHER = 30000003
 const GROUP = 44444444
 
-function makeEnv(settingsPatch = {}) {
+function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
   const dir = mkdtempSync(join(tmpdir(), 'sx-playmusic-'))
   const sentVoices = []
   const toolBuilders = []
@@ -225,7 +225,7 @@ function makeEnv(settingsPatch = {}) {
     command: name => ({ description: () => ({ action: fn => commands.set(name.split(' ')[0], fn) }) }),
     server: { get: (path, fn) => routes.set(path, fn) },
     bots: { get: (botId, platform) => ({
-      supports: cap => cap === 'voice',
+      supports: cap => capabilities.includes(cap),
       async sendPrivateMessage(id, voice) { sentVoices.push({target:{type:'private', botId, platform, id}, voice}); return 'receipt' },
       async sendMessage(id, voice) { sentVoices.push({target:{type:'group', botId, platform, id}, voice}); return 'receipt' },
     }) },
@@ -366,6 +366,24 @@ test('sendsong 工具：platform 非法直接报错', async () => {
   const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
   const r = await tool.execute({ platform: 'qqmusic', id: 'x' })
   assert.equal(r.ok, false)
+})
+
+test('下载请求使用 file 能力发送可保存的 MP3，复用语音缓存', async () => {
+  const env = makeEnv({}, ['file'])
+  const key = cacheKey({ platform: 'netease', key: '12345', targetSec: 600, startSec: 0 })
+  const { writeFileSync } = await import('node:fs')
+  writeFileSync(env.exported._cache.pathFor(key), Buffer.from('audio'))
+  const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
+  const args = { platform: 'netease', id: '12345', title: '晴天/现场' }
+  assert.equal((await tool.execute({ ...args, delivery: 'link' })).ok, false)
+  const result = await tool.execute({ ...args, delivery: 'file' })
+  assert.equal(result.delivery, 'file')
+  const { setTimeout: sleep } = await import('node:timers/promises')
+  for (let i = 0; i < 100 && env.sentVoices.length < 2; i++) await sleep(10)
+  assert.deepEqual(env.sentVoices[0]?.voice, {
+    type: 'file', attrs: { url: 'data:audio/mpeg;base64,YXVkaW8=', name: '晴天_现场.mp3' },
+  })
+  assert.equal(env.sentVoices[0].target.id, String(GROUP))
 })
 
 test('sendsong 工具：整条 B 站链接也能抠出 BV 号', async () => {

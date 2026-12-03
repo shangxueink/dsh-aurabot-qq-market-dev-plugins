@@ -4,7 +4,10 @@ import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
 import { publishQzone, type SpacePost } from './publish.js'
 import type { Config } from './config.js'
 
+import { spaceApi } from './space-api.js'
+
 export interface Account {
+  space: ReturnType<typeof spaceApi>
   bot: Bot
   publish(post: SpacePost): Promise<{ tid: string }>
   settings(): Config
@@ -29,11 +32,13 @@ export function account(ctx: Ctx, bot: Bot, settings: () => Config, active: () =
     )
       throw Error('QQ 账号或插件状态已变化')
   }
+  const session = () => bot.internal<{ cookies: string }>('get_cookies', { domain: 'qzone.qq.com' })
   return {
     bot,
+    space: spaceApi(selfId, session, checkActive, ctx.signal),
     settings,
     publish(post) {
-      return publishQzone(selfId, post, () => bot.internal('get_cookies', { domain: 'qzone.qq.com' }), checkActive, ctx.signal)
+      return publishQzone(selfId, post, session, checkActive, ctx.signal)
     },
     call(action, params, timeoutMs = 20_000) {
       checkActive()

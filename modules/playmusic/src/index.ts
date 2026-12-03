@@ -1,4 +1,4 @@
-// 语音点歌：搜原唱 → 主模型挑一首 → 下载 → 抽成 mp3 发语音条。
+// 语音点歌：搜索候选后，按用户要求发送语音或 MP3 文件。
 
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
@@ -19,6 +19,9 @@ function sendTo(ctx: Ctx, target: Target, content: unknown) {
   return target.type === 'private' ? bot.sendPrivateMessage(target.id, content) : bot.sendMessage(target.id, content)
 }
 
+type Delivery = 'voice' | 'file'
+const deliveryLabel = { voice: '语音条', file: 'MP3 文件' } as const
+
 interface Settings {
   source: PlaySource
   targetMinutes: number
@@ -31,11 +34,11 @@ interface Settings {
 /** 默认的「给 AI 的提示词」。{{变量}} 运行时替换；用户可在面板里自己改。 */
 const DEFAULT_PROMPT = [
   '你会点歌（只点原唱，不做翻唱/变声），当前搜索来源：{{source}}。',
-  '有人想听歌（说「点歌 xxx / 放一首 xxx / 来首 xxx」）时：',
+  '有人想听歌或下载歌曲时：',
   '① 先用 <message> 告诉对方正在点歌，再调用 {{searchTool}}，song 填歌名（可带歌手）；',
   '② 拿到一张或多张候选表格后，你判断最像「原唱」的那一条，判断维度包括时长、发布者、标题/歌名，',
   '   调用 {{sendTool}}，传 platform（bilibili 或 netease，用英文名）和它的 id（哔哩哔哩填 BV 号，网易云填歌曲数字 id）；',
-  '③ 插件会自动下载、转码并发语音条，后台受理后等待实际投递，插件会在语音送达后通知对方。',
+  '③ 想听歌或普通点歌时传 delivery="voice"；想下载、保存或索要 MP3 时传 delivery="file"。插件会把音频发到当前会话并通知结果。',
   '用户直接给了 BV 号或网易云歌曲 id 时，可跳过搜索而直接 {{sendTool}}。一次只点一首。',
 ].join('\n')
 
@@ -71,7 +74,7 @@ function esc(text: string): string {
 }
 
 export const name = '语音点歌'
-export const usage = '在聊天里说「点歌 歌名」，机器人会搜索原唱，提取音频并以语音条发回当前会话。请先确认 **FFmpeg** 服务可用。'
+export const usage = '说「点歌 晴天」会收到语音条，说「我想下载晴天」会收到可保存的 **MP3 文件**。请先确认 **FFmpeg** 服务可用。'
 export const config = Schema.object({
   source: Schema.union(Object.entries(SOURCE_LABEL).map(([value, label]) => Schema.const(value).title(label))).default('both').title('搜索来源'),
   targetMinutes: Schema.natural().min(4).max(30).default(10).title('最长时长（分钟）'),
@@ -234,13 +237,14 @@ export function apply(ctx: Ctx) {
     return ctx.defineTool({
       name: 'shangxue_playmusic_sendsong',
       description:
-        '点歌第二步：按 platform + id 下载这首歌（哔哩哔哩传 BV 号，网易云传歌曲数字 id），抽成 mp3 当语音条发到当前聊天。' +
+        '点歌第二步：按 platform + id 下载歌曲（哔哩哔哩传 BV 号，网易云传歌曲数字 id），根据用户意图选择发送形式。' +
         '一般先用 shangxue_playmusic_search 搜到候选、挑最合适的再把它的 platform 和 id 传进来。' +
-        '工具立即返回受理状态，下载完成后自动向当前会话发送语音，请勿重复调用。',
+        '工具立即返回受理状态，插件会自行发送到当前会话，请勿重复投递。',
       properties: {
         platform: { type: 'string', enum: ['bilibili', 'netease'], description: '哪个平台：bilibili 或 netease（英文名）' },
         id: { type: 'string', description: '哔哩哔哩填 BV 号（BV 开头）；网易云填歌曲数字 id' },
         title: { type: 'string', description: '可选，展示用歌名（不传就用解析出来的标题）' },
+        delivery: { type: 'string', enum: ['voice', 'file'], description: '普通点歌、想听歌选 voice（默认）；要下载、保存或索要 MP3 文件选 file。' },
       },
       required: ['platform', 'id'],
       execute: async (args: any) => {
@@ -250,21 +254,23 @@ export function apply(ctx: Ctx) {
           return { ok: false, message: 'platform 只能是 bilibili 或 netease' }
         }
         if (!key) return { ok: false, message: '没给 id（BV 号 / 网易云歌曲 id）' }
+        const delivery = args.delivery === undefined ? 'voice' : args.delivery
+        if (delivery !== 'voice' && delivery !== 'file') return { ok: false, message: 'delivery 只能是 voice 或 file' }
         if (platform === 'bilibili') {
           const m = key.match(/BV[0-9A-Za-z]{10}/)
           if (m) key = m[0]
         }
-        const job = JSON.stringify([target.platform, target.botId, target.type, target.id, platform, key])
+        const job = JSON.stringify([target.platform, target.botId, target.type, target.id, platform, key, delivery])
         if (downloads.has(job)) return { ok: true, queued: true, message: '这首歌正在下载。' }
         if (downloads.size >= 4) return { ok: false, message: '点歌任务已满，请稍后再试。' }
         downloads.add(job)
-        void playSong(ctx, cache, target, platform, key, String(args?.title || ''), effective)
+        void playSong(ctx, cache, target, platform, key, String(args?.title || ''), effective, delivery)
           .then(async result => {
             await sendTo(ctx, target, h.text(result.ok ? `《${result.title || key}》点好了。` : result.message))
           })
           .catch(error => ctx.logger.warn('后台点歌失败', String(error)))
           .finally(() => downloads.delete(job))
-        return { ok: true, queued: true, message: '已受理。请勿报告已送达，插件会在语音实际发送后通知对方。' }
+        return { ok: true, queued: true, delivery, message: '已受理，插件会在实际发送后通知对方。' }
       },
     })
   })
@@ -318,20 +324,21 @@ async function playSong(
   key: string,
   title: string,
   effective: () => { source: PlaySource; targetSec: number },
+  delivery: Delivery = 'voice',
 ): Promise<any> {
-  if (!ctx.bots.get(target.botId, target.platform)?.supports('voice')) return { ok: false, message: '该机器人不支持发送语音' }
+  const label = deliveryLabel[delivery]
+  if (!ctx.bots.get(target.botId, target.platform)?.supports(delivery)) return { ok: false, message: '该机器人不支持发送' + label }
   const { targetSec } = effective()
   const ck = cacheKey({ platform, key, targetSec, startSec: 0 })
-  const hit = cache.get(ck)
-  if (hit) {
-    const sent = await sendVoice(ctx, target, hit, title)
-    if (sent) return { ok: true, file: hit, cached: true, platform, key, title: title || '', message: '这首歌之前点过，直接发给你了' }
-    return { ok: false, message: '语音条没发出去（可能网关没连上）' }
-  }
-
   const work = join(cache.dir, 'work-' + randomUUID())
   const out = join(work, 'rendered.mp3')
   try {
+    const hit = cache.get(ck)
+    if (hit) {
+      const sent = await sendAudio(ctx, target, hit, title || key, delivery)
+      if (sent) return { ok: true, file: hit, cached: true, platform, key, title, message: '这首歌之前点过，直接发给你了' }
+      return { ok: false, message: label + '没发出去（可能网关没连上）' }
+    }
     let downloadUrl: string
     let resolvedTitle = String(title || '').trim()
     if (platform === 'bilibili') {
@@ -349,18 +356,18 @@ async function playSong(
     const srcFile = join(work, key.replace(/[^0-9A-Za-z]/g, '') + ext)
     await downloadTo(downloadUrl, srcFile)
     await extractAudio(ctx.ffmpeg, srcFile, out, { startSec: 0, targetSec })
-    const sent = await sendVoice(ctx, target, out, resolvedTitle)
-    if (!sent) return { ok: false, message: '下载好了但语音条没发出去（可能网关没连上）' }
+    const sent = await sendAudio(ctx, target, out, resolvedTitle || key, delivery)
+    if (!sent) return { ok: false, message: '下载好了但' + label + '没发出去（可能网关没连上）' }
     let cached: string | null = null
     try { cached = cache.publish(ck, out) }
-    catch (error) { ctx.logger.warn('[点歌] 语音已送达，缓存保存失败', String(error)) }
+    catch (error) { ctx.logger.warn('[点歌] 音频已送达，缓存保存失败', String(error)) }
     return {
       ok: true,
       file: cached ?? undefined,
       platform,
       key,
       title: resolvedTitle,
-      message: `点歌成功：${resolvedTitle || key}，语音条已发到聊天`,
+      message: `点歌成功：${resolvedTitle || key}，${label}已发到聊天`,
     }
   } catch (error) {
     return { ok: false, message: '点歌失败：' + ((error && (error as Error).message) || error) }
@@ -373,8 +380,11 @@ async function playSong(
   }
 }
 
-async function sendVoice(ctx: Ctx, target: Target, file: string, title?: string) {
+async function sendAudio(ctx: Ctx, target: Target, file: string, title: string, delivery: Delivery) {
   const bytes = await readFile(file)
-  const receipt = await sendTo(ctx, target, h.voice('data:audio/mpeg;base64,' + bytes.toString('base64'), { name: title || '点歌' }))
+  const src = 'data:audio/mpeg;base64,' + bytes.toString('base64')
+  const filename = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().replace(/\.mp3$/i, '').slice(0, 100) || '点歌'
+  const audio = delivery === 'file' ? h.file(src, filename + '.mp3') : h.voice(src, { name: title })
+  const receipt = await sendTo(ctx, target, audio)
   return ctx.text.sent(receipt)
 }

@@ -9,7 +9,10 @@ function qzoneWith(onebot) {
   return createDiary(
     { dataDir: () => '.' },
     {
-      call: (...args) => onebot.call(...args),
+      space: {
+        list: (pos, num) => onebot.call('get_qzone_msg_list', {pos,num}),
+        remove: tid => onebot.call('delete_qzone_msg', {tid}),
+      },
       load: () => structuredClone(history),
       save: (key, value) => {
         history = value

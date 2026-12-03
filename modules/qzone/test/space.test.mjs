@@ -16,6 +16,12 @@ function fixture(settings = {}, handler = () => ({})) {
     bot: { id: 'qq-a', selfId: '123456' },
     settings: () => cfg,
     publish: async params => { calls.push({ action: 'publish', params }); return handler('publish', params) },
+    space: {
+      list: (pos, num) => account.call('get_qzone_msg_list', {pos,num}),
+      detail: tid => account.call('get_qzone_msg_detail', {tid}),
+      comment: (tid, content) => account.call('comment_qzone', {tid,content}),
+      feeds: () => account.call('get_qzone_feeds', {}),
+    },
     call: async (action, params) => {
       calls.push({ action, params })
       return handler(action, params)

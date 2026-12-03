@@ -195,7 +195,7 @@ export function createDiary(ctx: Ctx, account: Account) {
   async function remove(tid: string) {
     tid = tid.trim()
     if (!tid) throw Error('缺少说说 ID')
-    await account.call('delete_qzone_msg', { tid })
+    await account.space.remove(tid)
     account.save(
       'diary',
       history().map((entry) => (entry.tid === tid ? { ...entry, deletedAt: Date.now() } : entry)),
@@ -219,10 +219,7 @@ export function createDiary(ctx: Ctx, account: Account) {
     let total: number | undefined
     let pos = 0
     for (let page = 0; page < 200; page++) {
-      const result = await account.call<{ total: number; msglist: { tid: string }[] }>('get_qzone_msg_list', {
-        pos,
-        num: 30,
-      })
+      const result = await account.space.list(pos, 30)
       if (total !== undefined && result.total !== total) throw Error('空间列表正在变化')
       if (!Number.isInteger(result.total) || result.total < 0 || !Array.isArray(result.msglist)) break
       total = result.total

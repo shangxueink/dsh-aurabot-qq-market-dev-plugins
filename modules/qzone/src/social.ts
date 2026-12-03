@@ -16,17 +16,6 @@ interface Feed {
   html?: string
   nickname: string
 }
-interface Post {
-  tid: string
-  time: number
-  content: string
-  comment_num: number
-  images?: unknown[]
-}
-interface Detail {
-  comments?: Comment[]
-  content?: string
-}
 interface Interaction {
   kind: 'reply' | 'comment' | 'like'
   who: string
@@ -148,22 +137,18 @@ export function createSocial(ctx: Ctx, account: Account) {
   }
 
   async function sendComment(tid: string, content: string, targetUin?: string | number) {
-    await account.call(
-      'comment_qzone',
-      { tid, content, ...(targetUin ? { target_uin: Number(targetUin) } : {}) },
-      30000,
-    )
+    await account.space.comment(tid, content, targetUin ? String(targetUin) : self())
     log.info(`空间评论（${targetUin || '自己的说说'}）：${content}`)
     return true
   }
 
   async function replyOwn(s: State, budget: number) {
     let done = 0
-    const list = await account.call<{ msglist?: Post[] }>('get_qzone_msg_list', { num: 5 }, 20000)
+    const list = await account.space.list(0, 5)
     for (const m of list?.msglist || []) {
       if (done >= budget) break
       if (!(m.comment_num > 0) || Date.now() / 1000 - m.time > 3 * 86400) continue
-      const d = await account.call<Detail>('get_qzone_msg_detail', { tid: m.tid, num: 30 }, 20000)
+      const d = await account.space.detail(m.tid)
       const handled = new Set(s.replied[m.tid] || [])
       for (const c of d?.comments || []) {
         if (done >= budget) break
@@ -218,7 +203,7 @@ export function createSocial(ctx: Ctx, account: Account) {
   async function browseFriends(s: State, budget: number) {
     const c = settings()
     let done = 0
-    const res = await account.call<{ feeds?: Feed[] }>('get_qzone_feeds', { count: 15 }, 20000)
+    const res = await account.space.feeds(15)
     const seen = new Set(s.seen)
     for (const f of pickFeeds(res?.feeds, self())) {
       if (done >= budget) break
@@ -237,11 +222,7 @@ export function createSocial(ctx: Ctx, account: Account) {
       let images = 0
       let existing: string[] = []
       try {
-        const d = await account.call<Detail>(
-          'get_qzone_msg_detail',
-          { tid: f.key, target_uin: Number(f.uin), num: 10 },
-          20000,
-        )
+        const d = await account.space.detail(f.key, String(f.uin), 10)
         content = String(d?.content || '')
         existing = summarizeComments(d?.comments, {
           selfId: self(),
@@ -260,11 +241,7 @@ export function createSocial(ctx: Ctx, account: Account) {
       let liked = false
       if (c.like) {
         try {
-          await account.call(
-            'like_qzone',
-            { tid: f.key, target_uin: Number(f.uin), abstime: Number(f.time) || 0 },
-            20000,
-          )
+          await account.space.like(f.key, String(f.uin), Number(f.time))
           liked = true
         } catch (error) {
           log.debug('点赞失败：', error instanceof Error ? error.message : String(error))
