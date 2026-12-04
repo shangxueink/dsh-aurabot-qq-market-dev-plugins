@@ -1,10 +1,10 @@
 {
   "@aurabot-plugin/bilibili": {
-    "version": "2.0.0-beta.17",
+    "version": "2.0.0-beta.18",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-v2.0.0-beta.17/aurabot-plugin-bilibili-v2.0.0-beta.17.zip",
-      "sha256": "ffb3c3ed6f991b5b65726e05373453423d05fe35525fb32e3cbe8f143831cc5d",
-      "size": 23843
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-v2.0.0-beta.18/aurabot-plugin-bilibili-v2.0.0-beta.18.zip",
+      "sha256": "fcc6e8be999db1238aa7f12ad3eb59b9171d52515b127a9a7e42c37575807175",
+      "size": 13788
     }
   },
   "@aurabot-plugin/database-jsonl": {
@@ -48,11 +48,11 @@
     }
   },
   "@aurabot-plugin/qzone": {
-    "version": "2.0.0-beta.22",
+    "version": "2.0.0-beta.23",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-qzone-v2.0.0-beta.22/aurabot-plugin-qzone-v2.0.0-beta.22.zip",
-      "sha256": "b14e6c48a0a18b7ae7d44dbcdac5a4efdbbefc634d503baac0e92ba9812b83f1",
-      "size": 51605
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-qzone-v2.0.0-beta.23/aurabot-plugin-qzone-v2.0.0-beta.23.zip",
+      "sha256": "3a991c045889c0b74f088616dc3ae73882dfeab21e18509322a7aae5b4c812b9",
+      "size": 51667
     }
   },
   "@aurabot-plugin/reverse-gif": {
@@ -93,6 +93,14 @@
       "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-tts-voxcpm-modelbest-v2.0.4/aurabot-plugin-tts-voxcpm-modelbest-v2.0.4.zip",
       "sha256": "e06b22696533cf5e890ad5b3dcfcaaa242d8679e0af63a4b4d77b5b71137e7ac",
       "size": 10813
+    }
+  },
+  "@aurabot-plugin/bilibili-browse": {
+    "version": "1.0.0",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.0.0/aurabot-plugin-bilibili-browse-v1.0.0.zip",
+      "sha256": "ef057a630450c33c20b68a4b83f4edb3b5d47aeb7e6675bc9265371c44716605",
+      "size": 41742
     }
   }
 }
