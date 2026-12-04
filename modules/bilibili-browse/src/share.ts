@@ -18,33 +18,65 @@ function destination(value: unknown): value is Target {
     ['private', 'group', 'channel'].includes(String(target.type))
   )
 }
-export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
+export function sharing(
+  ctx: Ctx,
+  journal: Journal,
+  active: () => boolean,
+  account?: { platform: string; selfId: string },
+) {
   const targets = (): Target[] =>
-    Array.isArray(ctx.config.destinations) ? ctx.config.destinations.filter(destination) : []
+    Array.isArray(ctx.config.destinations)
+      ? ctx.config.destinations
+          .filter(destination)
+          .filter(
+            (t: Target) =>
+              !account ||
+              (t.platform === account.platform &&
+                ctx.bots.get(t.botId, t.platform)?.selfId === account.selfId),
+          )
+      : []
   async function send(target: Target, item: Entry, selfId?: string) {
     if (!active() || !targets().some((t) => same(t, target))) throw Error('分享目标已变更')
     const bot = ctx.bots
       .list()
       .find((b) => b.id === target.botId && b.platform === target.platform && b.status === 'online')
     if (!bot) throw Error('目标 Bot 未上线')
-    if (selfId && bot.selfId !== selfId) throw Error('原分享账号已变更，请重新提议')
+    const senderId = bot.selfId
+    if (selfId && senderId !== selfId) throw Error('原分享账号已变更，请重新提议')
+    if (journal.hasShared(target, senderId, item)) return
     if (!journal.take('share', Number(ctx.config.shareLimit))) throw Error('已达每日分享上限')
     const message = [
       ctx.h('text', { content: [item.thought, item.title, link(item)].filter(Boolean).join('\n') }),
     ]
     if (item.cover) message.push(ctx.h.image(item.cover))
-    const receipt = target.type === 'private'
-      ? await bot.sendPrivateMessage(target.id, message)
-      : await bot.sendMessage(target.id, message)
+    const receipt =
+      target.type === 'private'
+        ? await bot.sendPrivateMessage(target.id, message)
+        : await bot.sendMessage(target.id, message)
     if (!ctx.text.sent(receipt)) throw Error('发送失败')
+    try {
+      journal.recordDelivery(target, senderId, receipt, item, ctx.text.sent)
+    } catch (error) {
+      ctx.logger.warn('分享已送达，保存引用来源失败', error)
+    }
     try {
       const card = ctx.get<PersonaService>('persona')?.current(target)
       const timeline = ctx.get<RoomTimeline>('room-timeline')
       if (!card || !timeline?.enabled()) return
       const text = '向会话分享了《' + item.title.slice(0, 120) + '》 ' + link(item)
-      const { room } = timeline.read(target, bot.selfId, card.id)
-      await timeline.record(target, bot.selfId, card.id, { role: 'assistant', speaker: card.name, text, at: Date.now() })
-      await ctx.get<RoomMemory>('room-memory')?.remember({ room, persona: card.id, user: target.type === 'private' ? target.id : bot.selfId }, text)
+      const { room } = timeline.read(target, senderId, card.id)
+      await timeline.record(target, senderId, card.id, {
+        role: 'assistant',
+        speaker: card.name,
+        text,
+        at: Date.now(),
+      })
+      await ctx
+        .get<RoomMemory>('room-memory')
+        ?.remember(
+          { room, persona: card.id, user: target.type === 'private' ? target.id : senderId },
+          text,
+        )
     } catch (error) {
       ctx.logger.warn('分享已送达，记录记忆失败', error)
     }
@@ -53,7 +85,17 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
     for (const target of targets()) {
       if (!active()) return
       if (target.type === 'private') {
-        if ((ctx.services.get('identity-directory')?.level({kind:'user', id:String(target.id), platform:target.platform, botId:target.botId}) >= 4)) await send(target, item)
+        if (
+          ctx.services
+            .get('identity-directory')
+            ?.level({
+              kind: 'user',
+              id: String(target.id),
+              platform: target.platform,
+              botId: target.botId,
+            }) >= 4
+        )
+          await send(target, item)
         continue
       }
       const queue = journal.pending()
@@ -65,13 +107,18 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
       const id = randomUUID().slice(0, 8)
       journal.data.pending.push({
         id,
+        selfId: account?.selfId ?? ctx.bots.get(target.botId, target.platform)?.selfId,
         item,
         target,
         expires: Date.now() + Math.max(1, Number(ctx.config.pendingHours)) * 3600000,
       })
       journal.save()
       for (const owner of targets().filter(
-        (t) => t.type === 'private' && (ctx.services.get('identity-directory')?.level({kind:'user', id:String(t.id), platform:t.platform, botId:t.botId}) >= 4),
+        (t) =>
+          t.type === 'private' &&
+          ctx.services
+            .get('identity-directory')
+            ?.level({ kind: 'user', id: String(t.id), platform: t.platform, botId: t.botId }) >= 4,
       )) {
         const account = ctx.bots.get(owner.botId, owner.platform)
         if (!account || account.status !== 'online') continue
@@ -96,22 +143,30 @@ export function sharing(ctx: Ctx, journal: Journal, active: () => boolean) {
       }
     }
   }
+  const approving = new Set<string>()
   async function decide(id: string, accept: boolean) {
     const entry = journal.pending().find((p) => p.id === id)
     if (!entry) throw Error('审批已处理或过期')
-    journal.remove(id)
-    if (accept) await send(entry.target, entry.item, entry.selfId)
-    return { ok: true }
-  }
-  ctx.middleware(async (session, next) => {
-    const match = /^(分享|跳过)\s+([a-f\d]{8})$/i.exec(session.content.trim())
-    if (!match || session.type !== 'private' || !(session.authority >= 4)) return next()
+    if (approving.has(id)) throw Error('正在处理这条分享')
+    approving.add(id)
     try {
-      await decide(match[2], match[1] === '分享')
-      await session.send('已处理 ' + match[2])
-    } catch (e) {
-      await session.send(e instanceof Error ? e.message : '处理失败')
+      if (accept) await send(entry.target, entry.item, entry.selfId)
+      journal.remove(id)
+      return { ok: true }
+    } finally {
+      approving.delete(id)
     }
-  })
+  }
+  if (!account)
+    ctx.middleware(async (session, next) => {
+      const match = /^(分享|跳过)\s+([a-f\d]{8})$/i.exec(session.content.trim())
+      if (!match || session.type !== 'private' || !(session.authority >= 4)) return next()
+      try {
+        await decide(match[2], match[1] === '分享')
+        await session.send('已处理 ' + match[2])
+      } catch (e) {
+        await session.send(e instanceof Error ? e.message : '处理失败')
+      }
+    })
   return { offer, decide }
 }

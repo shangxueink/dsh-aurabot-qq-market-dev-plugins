@@ -1,0 +1,205 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Client } from '../lib/client.js'
+import { Library } from '../lib/video.js'
+import { Journal } from '../lib/journal.js'
+import { sharing } from '../lib/share.js'
+import { browse } from '../lib/browse.js'
+import { frames } from '../lib/frames.js'
+import { h } from '@aurabot/plugin-api'
+import { apply } from '../lib/index.js'
+
+const bvid = 'BV1234567890'
+const detail = {
+  bvid,
+  aid: 123,
+  cid: 5,
+  title: '三月',
+  owner: { name: '山' },
+  pages: [
+    { page: 1, cid: 5, part: '上', duration: 100 },
+    { page: 2, cid: 8, part: '下', duration: 25 },
+  ],
+}
+const journal = () => new Journal(join(mkdtempSync(join(tmpdir(), 'bili-spec-')), 'journal.json'))
+
+test('机器人尚未注册时定时浏览等待，不消耗每日额度和本次间隔', async () => {
+  const state = journal()
+  const before = structuredClone(state.data)
+  const ctx = { bots: [], config: { autoBrowse: true }, background: { think: assert.fail, cooldown: assert.fail } }
+  const task = browse(ctx, null, state, null, null, () => true)
+  assert.deepEqual(await task.run(), { count: 0 })
+  assert.deepEqual(state.data, before)
+})
+
+test('后台选词和观后感解开消息气泡，保留裸文本和原标题', async () => {
+  for (const wrapped of [true, false]) {
+    const state = journal(), queries = [], shared = []
+    const title = '原作 <message>标题</message>'
+    const video = { bvid, title, author: '山', desc: '', comments: [], at: Date.now(), part: 1 }
+    const answers = wrapped
+      ? ['<message>江南<br/>湖泊</message><message>摄影</message>',
+         '<message>水面<b>很静</b></message><message>光 &amp; 影<br/>山色</message>']
+      : ['江南\n湖泊\n摄影', '水面很静\n光 & 影\n山色']
+    const ctx = { h, bots: [{}], config: { maxRunsPerDay: 1, perRun: 1 },
+      background: { think: async () => answers.shift() }, text: { isSilence: s => !s, clean: s => s }, get() {} }
+    const videos = { list: async query => { queries.push(query); return [video] }, watch: async () => video }
+    const task = browse(ctx, videos, state, { capture: async () => [], describe: async () => '' },
+      { offer: async entry => shared.push(entry) }, () => true)
+    assert.equal((await task.run(true)).count, 1)
+    assert.deepEqual(queries, ['江南', '湖泊', '摄影'])
+    assert.equal(shared[0].thought, '水面很静\n光 & 影\n山色')
+    assert.equal(shared[0].title, title)
+  }
+})
+
+test('原片不能直接读取时按分 P 进度条时间裁切公开预览，同一分镜图只下载一次', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bili-previews-')), downloads = [], crops = []
+  const video = { bvid, cid: 23, part: 2, duration: 36, title: '预览', at: 12 }
+  const sheets = ['//bimp.hdslb.com/first.jpg', '//bimp.hdslb.com/second.jpg']
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xd9])
+  const ctx = { config: { vision: true, shotLibrary: 10, visionFrames: 3 }, scope: { isActive: true },
+    dataDir: x => join(dir, x), logger: { debug() {} },
+    media: { download: async (url, limit) => {
+      downloads.push([url, limit])
+      if (url.endsWith('video.mp4')) throw Error('HTTP 403')
+      return bytes
+    } },
+    ffmpeg: { path: () => 'ffmpeg', run: async args => {
+      const crop = args[args.indexOf('-vf') + 1]
+      crops.push(crop)
+      return { stdout: Buffer.concat([bytes, Buffer.from(crop)]) }
+    } },
+  }
+  const client = { get: async (path, params) => {
+    assert.equal(params.cid, 23)
+    if (path.endsWith('/playurl')) return { durl: [{ url: 'https://cdn.bilivideo.com/video.mp4' }] }
+    assert.equal(path, '/x/player/videoshot')
+    assert.equal(params.index, 1)
+    return { img_x_len: 2, img_y_len: 2, img_x_size: 8, img_y_size: 4, image: sheets, index: [0, 0, 5, 10, 15, 20, 25, 30] }
+  } }
+  const capture = frames(ctx, client, 'a')
+  const shots = await capture.capture(video, true)
+  assert.deepEqual(shots.map(s => [s.preview, s.second, s.part]), [[true, 5, 2], [true, 15, 2], [true, 30, 2]])
+  assert.deepEqual(crops, ['crop=8:4:8:0', 'crop=8:4:8:4', 'crop=8:4:0:4'])
+  assert.deepEqual(downloads.slice(1), sheets.map(url => ['https:' + url, 8 * 1024 * 1024]))
+  const state = journal(), target = { platform: 'sandbox', botId: 'sandbox-bot', type: 'private', id: 'admin' }
+  state.recordDelivery(target, 'bot', 'frame', shots[0], Boolean)
+  assert.match(state.quoteSource(target, 'bot', 'frame').text, /进度条预览帧：5 秒/)
+  sheets.fill('https://other.invalid/picture')
+  downloads.length = 0
+  assert.deepEqual(await capture.capture(video, true), [])
+  assert.equal(downloads.length, 1)
+})
+
+test('同号跨平台投递与审批重放', async () => {
+  const target = { platform: 'discord', botId: 'same', type: 'channel', id: '42' }
+  const owner = { platform: 'telegram', botId: 'same', type: 'private', id: '42' }
+  const facts = [], lines = []
+  const log = [],
+    state = journal()
+  let middleware
+  const ctx = {
+    logger: { warn: assert.fail },
+    get: service => ({ persona: { current: target => ({ id: 'card-' + target.platform, name: 'test' }) },
+      'room-timeline': { enabled: () => true, read: target => ({room: target.platform + ':' + target.id}), record: (...args) => lines.push(args) },
+      'room-memory': { remember: (...args) => facts.push(args) } }[service]),
+    config: { destinations: [target, owner], shareLimit: 4, queueLimit: 2, pendingHours: 24 },
+    bots: {
+      list: () => [target, owner].map(t => ({
+        id: t.botId, platform: t.platform, selfId: 'bot-user', status: 'online',
+        sendPrivateMessage: async (id, message) => { log.push([{ ...t, id }, message]); return { id: 'out-1' } },
+        sendMessage: async (id, message) => { log.push([{ ...t, id }, message]); return [{ message_id: 'out-2' }, { id: 'cover' }] },
+      })),
+      get(id, platform) { return this.list().find(bot => bot.id === id && bot.platform === platform) },
+    },
+    text: { sent: Boolean },
+    services:{get:()=>({level:({platform})=>platform === owner.platform ? 4 : 1})},
+    middleware: (fn) => {
+      middleware = fn
+    },
+    h: (type, attrs) => ({ type, attrs }),
+  }
+  const share = sharing(ctx, state, () => true)
+  await share.offer({ bvid, title: '春', author: '春山', part: 2, desc: '山里的春天', comments: ['很好看'], cover: '', at: Date.now() })
+  assert.equal(facts.length, 1)
+  assert.deepEqual(facts[0][0], { room: 'telegram:42', persona: 'card-telegram', user: '42' })
+  assert(facts[0][1].includes(bvid))
+  assert(lines[0][3].text.includes(bvid))
+  assert(log.every(([to]) => to.platform === 'telegram'))
+  const [{ id }] = state.pending()
+  let passed = false
+  await middleware({ platform: 'discord', type: 'private', content: '分享 ' + id }, () => {
+    passed = true
+  })
+  assert(passed)
+  assert.equal(state.pending().length, 1)
+  await middleware(
+    { authority:4, platform: 'telegram', type: 'private', content: '分享 ' + id, send: async () => {} },
+    () => {},
+  )
+  assert.deepEqual(log.at(-1)[0], target)
+  await assert.rejects(() => share.decide(id, true), /过期/)
+  assert.equal(log.filter(([to]) => to.platform === 'discord').length, 1)
+  assert.match(state.quoteSource(owner, 'bot-user', 'out-1').text, /山里的春天/)
+  for (const mid of ['out-2', 'cover']) {
+    const source = state.quoteSource(target, 'bot-user', mid)
+    assert.ok(source.at > 0)
+    assert.match(source.text, /BV1234567890\?p=2/)
+    assert.match(source.text, /很好看/)
+    assert.match(source.text, /UP 主：春山/)
+    assert.match(source.text, /BV 号：BV1234567890/)
+    assert.equal(state.quoteSource(owner, 'bot-user', mid), undefined)
+    assert.equal(state.quoteSource(target, 'another-bot', mid), undefined)
+    assert.equal(state.quoteSource({ ...target, type: 'private' }, 'bot-user', mid), undefined)
+  }
+})
+
+test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新启动后保留', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'bili-sources-'))
+  const target = { platform: 'sandbox', botId: 'sandbox-bot', type: 'private', id: 'admin' }
+  let tools, lookup, receipt
+  const delivered = []
+  const ctx = {
+    config: { vision: true, shareHistory: true }, root: { config: { enabled: true } }, scope: { isActive: true },
+    dataDir: (...names) => join(dir, ...names), logger: { warn: assert.fail },
+    bots: { get: () => ({ selfId: 'sandbox-self', status: 'online', sendPrivateMessage: async (_, media) => { delivered.push(media); return receipt } }) },
+    text: { sent: value => Boolean(value) && !value.skipped },
+    h: { image: url => ({ type: 'image', attrs: { url } }) },
+    get() {}, inject() {}, prompt() {}, middleware() {}, provide() {}, setInterval() {}, server: { get() {}, post() {} },
+    tool: factory => { tools = factory }, on: (name, fn) => { if (name === 'chat/quote-source') lookup = fn },
+  }
+  apply(ctx)
+  tools({target})
+  const key = readdirSync(dir).find(name => name.startsWith('frames-')).slice(7)
+  const path = join(dir, 'frames-' + key, 'a'.repeat(32) + '.jpg')
+  writeFileSync(path, 'image')
+  writeFileSync(path + '.json', JSON.stringify({ bvid, title: '春', second: 7, at: 12, public: true }))
+  writeFileSync(join(dir, 'account-' + key + '.json'), JSON.stringify({
+    history: [{ bvid, title: '春', author: '花山', part: 2, at: 12, desc: '山与花', comments: ['云开了'] }],
+  }))
+  apply(ctx)
+  const shot = tools({ target }).find(tool => tool.name === 'bili_send_shot')
+  const query = messageId => lookup({ target, selfId: 'sandbox-self', messageId })
+  receipt = { skipped: true, id: 'ignored' }
+  assert.deepEqual(await shot.execute({ query: bvid }), { ok: false })
+  assert.equal(query('ignored'), undefined)
+  receipt = true
+  await shot.execute({ query: bvid })
+  assert.equal(query('true'), undefined)
+  receipt = [{ skipped: true, id: 'miss' }, { id: 'frame-id' }]
+  await shot.execute({ query: bvid })
+  assert.equal(delivered.at(-1).type, 'image')
+  assert.equal(query('miss'), undefined)
+  apply(ctx)
+  const source = query('frame-id')
+  assert.match(source.text, /山与花/)
+  assert.match(source.text, /UP 主：花山/)
+  assert.match(source.text, /云开了/)
+  assert.match(source.text, /7 秒/)
+  assert.ok(source.at >= 12)
+  assert.equal(lookup({ target: { ...target, botId: 'other' }, selfId: 'sandbox-self', messageId: 'frame-id' }), undefined)
+})

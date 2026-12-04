@@ -1,5 +1,5 @@
 import type { Ctx } from '@aurabot/plugin-api'
-import type { Picture, BrowsingLog, Item, StickerLibrary, ShotLibrary, MediaSettings } from './types.js'
+import type { Picture, BrowsingLog, Item, StickerLibrary, BilibiliBrowsing, BrowsingAccount, MediaSettings } from './types.js'
 import { createHash } from 'node:crypto'
 import { lstatSync, readdirSync, realpathSync, readFileSync } from 'node:fs'
 import { dirname, basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -136,6 +136,7 @@ function sourceLink(platform: string, item: Item) {
 export function collectSources(
   env: Ctx,
   settings: MediaSettings,
+  account?: BrowsingAccount,
   used = new Set<string>(),
   now = Date.now(),
 ) {
@@ -148,6 +149,7 @@ export function collectSources(
     pictures.push({ ...picture, recent: used.has(picture.id) })
   }
   if (settings.browsing) {
+    const bili = account?.selfId ? env.get<BilibiliBrowsing>('bilibili-browse') : null
     const platforms: [string, string, string[]][] = [
       ['bili', 'B站', ['watch', 'share']],
       ['xhs', '小红书', ['read', 'share']],
@@ -158,11 +160,9 @@ export function collectSources(
     for (const [id, platform, kinds] of platforms) {
       let rows: BrowsingLog[] = []
       try {
-        rows =
-          (
-            env.get<{ state(): { history: BrowsingLog[] } }>(id === 'bili' ? 'bilibili' : id) ||
-            env.get<{ state(): { history: BrowsingLog[] } }>(id)
-          )?.state?.()?.history || []
+        rows = id === 'bili'
+          ? (account && bili?.state(account).history) || []
+          : env.get<{ state(): { history: BrowsingLog[] } }>(id)?.state?.()?.history || []
       } catch (error) {
         continue
       }
@@ -206,8 +206,8 @@ export function collectSources(
       }
     }
     // 只读已有 B 站视频抽帧，不调用会裁剪图库的 panel()，也不抓取桌面。
-    const shots = env.get<ShotLibrary>('bilibili')
-    for (const item of shots?.publicShots?.().slice(0, 40) || []) {
+    const shots = account ? bili?.publicShots(account) : undefined
+    for (const item of shots?.slice(0, 40) || []) {
       const title = clip(item.title, 70)
       const url = sourceLink('B站', item)
       if (!url || !title || !publicText(title) || !(item.at >= now - 48 * 3600_000 && item.at <= now))

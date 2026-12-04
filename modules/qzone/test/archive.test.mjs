@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { createArchive, archiveDate } from '../lib/media/archive.js'
-import { localPictures } from '../lib/media/sources.js'
+import { localPictures, collectSources } from '../lib/media/sources.js'
 import { withCredits } from '../lib/media/draft.js'
 import { config as defaults } from '../lib/config.js'
 const root = mkdtempSync(join(tmpdir(), 'qzone-archive-'))
@@ -210,4 +210,25 @@ test('更换归档目录重新保存，切回旧目录保留去重记录', async
   f.setConfig(original)
   assert.equal(f.archive.state().count, 1)
   assert.equal((await f.archive.collect()).saved, 0)
+})
+
+test('日记和归档仅消费当前 QQ 机器人的公开 B 站经历', () => {
+  const seen = []
+  const service = {
+    state(account) {
+      seen.push(account.selfId)
+      return { history: [{ kind: 'watch', at: now, item: {
+        title: `视频 ${account.selfId}`, bvid: 'BV1xx411c7mD', cover: 'https://example.com/cover.png',
+      } }] }
+    },
+    publicShots(account) { seen.push(account.selfId); return [] },
+  }
+  const env = { get: name => name === 'bilibili-browse' ? service : null }
+  const cfg = { browsing: true, stickers: false, local: false, folder: '' }
+  for (const selfId of ['123', '456']) {
+    const pool = collectSources(env, cfg, { platform: 'qq', selfId })
+    assert.deepEqual(pool.pictures.map(p => p.title), [`视频 ${selfId}`])
+  }
+  assert.deepEqual(collectSources(env, cfg).pictures, [])
+  assert.deepEqual(seen, ['123', '123', '456', '456'])
 })

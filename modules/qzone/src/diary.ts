@@ -126,7 +126,7 @@ export function createDiary(ctx: Ctx, account: Account) {
             .slice(0, 4)
             .flatMap((row) => row.media?.map((p) => p.sourceId) || []),
         )
-        const draft = await compose(ctx, cfg, used, account.bot.id)
+        const draft = await compose(ctx, cfg, used, account.bot)
         if (preview) return { ok: true, preview: true, ...draft, ...scope }
         return await post(draft.text, visibility, [], draft.media)
       }

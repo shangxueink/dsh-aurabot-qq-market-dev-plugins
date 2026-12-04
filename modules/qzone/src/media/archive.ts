@@ -82,7 +82,7 @@ export function createArchive(env: Ctx, account: Account) {
     try {
       const initial = load()
       const seen = new Set(initial.items.map((item) => item.sourceId))
-      const pictures = collectSources(env, { browsing: true, stickers: false, local: false, folder: '' })
+      const pictures = collectSources(env, { browsing: true, stickers: false, local: false, folder: '' }, account.bot)
         .pictures.filter((picture) => picture.kind === 'browsing' && !seen.has(picture.id))
         .slice(0, 8)
       for (const picture of pictures) {

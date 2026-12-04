@@ -1,7 +1,7 @@
 {
   "name": "@aurabot-plugin/bilibili",
-  "version": "2.0.0-beta.17",
-  "description": "浏览 B 站视频与分 P，用会话中的机器人分享公开视频和图像",
+  "version": "2.0.0-beta.18",
+  "description": "按关键词搜索 B 站视频，查看分 P、字幕和热评",
   "type": "module",
   "license": "MIT",
   "main": "lib/index.js",

@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx, ConnectedBot } from '@aurabot/plugin-api'
 import type { Picture, CachedPicture } from './types.js'
 import type { Config } from '../config.js'
 import { createAssets } from './assets.js'
@@ -66,8 +66,8 @@ export function withCredits(text: string, images: CachedPicture[]) {
   return [text, ...new Set(credits)].join('\n\n')
 }
 
-export async function compose(ctx: Ctx, cfg: Config, used: Set<string>, botId: string) {
-  const pool = collectSources(ctx, cfg, used)
+export async function compose(ctx: Ctx, cfg: Config, used: Set<string>, bot: ConnectedBot) {
+  const pool = collectSources(ctx, cfg, bot, used)
   const candidates = (['browsing', 'local', 'sticker'] as const).flatMap((kind) =>
     pool.pictures
       .filter((p) => p.kind === kind)
@@ -88,7 +88,7 @@ export async function compose(ctx: Ctx, cfg: Config, used: Set<string>, botId: s
       ' 个候选编号的数组。可留空。',
   ].join('\n')
   const output = await ctx.background.think(prompt, {
-    key: 'qzone-media/' + botId,
+    key: 'qzone-media/' + bot.id,
     title: '空间图文日记',
     noTools: true,
   })

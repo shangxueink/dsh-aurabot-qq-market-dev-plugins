@@ -4,13 +4,29 @@ import type { Journal, Entry } from './journal.js'
 import type { sharing } from './share.js'
 import { Library, link } from './video.js'
 
+// 后台模型既可能返回纯文本，也可能沿用聊天的多气泡回复格式。
+function backgroundText(ctx: Ctx, response: string) {
+  if (!/<message(?:\s|\/?>)/i.test(response)) return response.trim()
+  type Node = ReturnType<Ctx['h']['parse']>[number]
+  function visible(node: Node): string {
+    if (node.type === 'text') return String(node.attrs.content ?? '')
+    if (node.type === 'br') return '\n'
+    if (!['message', 'p', 'b', 'i', 'u', 's', 'spl', 'code', 'sup', 'sub', 'a'].includes(node.type))
+      return ''
+    return (node.children ?? []).map(visible).join('') + (node.type === 'p' ? '\n' : '')
+  }
+  return ctx.h
+    .parse(response)
+    .filter((node) => node.type === 'message')
+    .map((node) => visible(node).trim())
+    .filter(Boolean)
+    .join('\n')
+}
+
 function peak(now: Date) {
   const day = new Date(+now + 8 * 3600000).getUTCDay(),
     h = now.getUTCHours()
   return day > 0 && day < 6 && ((h >= 1 && h < 4) || (h >= 6 && h < 10))
-}
-interface Memory {
-  addEvent(entry: { text: string; tags: string[]; kind: string }): unknown
 }
 export function browse(
   ctx: Ctx,
@@ -19,30 +35,43 @@ export function browse(
   shots: ReturnType<typeof frames>,
   share: ReturnType<typeof sharing>,
   active: () => boolean,
+  account?: { think(prompt: string): Promise<string>; cooldown(): unknown; interests(): string[] },
 ) {
-  const think = (prompt: string) =>
-    ctx.background.think(prompt, { key: 'bilibili', title: '浏览 B 站', timeoutMs: 120000, noTools: true })
+  const think = async (prompt: string) =>
+    backgroundText(
+      ctx,
+      account
+        ? await account.think(prompt)
+        : await ctx.background.think(prompt, {
+            key: 'bilibili',
+            title: '浏览 B 站',
+            timeoutMs: 120000,
+            noTools: true,
+          }),
+    )
   let running = false
   async function run(manual = false) {
-    if (running || !active()) return { count: 0 }
-    const cfg = ctx.config,
-      now = Date.now()
-    if (
-      !manual &&
-      (!cfg.autoBrowse ||
-        (cfg.offpeak && peak(new Date(now))) ||
-        ctx.background.cooldown('bilibili') ||
-        now - journal.data.lastRun < Math.max(1, cfg.intervalHours) * 3600000)
-    )
-      return { count: 0 }
-    if (!journal.take('browse', Number(cfg.maxRunsPerDay))) return { count: 0 }
+    if (running || !active() || !ctx.bots.length) return { count: 0 }
     running = true
-    journal.data.lastRun = now
-    journal.save()
     try {
-      const interests: string[] = Array.isArray(cfg.keywords)
-        ? cfg.keywords.filter((v: unknown) => typeof v === 'string')
-        : []
+      const cfg = ctx.config,
+        now = Date.now()
+      if (
+        !manual &&
+        (!cfg.autoBrowse ||
+          (cfg.offpeak && peak(new Date(now))) ||
+          (account ? await account.cooldown() : ctx.background.cooldown('bilibili')) ||
+          now - journal.data.lastRun < Math.max(1, cfg.intervalHours) * 3600000)
+      )
+        return { count: 0 }
+      if (!journal.take('browse', Number(cfg.maxRunsPerDay))) return { count: 0 }
+      journal.data.lastRun = now
+      journal.save()
+      const interests: string[] = account
+        ? account.interests()
+        : Array.isArray(cfg.keywords)
+          ? cfg.keywords.filter((v: unknown) => typeof v === 'string')
+          : []
       let terms = interests.slice(0, 3)
       const recent = journal.data.history.slice(0, 6).map((v) => v.title)
       const answer = await think(
@@ -62,7 +91,10 @@ export function browse(
       const groups = await Promise.allSettled(terms.map((v) => videos.list(v)))
       const candidates = groups.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
       if (!candidates.length) candidates.push(...(await videos.list()))
-      const seen = new Set(journal.data.history.map((v) => v.bvid))
+      const seen = new Set([
+        ...journal.data.history.map((v) => v.bvid),
+        ...(journal.data.legacySeen || []),
+      ])
       const processed: Entry[] = []
       for (const v of candidates) {
         if (!active() || processed.length >= Math.min(10, Number(cfg.perRun))) break
@@ -78,7 +110,7 @@ export function browse(
           ctx.logger.debug('视频抽帧', e.message)
           return []
         })
-        const visual = await shots.describe(images).catch(() => '')
+        const visual = (await shots.describe(images).catch(() => '')).slice(0, 800)
         if (!active()) break
         const draft = await think(
           '刚浏览了一个视频。以下是视频的公开资料。写一句自己的观后感，想保持沉默就写 [SILENT]。\n' +
@@ -91,14 +123,26 @@ export function browse(
             }),
         )
         if (!active()) break
-        const thought = ctx.text.isSilence(draft) ? '' : ctx.text.clean(draft, 'B 站观后感').slice(0, 500)
-        const entry = { ...v, cover: viewed.cover, part: viewed.part, at: viewed.at, thought }
+        const thought = ctx.text.isSilence(draft)
+          ? ''
+          : ctx.text.clean(draft, 'B 站观后感').slice(0, 500)
+        const entry: Entry = {
+          ...v,
+          title: viewed.title,
+          author: viewed.author,
+          desc: viewed.desc,
+          cover: viewed.cover,
+          visual,
+          subtitle: viewed.subtitle?.slice(0, 600),
+          frames: images.map(({ second, preview }) => ({ second, preview })),
+          comments: viewed.comments,
+          part: viewed.part,
+          at: viewed.at,
+          thought,
+        }
         journal.remember(entry)
         processed.push(entry)
         if (!thought) continue
-        await ctx
-          .get<Memory>('memory')
-          ?.addEvent({ text: '浏览《' + entry.title + '》：' + thought, tags: ['B站'], kind: 'event' })
         await share.offer(entry)
       }
       return { count: processed.length, items: processed }

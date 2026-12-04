@@ -25,8 +25,13 @@ export interface StickerLibrary {
   library(): { items: Sticker[] }
   stickerPath(item: Sticker): string
 }
-export interface ShotLibrary {
-  publicShots(): (Item & { md5: string; at: number; path: string })[]
+export interface BrowsingAccount {
+  platform: string
+  selfId: string
+}
+export interface BilibiliBrowsing {
+  state(account: BrowsingAccount): { history: BrowsingLog[] }
+  publicShots(account: BrowsingAccount): (Item & { md5: string; at: number; path: string })[]
 }
 export interface Picture {
   id: string
