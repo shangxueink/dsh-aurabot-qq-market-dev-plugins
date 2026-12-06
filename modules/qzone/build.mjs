@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
+import { schemaDefaults, schemaToSettings } from '@aurabot/plugin-api'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')
@@ -16,7 +17,7 @@ await build({ absWorkingDir: root, entryPoints: ['src/space-api.ts'], outfile: '
 // AuraBot invokes the bundle as a function body with React, ui and call in scope.
 const { profileSchema } = await import('./lib/config.js')
 await build({
-  define: { PROFILE_FIELDS: JSON.stringify(profileSchema.toSettings()), PROFILE_DEFAULTS: JSON.stringify(profileSchema.defaults()) },
+  define: { PROFILE_FIELDS: JSON.stringify(schemaToSettings(profileSchema)), PROFILE_DEFAULTS: JSON.stringify(schemaDefaults(profileSchema)) },
   absWorkingDir: root,
   entryPoints: ['client/client.ts'],
   outfile: 'dist/panel.js',

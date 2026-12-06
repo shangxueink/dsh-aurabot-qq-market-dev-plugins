@@ -1,3 +1,4 @@
+import { schemaDefaults } from '@aurabot/plugin-api'
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
 import {
@@ -83,8 +84,8 @@ test('日期按上海时区的浏览时间计算，不用收集时间或机器�
 })
 
 test('归档默认关闭且目录为空，空目录、试运行和总开关关闭均不创建文件', async () => {
-  assert.equal(defaults.defaults().archive, false)
-  assert.equal(defaults.defaults().archiveFolder, '')
+  assert.equal(schemaDefaults(defaults).archive, false)
+  assert.equal(schemaDefaults(defaults).archiveFolder, '')
   for (const config of [
     { enabled: false },
     { dryRun: true },

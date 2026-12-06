@@ -1,6 +1,6 @@
 import { createAssets } from './media/assets.js'
 import { createArchive } from './media/archive.js'
-import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
+import { schemaDefaults, type ConnectedBot as Bot, type Ctx } from '@aurabot/plugin-api'
 import { account } from './account.js'
 import { audience, createDiary } from './diary.js'
 import { createSocial } from './social.js'
@@ -13,7 +13,7 @@ export const name = 'QQ 空间'
 export const usage = '选择通过 **OneBot v11** 接入的 QQ 账号，勾选「为此账号启用 QQ 空间」并保存。日记、可见范围和互动排期按账号分别设置。'
 
 export function apply(ctx: Ctx) {
-  const defaults = profileSchema.defaults() as Omit<Config, 'botId'>
+  const defaults = schemaDefaults(profileSchema) as Omit<Config, 'botId'>
   const qqBots = () => ctx.bots.list().filter(bot => bot.platform === 'qq')
   const profiles = () => accountProfiles(ctx.config, qqBots().map(bot => bot.id), defaults)
   const enabledProfiles = () => profiles().filter(row => {

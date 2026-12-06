@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { schemaDefaults } from '@aurabot/plugin-api'
 import { cleanParams, refusal } from '../lib/api.js'
 import { config } from '../lib/config.js'
 import { apply } from '../lib/index.js'
@@ -24,7 +25,7 @@ function host({ owner = true, settings = {}, calls = [], sent = [] } = {}) {
   }
   const dir = mkdtempSync(join(tmpdir(), 'qq-toolkit-'))
   const ctx = {
-    config: { ...config.defaults(), ...settings },
+    config: { ...schemaDefaults(config), ...settings },
     root: { config: { enabled: true, owners: [{ platform: 'qq', userId: '1' }], allow: { private: ['1', '2'], groups: ['9'] } } },
     bots: { get: (id, platform) => (id === bot.id && platform === 'qq' ? bot : undefined), list: () => [bot] },
     turnFromOwner: () => owner,

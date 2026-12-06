@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
+import { schemaToSettings, validateSchema } from '@aurabot/plugin-api'
 import { synthesize } from '../lib/modelbest.js'
 import { maxSamples, parseSample, wav } from '../lib/sample.js'
 import { apply, config } from '../lib/index.js'
@@ -44,13 +45,13 @@ test('两次合成都重新上传样本，每次只使用当次的云端路径',
 })
 
 test('声明式配置需要参考音频与逐字稿，旧音频可补录，重载保护用户脚本', async (t) => {
-  assert.ok(config.toSettings().some((field) => field.type === 'path' && field.path.allowCreate))
+  assert.ok(schemaToSettings(config).some((field) => field.type === 'path' && field.path.allowCreate))
   const audioPath = 'data/files/示例.wav'
   for (const transcript of [undefined, '', '  ']) {
-    assert.equal(config.validate({ referenceAudio: audioPath, transcript }).ok, false)
+    assert.equal(validateSchema(config, { referenceAudio: audioPath, transcript }).ok, false)
     assert.throws(() => parseSample({ ...sample, transcript }), /逐字稿/)
   }
-  assert.ok(config.validate({ referenceAudio: audioPath, transcript: '测试' }).ok)
+  assert.ok(validateSchema(config, { referenceAudio: audioPath, transcript: '测试' }).ok)
   parseSample({ ...sample, pcm: pcm(maxSamples) })
   assert.throws(() => parseSample({ ...sample, pcm: pcm(maxSamples + 1) }), /40 秒/)
   const dir = await mkdtemp(join(tmpdir(), 'vox-config-'))

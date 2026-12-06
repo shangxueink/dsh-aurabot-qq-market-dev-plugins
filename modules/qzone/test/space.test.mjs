@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { schemaDefaults } from '@aurabot/plugin-api'
 import { audience, createDiary, schedule } from '../lib/diary.js'
 import { config } from '../lib/config.js'
 import { createSocial, pendingInThread } from '../lib/social.js'
@@ -8,7 +9,7 @@ import { parseDraft, reselectPictures, withCredits } from '../lib/media/draft.js
 import { archiveDate } from '../lib/media/archive.js'
 
 function fixture(settings = {}, handler = () => ({})) {
-  const cfg = { ...config.defaults(), ...settings }
+  const cfg = { ...schemaDefaults(config), ...settings }
   const records = new Map()
   const calls = [],
     memory = []

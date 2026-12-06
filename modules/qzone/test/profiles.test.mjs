@@ -3,11 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
+import { schemaDefaults } from '@aurabot/plugin-api'
 import { apply } from '../lib/index.js'
 import { profileSchema } from '../lib/config.js'
 import { accountProfiles, isOneBotAccount } from '../lib/profiles.js'
 
-const defaults = profileSchema.defaults()
+const defaults = schemaDefaults(profileSchema)
 test('旧设置只用于原绑定账号或唯一候选账号', () => {
   const old = { visibility: 'self', social: false }
   assert.deepEqual(accountProfiles(old, ['a', 'b'], defaults), [])
