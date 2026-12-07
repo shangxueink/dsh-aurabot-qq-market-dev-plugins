@@ -10,6 +10,7 @@ import { accountHint, accountProfiles, isOneBotAccount } from './profiles.js'
 
 export { config } from './config.js'
 export const name = 'QQ 空间'
+export const botScoped = false
 export const usage = '选择通过 **OneBot v11** 接入的 QQ 账号，勾选「为此账号启用 QQ 空间」并保存。日记、可见范围和互动排期按账号分别设置。'
 
 export function apply(ctx: Ctx) {

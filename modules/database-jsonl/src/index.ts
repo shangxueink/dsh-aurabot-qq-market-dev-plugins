@@ -139,6 +139,7 @@ export function jsonlBackend(path: string) {
   }
 }
 export const name = 'JSONL 数据库'
+export const botScoped = false
 export const usage = '启用后在控制台确认切换数据库驱动。框架会迁移并校验现有数据，之后的记录保存在插件数据目录的 `records.jsonl`。'
 export const kind = 'service'
 export function openDatabaseBackend(ctx: Pick<Ctx, 'dataDir'>) {

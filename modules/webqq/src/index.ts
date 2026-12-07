@@ -7,6 +7,7 @@ import { extname, join } from 'node:path'
 import type { Ctx } from '@aurabot/plugin-api'
 
 export const name = 'WebQQ'
+export const botScoped = false
 export const usage = '启用后打开控制台侧栏的 **WebQQ**。在连接页填写 OneBot 服务地址及对应凭据，再点击「连接」。'
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

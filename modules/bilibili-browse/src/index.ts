@@ -11,6 +11,7 @@ import { accountKey, archiveLegacy, adoptLegacy, type Account, type Legacy } fro
 
 export { config } from './settings.js'
 export const name = '刷 B 站'
+export const botScoped = false
 export const usage =
   '为每个机器人单独设置兴趣，选择分享目的地后即可自动推送。引用一条分享，或询问最近分享的视频，机器人可以查到该会话里的 BV 号、简介和热评。群和频道分享须经主人审批。'
 export const configSections = [
