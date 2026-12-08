@@ -87,14 +87,6 @@
       "size": 6068992
     }
   },
-  "@aurabot-plugin/tts-voxcpm-modelbest": {
-    "version": "2.0.4",
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-tts-voxcpm-modelbest-v2.0.4/aurabot-plugin-tts-voxcpm-modelbest-v2.0.4.zip",
-      "sha256": "e06b22696533cf5e890ad5b3dcfcaaa242d8679e0af63a4b4d77b5b71137e7ac",
-      "size": 10813
-    }
-  },
   "@aurabot-plugin/bilibili-browse": {
     "version": "1.0.0",
     "artifact": {
