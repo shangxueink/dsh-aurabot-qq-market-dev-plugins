@@ -19,9 +19,10 @@ await build({
   packages: 'external',
   target: 'node22',
   charset: 'utf8',
+  minifyWhitespace: true,
+  legalComments: 'none',
 })
 
-// AuraBot invokes the bundle as a function body with React, ui and call in scope.
 await build({
   absWorkingDir: root,
   entryPoints: ['client/client.ts'],
@@ -35,4 +36,6 @@ await build({
   platform: 'browser',
   target: 'es2022',
   charset: 'utf8',
+  minifyWhitespace: true,
+  legalComments: 'none',
 })

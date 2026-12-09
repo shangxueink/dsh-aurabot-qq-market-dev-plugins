@@ -28,7 +28,7 @@ function copyOnce(src: string, dst: string) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
   }
 }
-// The old store keyed history by the Bilibili login, not the sending bot. Keep unassigned rows in the archive.
+
 export function archiveLegacy(legacy: Legacy, dest: string) {
   mkdirSync(dest, { recursive: true })
   for (const { name, bytes } of legacy.files()) {
@@ -72,7 +72,9 @@ export function adoptLegacy(
   journal.data.legacySeen = [...new Set(old.data.history.map((item) => item.bvid))]
   journal.data.deliveries.push(...deliveries)
   journal.data.pending.push(
-    ...old.pending().filter((p) => p.target.platform === account.platform && p.selfId === account.selfId),
+    ...old
+      .pending()
+      .filter((p) => p.target.platform === account.platform && p.selfId === account.selfId),
   )
   if (!journal.data.interests) journal.data.interests = keywords
   if (!journal.data.lastRun) journal.data.lastRun = old.data.lastRun

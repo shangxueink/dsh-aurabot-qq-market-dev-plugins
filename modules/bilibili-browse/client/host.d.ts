@@ -3,7 +3,13 @@ import type { ComponentType, ReactNode } from 'react'
 declare global {
   const ui: {
     Card: ComponentType<{ title: string; desc?: string; extra?: ReactNode; children?: ReactNode }>
-    Btn: ComponentType<{ disabled?: boolean; small?: boolean; kind?: string; onClick(): void; children: ReactNode }>
+    Btn: ComponentType<{
+      disabled?: boolean
+      small?: boolean
+      kind?: string
+      onClick(): void
+      children: ReactNode
+    }>
     Empty: ComponentType<{ icon: string; text: string }>
     Row: ComponentType<{ label: string; hint?: string; children: ReactNode }>
   }

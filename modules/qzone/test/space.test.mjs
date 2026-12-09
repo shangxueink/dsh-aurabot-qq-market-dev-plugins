@@ -16,11 +16,14 @@ function fixture(settings = {}, handler = () => ({})) {
   const account = {
     bot: { id: 'qq-a', selfId: '123456' },
     settings: () => cfg,
-    publish: async params => { calls.push({ action: 'publish', params }); return handler('publish', params) },
+    publish: async (params) => {
+      calls.push({ action: 'publish', params })
+      return handler('publish', params)
+    },
     space: {
-      list: (pos, num) => account.call('get_qzone_msg_list', {pos,num}),
-      detail: tid => account.call('get_qzone_msg_detail', {tid}),
-      comment: (tid, content) => account.call('comment_qzone', {tid,content}),
+      list: (pos, num) => account.call('get_qzone_msg_list', { pos, num }),
+      detail: (tid) => account.call('get_qzone_msg_detail', { tid }),
+      comment: (tid, content) => account.call('comment_qzone', { tid, content }),
       feeds: () => account.call('get_qzone_feeds', {}),
     },
     call: async (action, params) => {
@@ -33,19 +36,26 @@ function fixture(settings = {}, handler = () => ({})) {
   const ctx = {
     root: { config: { enabled: true } },
     text: { clean: (s) => String(s).trim(), isSilence: (s) => s === '[沉默]' },
-    get: (id) => (id === 'memory' ? { add: (e) => memory.push(e), addEvent: (e) => memory.push(e) } : null),
+    get: (id) =>
+      id === 'memory' ? { add: (e) => memory.push(e), addEvent: (e) => memory.push(e) } : null,
     background: { think: async () => '一阵晚风' },
     dataDir: () => '.',
     logger: { info() {}, warn() {}, debug() {} },
     chatLog: { append() {} },
-    services:{get:()=>({level:()=>1})},
+    services: { get: () => ({ level: () => 1 }) },
   }
   return { cfg, records, calls, memory, account, ctx, diary: createDiary(ctx, account) }
 }
 
 test('五种可见范围、好友名单和跨夜排期', () => {
   const { cfg } = fixture()
-  for (const [mode, right] of Object.entries({ all: 1, friends: 4, selected: 16, self: 64, excluded: 128 })) {
+  for (const [mode, right] of Object.entries({
+    all: 1,
+    friends: 4,
+    selected: 16,
+    self: 64,
+    excluded: 128,
+  })) {
     const conf = { ...cfg, visibility: mode, audienceQQs: '12345，23456\n12345' }
     assert.equal(audience(conf, 'all').ugc_right, right)
     assert.equal(audience(conf, 'self').ugc_right, 64)
@@ -96,7 +106,13 @@ test('补图只从候选中选择并保留出处', () => {
 })
 
 test('空间评论线程去重，发布成功才计入日额度', async () => {
-  const comment = { comment_id: 'c', name: '朋友', uin: 12345, time: Date.now() / 1000, content: '晚上好' }
+  const comment = {
+    comment_id: 'c',
+    name: '朋友',
+    uin: 12345,
+    time: Date.now() / 1000,
+    content: '晚上好',
+  }
   assert.equal(pendingInThread(comment, '10002', new Set(['c'])).pending.length, 0)
   const f = fixture({ commentFriends: false }, (action) =>
     action === 'get_qzone_msg_list'

@@ -2,7 +2,8 @@ import { readResults } from './read-results.js'
 import { Schema, defineTool, type Context, type ManagedBrowser } from '@aurabot/plugin-api'
 
 export const name = '网页搜索'
-export const usage = '先启用 **浏览器** 服务，再勾选允许模型使用的搜索引擎。可以在聊天里说「用必应搜索 FFmpeg 官方文档，并给我链接」。'
+export const usage =
+  '先启用 **浏览器** 服务，再勾选允许模型使用的搜索引擎。可以在聊天里说「用必应搜索 FFmpeg 官方文档，并给我链接」。'
 export const inject = ['tools']
 export const reloadOnConfig = true
 export const config = Schema.object({
@@ -46,7 +47,8 @@ type Browser = Omit<ManagedBrowser, 'newPage'> & {
 export function apply(ctx: Context) {
   async function run(engine: Engine, query: unknown) {
     const keyword = typeof query === 'string' ? query.trim() : ''
-    if (!keyword || keyword.length > 300) return { ok: false, message: '请输入 1 到 300 字的搜索关键词。' }
+    if (!keyword || keyword.length > 300)
+      return { ok: false, message: '请输入 1 到 300 字的搜索关键词。' }
     const service = ctx.puppeteer
     if (!service) return { ok: false, message: '浏览器服务未启用。' }
     const source = engines[engine]
@@ -69,7 +71,8 @@ export function apply(ctx: Context) {
               document.body?.innerText || '',
             ),
         )
-        if (verification) return { ok: false, message: source.name + '要求人工验证，本次没有取得搜索结果。' }
+        if (verification)
+          return { ok: false, message: source.name + '要求人工验证，本次没有取得搜索结果。' }
         if (engine === 'bing') {
           url.searchParams.set('format', 'rss')
           await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 12000 })
@@ -87,7 +90,10 @@ export function apply(ctx: Context) {
         .join('\n\n')
       return { ok: true, source: source.name, query: keyword, results, message }
     } catch (error) {
-      ctx.logger.warn(source.name + '请求失败', error instanceof Error ? error.message : String(error))
+      ctx.logger.warn(
+        source.name + '请求失败',
+        error instanceof Error ? error.message : String(error),
+      )
       return { ok: false, message: source.name + '暂时不可用，请检查浏览器服务与站点连接。' }
     } finally {
       await browser?.close().catch(() => {})

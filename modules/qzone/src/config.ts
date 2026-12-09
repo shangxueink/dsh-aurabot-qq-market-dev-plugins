@@ -37,14 +37,17 @@ const fields = () => ({
 
 export const profileSchema = Schema.object(fields())
 export const config = Schema.object({
-  // Read existing flat settings until the operator saves account profiles.
   ...Object.fromEntries(Object.entries(fields()).map(([key, field]) => [key, field.hidden()])),
   botId: Schema.string().default('').hidden(),
-  profiles: Schema.array(Schema.object({
-    botId: Schema.string().required(),
-    enabled: Schema.boolean().default(false),
-    ...fields(),
-  })).default([]).hidden(),
+  profiles: Schema.array(
+    Schema.object({
+      botId: Schema.string().required(),
+      enabled: Schema.boolean().default(false),
+      ...fields(),
+    }),
+  )
+    .default([])
+    .hidden(),
 })
 
 export interface Config {

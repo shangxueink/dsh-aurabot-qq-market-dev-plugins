@@ -36,7 +36,10 @@ function start(directory, actors, config = {}) {
     scope: { isActive: true },
     root: { config: { enabled: true } },
     dataDir: (...parts) => join(directory, ...parts),
-    bots: { list: () => actors, get: (id, p) => actors.find((b) => b.id === id && b.platform === p) },
+    bots: {
+      list: () => actors,
+      get: (id, p) => actors.find((b) => b.id === id && b.platform === p),
+    },
     server: {
       get: (key, f) => {
         routes[key] = f
@@ -151,10 +154,15 @@ test('旧分享按真实账号迁移，缺少归属的旧浏览仅用于去重�
   old.remember(video(1))
   old.remember(video(2))
   old.recordDelivery(room, actor.selfId, { id: 'old' }, video(1), sent)
-  // Legacy sources may mention other videos in the comments. Only the source BV establishes ownership.
+
   delete old.data.deliveries[0].video
   old.data.deliveries[0].source += '\n精选评论：另一个视频 ' + video(2).bvid
-  old.data.pending.push({ id: 'unowned', target: room, expires: Date.now() + 3600000, entry: video(2) })
+  old.data.pending.push({
+    id: 'unowned',
+    target: room,
+    expires: Date.now() + 3600000,
+    entry: video(2),
+  })
   old.save()
   const jpg = 'a'.repeat(32) + '.jpg'
   const snapshot = {

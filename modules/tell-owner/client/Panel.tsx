@@ -15,7 +15,9 @@ interface Board {
   perUserPerDay: number
 }
 
-declare function call(path: '/board'): Promise<(Board & { ok: true }) | { ok: false; message?: string }>
+declare function call(
+  path: '/board',
+): Promise<(Board & { ok: true }) | { ok: false; message?: string }>
 declare function call(
   path: '/reset',
   body: { userId: string },
@@ -51,10 +53,7 @@ export default function TellOwnerPanel({
     setBusy(userId)
     try {
       const result = await call('/reset', { userId })
-      toast(
-        result.message || (result.ok ? '已重置' : '重置失败'),
-        result.ok ? 'ok' : 'err',
-      )
+      toast(result.message || (result.ok ? '已重置' : '重置失败'), result.ok ? 'ok' : 'err')
       const updated = await call('/board')
       if (updated.ok) setBoard(updated)
     } catch (error) {
@@ -81,24 +80,18 @@ export default function TellOwnerPanel({
           <ui.Empty icon="📋" text="还没有任何反馈记录" />
         ) : (
           <>
-            <div className="ab-small ab-muted feedback-total">
-              共 {board.rows.length} 位发起者
-            </div>
+            <div className="ab-small ab-muted feedback-total">共 {board.rows.length} 位发起者</div>
             <div className="feedback-scroll">
               <table>
                 <thead>
                   <tr>
-                    {[
-                      '发起者名称（ID）',
-                      '群组名称 / ID',
-                      '主题',
-                      '今日反馈次数',
-                      '操作',
-                    ].map((label) => (
-                      <th scope="col" key={label}>
-                        {label}
-                      </th>
-                    ))}
+                    {['发起者名称（ID）', '群组名称 / ID', '主题', '今日反馈次数', '操作'].map(
+                      (label) => (
+                        <th scope="col" key={label}>
+                          {label}
+                        </th>
+                      ),
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -106,21 +99,13 @@ export default function TellOwnerPanel({
                     <tr key={row.userId}>
                       <td>
                         <b>{row.nickname || '（未知昵称）'}</b>
-                        <span className="ab-small ab-muted">
-                          {' '}
-                          ({JSON.parse(row.userId)[2]})
-                        </span>
+                        <span className="ab-small ab-muted"> ({JSON.parse(row.userId)[2]})</span>
                       </td>
                       <td className="ab-small">{row.groups || '—'}</td>
                       <td className="ab-small">{row.topics || '—'}</td>
                       <td className="feedback-count">
-                        <b data-over={limit > 0 && row.todayCount >= limit}>
-                          {row.todayCount}
-                        </b>
-                        <span className="ab-small ab-muted">
-                          {' '}
-                          / 累计 {row.totalCount}
-                        </span>
+                        <b data-over={limit > 0 && row.todayCount >= limit}>{row.todayCount}</b>
+                        <span className="ab-small ab-muted"> / 累计 {row.totalCount}</span>
                       </td>
                       <td>
                         <ui.Btn

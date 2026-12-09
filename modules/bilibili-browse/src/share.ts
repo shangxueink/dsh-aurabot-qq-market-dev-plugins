@@ -86,14 +86,12 @@ export function sharing(
       if (!active()) return
       if (target.type === 'private') {
         if (
-          ctx.services
-            .get('identity-directory')
-            ?.level({
-              kind: 'user',
-              id: String(target.id),
-              platform: target.platform,
-              botId: target.botId,
-            }) >= 4
+          ctx.services.get('identity-directory')?.level({
+            kind: 'user',
+            id: String(target.id),
+            platform: target.platform,
+            botId: target.botId,
+          }) >= 4
         )
           await send(target, item)
         continue

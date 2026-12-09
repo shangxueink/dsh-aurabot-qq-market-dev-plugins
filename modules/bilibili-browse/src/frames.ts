@@ -39,7 +39,9 @@ export function frames(ctx: Ctx, client: Client, accountKey: string) {
         const path = join(directory, n.slice(0, -5))
         if (!existsSync(path)) return []
         try {
-          return [{ ...JSON.parse(readFileSync(path + '.json', 'utf8')), md5: n.slice(0, 32), path }]
+          return [
+            { ...JSON.parse(readFileSync(path + '.json', 'utf8')), md5: n.slice(0, 32), path },
+          ]
         } catch {
           return []
         }
@@ -108,7 +110,10 @@ export function frames(ctx: Ctx, client: Client, accountKey: string) {
       const path = join(temp, 'video.mp4')
       writeFileSync(path, await ctx.media.download(url, 48 * 1024 * 1024))
       for (const second of seconds)
-        await extract(['-f', 'mov', '-ss', String(second), '-i', path, '-vf', 'scale=512:-2'], second)
+        await extract(
+          ['-f', 'mov', '-ss', String(second), '-i', path, '-vf', 'scale=512:-2'],
+          second,
+        )
     }
 
     async function capturePreviews() {
@@ -122,13 +127,15 @@ export function frames(ctx: Ctx, client: Client, accountKey: string) {
       }>('/x/player/videoshot', { bvid: v.bvid, cid: v.cid, index: 1 })
       const { img_x_len: columns, img_y_len: rows, img_x_size: width, img_y_size: height } = data
       if (
-        ![columns, rows, width, height].every((value) => Number.isSafeInteger(value) && value > 0) ||
+        ![columns, rows, width, height].every(
+          (value) => Number.isSafeInteger(value) && value > 0,
+        ) ||
         columns * rows * width * height > 36_000_000 ||
         !Array.isArray(data.image) ||
         !Array.isArray(data.index)
       )
         return
-      // 索引首项是起始边界，后续项才对应从左到右、从上到下的每张预览。
+
       const times = data.index.slice(1)
       if (
         !times.length ||
@@ -190,12 +197,15 @@ export function frames(ctx: Ctx, client: Client, accountKey: string) {
     return selected
   }
   async function describe(shots: Shot[]) {
-    const available = shots.filter((s) => existsSync(s.path) && statSync(s.path).size <= 2 * 1024 * 1024)
+    const available = shots.filter(
+      (s) => existsSync(s.path) && statSync(s.path).size <= 2 * 1024 * 1024,
+    )
     if (!available.length) return ''
     const descriptors = available.map(({ second, preview }) => ({ second, preview }))
     const summary = String(
       (await ctx.ask({
-        system: '只描述截图中可见的场景、文字与动作。按给定时间点区分各帧。无法辨认游戏时说明不确定。',
+        system:
+          '只描述截图中可见的场景、文字与动作。按给定时间点区分各帧。无法辨认游戏时说明不确定。',
         text:
           '按顺序描述画面。来源和时间：' +
           available

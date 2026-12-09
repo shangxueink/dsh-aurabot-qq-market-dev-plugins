@@ -13,7 +13,8 @@ export const config = Schema.object({
 export function apply(ctx: Ctx) {
   const api = new Client(
     () => String(ctx.config.cookie || ''),
-    (url, init) => ctx.scope.run((signal) => fetch(url, { ...init, signal }), init?.signal ?? undefined),
+    (url, init) =>
+      ctx.scope.run((signal) => fetch(url, { ...init, signal }), init?.signal ?? undefined),
   )
   const videos = new Library(api)
   ctx.provide(

@@ -79,7 +79,10 @@ export class Library {
   constructor(readonly client: Client) {}
   async list(keyword = '') {
     if (!keyword.trim()) {
-      const data = await this.client.get<{ list: RawVideo[] }>('/x/web-interface/popular', { ps: 20, pn: 1 })
+      const data = await this.client.get<{ list: RawVideo[] }>('/x/web-interface/popular', {
+        ps: 20,
+        pn: 1,
+      })
       return (data.list || []).map(video)
     }
     const data = await this.client.get<{ result?: RawVideo[] }>(
@@ -129,8 +132,14 @@ export class Library {
     const [subtitle, comments] = await Promise.all([
       this.subtitles(v.bvid, v.cid).catch(() => ''),
       this.client
-        .get<{ replies?: Reply[] }>('/x/v2/reply/wbi/main', { type: 1, oid: v.aid, mode: 3, plat: 1 }, true)
-        .then((data) => (data.replies || []).slice(0, 10).map((r) => text(r.content?.message).slice(0, 180)))
+        .get<{ replies?: Reply[] }>(
+          '/x/v2/reply/wbi/main',
+          { type: 1, oid: v.aid, mode: 3, plat: 1 },
+          true,
+        )
+        .then((data) =>
+          (data.replies || []).slice(0, 10).map((r) => text(r.content?.message).slice(0, 180)),
+        )
         .catch(() => []),
     ])
     return { ...v, subtitle, comments, at: Date.now() }

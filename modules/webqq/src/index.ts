@@ -8,7 +8,8 @@ import type { Ctx } from '@aurabot/plugin-api'
 
 export const name = 'WebQQ'
 export const botScoped = false
-export const usage = '启用后打开控制台侧栏的 **WebQQ**。在连接页填写 OneBot 服务地址及对应凭据，再点击「连接」。'
+export const usage =
+  '启用后打开控制台侧栏的 **WebQQ**。在连接页填写 OneBot 服务地址及对应凭据，再点击「连接」。'
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -45,7 +46,11 @@ function serveFiles(files: Map<string, string>) {
     const port = req.socket.localPort
     const hosts = [address, address?.includes(':') ? '[' + address + ']' : address, hostname()]
     if (address === '127.0.0.1' || address === '::1') hosts.push('localhost')
-    if (!hosts.some((host) => host && req.headers.host?.toLowerCase() === host.toLowerCase() + ':' + port)) {
+    if (
+      !hosts.some(
+        (host) => host && req.headers.host?.toLowerCase() === host.toLowerCase() + ':' + port,
+      )
+    ) {
       res.writeHead(403).end()
       return
     }
@@ -61,18 +66,29 @@ function serveFiles(files: Map<string, string>) {
       return
     }
     if (path === '/' || path === '/webqq' || path === '/index.html') {
-      res.writeHead(307, { Location: pagePath + new URL(req.url!, 'http://localhost').search, 'Cache-Control': 'no-store' }).end()
+      res
+        .writeHead(307, {
+          Location: pagePath + new URL(req.url!, 'http://localhost').search,
+          'Cache-Control': 'no-store',
+        })
+        .end()
       return
     }
     if (path === '/sw.js') {
-      // 旧版在端口根目录注册过 worker。更新时注销它，保留同源其他应用的缓存。
-      res.writeHead(200, { 'Content-Type': mime['.js'], 'Cache-Control': 'no-store' })
-        .end(req.method === 'HEAD' ? undefined : "self.addEventListener('install', e => e.waitUntil(self.skipWaiting())); self.addEventListener('activate', e => e.waitUntil(self.registration.unregister()));")
+      res
+        .writeHead(200, { 'Content-Type': mime['.js'], 'Cache-Control': 'no-store' })
+        .end(
+          req.method === 'HEAD'
+            ? undefined
+            : "self.addEventListener('install', e => e.waitUntil(self.skipWaiting())); self.addEventListener('activate', e => e.waitUntil(self.registration.unregister()));",
+        )
       return
     }
     if (path.startsWith(pagePath)) path = '/' + path.slice(pagePath.length)
     if (path === '/aurabot-theme.js') {
-      res.writeHead(200, { 'Content-Type':'text/javascript; charset=utf-8' }).end(req.method === 'HEAD' ? undefined : themeScript)
+      res
+        .writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' })
+        .end(req.method === 'HEAD' ? undefined : themeScript)
       return
     }
     const file = files.get(path)
@@ -82,9 +98,12 @@ function serveFiles(files: Map<string, string>) {
     }
     try {
       const raw = req.method === 'HEAD' ? undefined : await readFile(file)
-      const data = raw && file.endsWith('index.html')
-        ? raw.toString('utf8').replace('</head>', '<script src="./aurabot-theme.js"></script></head>')
-        : raw
+      const data =
+        raw && file.endsWith('index.html')
+          ? raw
+              .toString('utf8')
+              .replace('</head>', '<script src="./aurabot-theme.js"></script></head>')
+          : raw
       res
         .writeHead(200, {
           'Content-Type': mime[extname(file)] || 'application/octet-stream',
@@ -100,7 +119,11 @@ function serveFiles(files: Map<string, string>) {
 export async function apply(ctx: Ctx) {
   const files = await staticFiles(join(ctx.baseDir, 'dist'))
   await ctx.page({
-    path: '/webqq', name, icon, group: 'platform', entry: pagePath,
+    path: '/webqq',
+    name,
+    icon,
+    group: 'platform',
+    entry: pagePath,
     createServer: () => serveFiles(files),
   })
 }

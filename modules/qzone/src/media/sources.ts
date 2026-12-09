@@ -1,5 +1,13 @@
 import type { Ctx } from '@aurabot/plugin-api'
-import type { Picture, BrowsingLog, Item, StickerLibrary, BilibiliBrowsing, BrowsingAccount, MediaSettings } from './types.js'
+import type {
+  Picture,
+  BrowsingLog,
+  Item,
+  StickerLibrary,
+  BilibiliBrowsing,
+  BrowsingAccount,
+  MediaSettings,
+} from './types.js'
 import { createHash } from 'node:crypto'
 import { lstatSync, readdirSync, realpathSync, readFileSync } from 'node:fs'
 import { dirname, basename, extname, isAbsolute, join, relative, resolve } from 'node:path'
@@ -44,8 +52,10 @@ function archiveMetadata(file: string): Partial<Picture> {
     const url = new URL(metadata.url)
     let id: string | null | undefined = ''
     if (metadata.platform === 'B站') id = /^\/video\/(BV\w{10})\/?$/.exec(url.pathname)?.[1]
-    if (metadata.platform === '抖音') id = /^\/(?:video|note)\/(\d{5,25})\/?$/.exec(url.pathname)?.[1]
-    if (metadata.platform === '小红书') id = /^\/explore\/([a-f0-9]{24})\/?$/i.exec(url.pathname)?.[1]
+    if (metadata.platform === '抖音')
+      id = /^\/(?:video|note)\/(\d{5,25})\/?$/.exec(url.pathname)?.[1]
+    if (metadata.platform === '小红书')
+      id = /^\/explore\/([a-f0-9]{24})\/?$/i.exec(url.pathname)?.[1]
     if (metadata.platform === '触站') id = /^\/draw\/(\d{1,15})\/?$/.exec(url.pathname)?.[1]
     if (metadata.platform === '淘宝') id = url.searchParams.get('id')
     const canonical = sourceLink(metadata.platform, { id })
@@ -106,9 +116,7 @@ export function localPictures(folder: string): Picture[] {
           at: stat.mtimeMs,
           ...archiveMetadata(file),
         })
-      } catch (error) {
-        /* 文件被移动或无法读取时跳过。 */
-      }
+      } catch (error) {}
     }
   }
   return files.sort((a, b) => b.at - a.at).slice(0, 60)
@@ -127,8 +135,10 @@ function sourceLink(platform: string, item: Item) {
   const id = String(item.id || item.bvid || '')
   if (platform === 'B站' && /^BV[\w]{10}$/.test(id)) return 'https://www.bilibili.com/video/' + id
   if (platform === '抖音' && /^\d{5,25}$/.test(id)) return 'https://www.douyin.com/video/' + id
-  if (platform === '小红书' && /^[a-f0-9]{24}$/i.test(id)) return 'https://www.xiaohongshu.com/explore/' + id
-  if (platform === '淘宝' && /^\d{5,25}$/.test(id)) return 'https://item.taobao.com/item.htm?id=' + id
+  if (platform === '小红书' && /^[a-f0-9]{24}$/i.test(id))
+    return 'https://www.xiaohongshu.com/explore/' + id
+  if (platform === '淘宝' && /^\d{5,25}$/.test(id))
+    return 'https://item.taobao.com/item.htm?id=' + id
   if (platform === '触站' && /^\d{1,15}$/.test(id)) return 'https://www.huashi6.com/draw/' + id
   return ''
 }
@@ -160,9 +170,10 @@ export function collectSources(
     for (const [id, platform, kinds] of platforms) {
       let rows: BrowsingLog[] = []
       try {
-        rows = id === 'bili'
-          ? (account && bili?.state(account).history) || []
-          : env.get<{ state(): { history: BrowsingLog[] } }>(id)?.state?.()?.history || []
+        rows =
+          id === 'bili'
+            ? (account && bili?.state(account).history) || []
+            : env.get<{ state(): { history: BrowsingLog[] } }>(id)?.state?.()?.history || []
       } catch (error) {
         continue
       }
@@ -190,7 +201,11 @@ export function collectSources(
           if (!title || !url || !publicText(title + author)) continue
           const key = id + ':' + sourceId(url)
           if (events.some((event) => event.id === key)) continue
-          events.push({ id: key, text: `浏览了${platform}的公开作品《${title}》`, at: Number(row.at) })
+          events.push({
+            id: key,
+            text: `浏览了${platform}的公开作品《${title}》`,
+            at: Number(row.at),
+          })
           add({
             id: key,
             kind: 'browsing',
@@ -205,12 +220,17 @@ export function collectSources(
         }
       }
     }
-    // 只读已有 B 站视频抽帧，不调用会裁剪图库的 panel()，也不抓取桌面。
+
     const shots = account ? bili?.publicShots(account) : undefined
     for (const item of shots?.slice(0, 40) || []) {
       const title = clip(item.title, 70)
       const url = sourceLink('B站', item)
-      if (!url || !title || !publicText(title) || !(item.at >= now - 48 * 3600_000 && item.at <= now))
+      if (
+        !url ||
+        !title ||
+        !publicText(title) ||
+        !(item.at >= now - 48 * 3600_000 && item.at <= now)
+      )
         continue
       add({
         id: 'bili-shot:' + item.md5,

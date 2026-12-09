@@ -26,21 +26,21 @@ interface Table {
   sequence: number
   rows: Record<string, unknown>[]
 }
-type Delta = { table:Omit<Table,'rows'>; upsert:Table['rows']; remove:string[] }
-type Batch = { version: 2; put: Table[]; drop: string[]; changes?:Delta[] }
-function rowMap(table:Table){
-  const keys=[table.config.primary].flat()
-  return new Map(table.rows.map(row=>[JSON.stringify(keys.map(k=>row[k])),row]))
+type Delta = { table: Omit<Table, 'rows'>; upsert: Table['rows']; remove: string[] }
+type Batch = { version: 2; put: Table[]; drop: string[]; changes?: Delta[] }
+function rowMap(table: Table) {
+  const keys = [table.config.primary].flat()
+  return new Map(table.rows.map((row) => [JSON.stringify(keys.map((k) => row[k])), row]))
 }
-function difference(previous:Table, next:Table):Delta {
-  const oldRows=rowMap(previous)
-  const {rows,...table}=next
-  const upsert:Table['rows']=[]
-  for(const [id,row] of rowMap(next)){
-    if(!isDeepStrictEqual(oldRows.get(id),row))upsert.push(row)
+function difference(previous: Table, next: Table): Delta {
+  const oldRows = rowMap(previous)
+  const { rows, ...table } = next
+  const upsert: Table['rows'] = []
+  for (const [id, row] of rowMap(next)) {
+    if (!isDeepStrictEqual(oldRows.get(id), row)) upsert.push(row)
     oldRows.delete(id)
   }
-  return {table,upsert,remove:[...oldRows.keys()]}
+  return { table, upsert, remove: [...oldRows.keys()] }
 }
 
 function read(path: string) {
@@ -64,13 +64,13 @@ function read(path: string) {
         throw Error('无效的 JSONL 数据表')
       catalog.set(table.name, table)
     }
-    for(const {table,upsert,remove} of batch.changes || []){
-      const previous=catalog.get(table.name)
-      if(!previous)throw Error('JSONL 事务引用了未知表')
-      const rows=rowMap(previous)
-      for(const id of remove)rows.delete(id)
-      for(const [id,row] of rowMap({...table,rows:upsert}))rows.set(id,row)
-      catalog.set(table.name,{...table,rows:[...rows.values()]})
+    for (const { table, upsert, remove } of batch.changes || []) {
+      const previous = catalog.get(table.name)
+      if (!previous) throw Error('JSONL 事务引用了未知表')
+      const rows = rowMap(previous)
+      for (const id of remove) rows.delete(id)
+      for (const [id, row] of rowMap({ ...table, rows: upsert })) rows.set(id, row)
+      catalog.set(table.name, { ...table, rows: [...rows.values()] })
     }
   }
   if (end < bytes.length) truncateSync(path, end)
@@ -78,7 +78,7 @@ function read(path: string) {
 }
 export function jsonlBackend(path: string) {
   mkdirSync(dirname(path), { recursive: true })
-  let saved: Map<string,Table> | undefined
+  let saved: Map<string, Table> | undefined
   let compactAfter = 8 * 1024 * 1024
   function replace(tables: Table[]) {
     const temp = path + '.' + randomUUID() + '.new'
@@ -93,7 +93,7 @@ export function jsonlBackend(path: string) {
       }
       if (!isDeepStrictEqual([...read(temp).values()], tables)) throw Error('JSONL 快照校验失败')
       renameSync(temp, path)
-      saved=new Map(tables.map(t=>[t.name,t]))
+      saved = new Map(tables.map((t) => [t.name, t]))
       compactAfter = Math.max(8 * 1024 * 1024, statSync(path).size * 2)
     } finally {
       rmSync(temp, { force: true })
@@ -102,7 +102,10 @@ export function jsonlBackend(path: string) {
   return {
     kind: 'records' as const,
     initialized: () => existsSync(path),
-    load: () => {saved=read(path);return [...saved.values()]},
+    load: () => {
+      saved = read(path)
+      return [...saved.values()]
+    },
     replace,
     legacyJournal: join(dirname(path), 'database.jsonl'),
     commit(put: Table[], drop: string[]) {
@@ -115,19 +118,20 @@ export function jsonlBackend(path: string) {
         return
       }
       saved ??= read(path)
-      const changes: Delta[]=[]
-      const create: Table[]=[]
-      for(const table of put){
-        const previous=saved.get(table.name)
-        if(previous && isDeepStrictEqual(previous.config.primary,table.config.primary))changes.push(difference(previous,table))
+      const changes: Delta[] = []
+      const create: Table[] = []
+      for (const table of put) {
+        const previous = saved.get(table.name)
+        if (previous && isDeepStrictEqual(previous.config.primary, table.config.primary))
+          changes.push(difference(previous, table))
         else create.push(table)
       }
       const fd = openSync(path, 'a', 0o600)
       try {
-        writeFileSync(fd, JSON.stringify({ version: 2, put:create, drop, changes }) + '\n')
+        writeFileSync(fd, JSON.stringify({ version: 2, put: create, drop, changes }) + '\n')
         fsyncSync(fd)
-        for(const name of drop)saved.delete(name)
-        for(const table of put)saved.set(table.name,table)
+        for (const name of drop) saved.delete(name)
+        for (const table of put) saved.set(table.name, table)
       } catch (error) {
         ftruncateSync(fd, size)
         fsyncSync(fd)
@@ -140,7 +144,8 @@ export function jsonlBackend(path: string) {
 }
 export const name = 'JSONL 数据库'
 export const botScoped = false
-export const usage = '启用后在控制台确认切换数据库驱动。框架会迁移并校验现有数据，之后的记录保存在插件数据目录的 `records.jsonl`。'
+export const usage =
+  '启用后在控制台确认切换数据库驱动。框架会迁移并校验现有数据，之后的记录保存在插件数据目录的 `records.jsonl`。'
 export const kind = 'service'
 export function openDatabaseBackend(ctx: Pick<Ctx, 'dataDir'>) {
   return jsonlBackend(ctx.dataDir('records.jsonl'))

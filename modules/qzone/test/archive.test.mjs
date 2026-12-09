@@ -32,7 +32,10 @@ function fixture({ config = {}, download = async () => PNG } = {}) {
   let cfg = { enabled: true, diary: { archive: { enabled: true, folder } }, ...config }
   const stored = new Map()
   const account = {
-    settings: () => ({ archive: cfg.diary.archive.enabled, archiveFolder: cfg.diary.archive.folder }),
+    settings: () => ({
+      archive: cfg.diary.archive.enabled,
+      archiveFolder: cfg.diary.archive.folder,
+    }),
     load: (k, init) => structuredClone(stored.get(k) ?? init()),
     save: (k, v) => stored.set(k, structuredClone(v)),
   }
@@ -189,7 +192,11 @@ test('日期目录被替换为链接时停止，不向外部目录写图片', as
   const outside = join(root, 'outside')
   mkdirSync(outside)
   mkdirSync(f.folder)
-  symlinkSync(outside, join(f.folder, archiveDate(now)), process.platform === 'win32' ? 'junction' : 'dir')
+  symlinkSync(
+    outside,
+    join(f.folder, archiveDate(now)),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  )
   const result = await f.archive.collect()
   assert.equal(result.saved, 0)
   assert.equal(result.failed, 1)
@@ -218,17 +225,33 @@ test('日记和归档仅消费当前 QQ 机器人的公开 B 站经历', () => {
   const service = {
     state(account) {
       seen.push(account.selfId)
-      return { history: [{ kind: 'watch', at: now, item: {
-        title: `视频 ${account.selfId}`, bvid: 'BV1xx411c7mD', cover: 'https://example.com/cover.png',
-      } }] }
+      return {
+        history: [
+          {
+            kind: 'watch',
+            at: now,
+            item: {
+              title: `视频 ${account.selfId}`,
+              bvid: 'BV1xx411c7mD',
+              cover: 'https://example.com/cover.png',
+            },
+          },
+        ],
+      }
     },
-    publicShots(account) { seen.push(account.selfId); return [] },
+    publicShots(account) {
+      seen.push(account.selfId)
+      return []
+    },
   }
-  const env = { get: name => name === 'bilibili-browse' ? service : null }
+  const env = { get: (name) => (name === 'bilibili-browse' ? service : null) }
   const cfg = { browsing: true, stickers: false, local: false, folder: '' }
   for (const selfId of ['123', '456']) {
     const pool = collectSources(env, cfg, { platform: 'qq', selfId })
-    assert.deepEqual(pool.pictures.map(p => p.title), [`视频 ${selfId}`])
+    assert.deepEqual(
+      pool.pictures.map((p) => p.title),
+      [`视频 ${selfId}`],
+    )
   }
   assert.deepEqual(collectSources(env, cfg).pictures, [])
   assert.deepEqual(seen, ['123', '123', '456', '456'])

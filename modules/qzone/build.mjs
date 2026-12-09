@@ -10,14 +10,25 @@ for (const project of ['tsconfig.json', 'tsconfig.client.json']) {
   execFileSync(process.execPath, [tsc, '-p', project], { cwd: root, stdio: 'inherit' })
 }
 
-// 安装包只附带 lib/，把好友动态的数据解析器打包到服务端模块。
-await build({ absWorkingDir: root, entryPoints: ['src/space-api.ts'], outfile: 'lib/space-api.js',
-  bundle: true, external: ['./web-session.js'], platform: 'node', format: 'esm', target: 'es2022' })
+await build({
+  absWorkingDir: root,
+  entryPoints: ['src/space-api.ts'],
+  outfile: 'lib/space-api.js',
+  bundle: true,
+  external: ['./web-session.js'],
+  platform: 'node',
+  format: 'esm',
+  target: 'es2022',
+  minifyWhitespace: true,
+  legalComments: 'none',
+})
 
-// AuraBot invokes the bundle as a function body with React, ui and call in scope.
 const { profileSchema } = await import('./lib/config.js')
 await build({
-  define: { PROFILE_FIELDS: JSON.stringify(schemaToSettings(profileSchema)), PROFILE_DEFAULTS: JSON.stringify(schemaDefaults(profileSchema)) },
+  define: {
+    PROFILE_FIELDS: JSON.stringify(schemaToSettings(profileSchema)),
+    PROFILE_DEFAULTS: JSON.stringify(schemaDefaults(profileSchema)),
+  },
   absWorkingDir: root,
   entryPoints: ['client/client.ts'],
   outfile: 'dist/panel.js',
@@ -30,4 +41,6 @@ await build({
   platform: 'browser',
   target: 'es2022',
   charset: 'utf8',
+  minifyWhitespace: true,
+  legalComments: 'none',
 })

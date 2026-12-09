@@ -26,7 +26,10 @@ interface State {
   pending: { id: string; item: Watched; target: { type: string; id: string } }[]
   shots: { md5: string; title: string; second: number; preview?: boolean }[]
 }
-declare const call: <T>(path: string, body?: object) => Promise<T & { ok?: boolean; message?: string }>
+declare const call: <T>(
+  path: string,
+  body?: object,
+) => Promise<T & { ok?: boolean; message?: string }>
 async function request<T>(path: string, body?: object) {
   const value = await call<T>(path, body)
   if (value.ok === false) throw Error(value.message || '操作失败')
@@ -112,7 +115,8 @@ export default function Panel({
       setBusy(false)
     }
   }
-  if (!running) return <ui.Card title="刷 B 站">启用后可管理机器人兴趣、查看历史和审批分享。</ui.Card>
+  if (!running)
+    return <ui.Card title="刷 B 站">启用后可管理机器人兴趣、查看历史和审批分享。</ui.Card>
   return (
     <div className="ab-grid bilibili-panel">
       <style>{styles}</style>
@@ -148,7 +152,10 @@ export default function Panel({
       </ui.Card>
       {state && (
         <>
-          <ui.Card title="账号兴趣" desc="每行一个感兴趣的话题。留空时根据人格和该账号的浏览历史选片。">
+          <ui.Card
+            title="账号兴趣"
+            desc="每行一个感兴趣的话题。留空时根据人格和该账号的浏览历史选片。"
+          >
             <textarea
               aria-label="账号兴趣"
               rows={3}

@@ -39,7 +39,9 @@ test('短链解析与字幕 CDN 不携带账号凭据，读取指定分 P 且只
         })
       case '/x/player/wbi/v2':
         assert.equal(url.searchParams.get('cid'), '8')
-        return json({ subtitle: { subtitles: [{ lan: 'zh', subtitle_url: 'https://i.hdslb.com/sub' }] } })
+        return json({
+          subtitle: { subtitles: [{ lan: 'zh', subtitle_url: 'https://i.hdslb.com/sub' }] },
+        })
       case '/sub':
         return Response.json({ body: [{ content: '山色' }] })
       case '/x/v2/reply/wbi/main':
@@ -52,8 +54,10 @@ test('短链解析与字幕 CDN 不携带账号凭据，读取指定分 P 且只
   const viewed = await videos.watch('https://b23.tv/v')
   assert.equal(viewed.part, 2)
   assert.equal(viewed.subtitle, '山色')
-  assert.equal(requests.some(r => r.init.method === 'POST'), false)
+  assert.equal(
+    requests.some((r) => r.init.method === 'POST'),
+    false,
+  )
   for (const { url, init } of requests)
     if (url.hostname !== 'api.bilibili.com') assert.equal(init.headers?.cookie, undefined)
 })
-

@@ -1,5 +1,3 @@
-// 语音点歌：搜索候选后，按用户要求发送语音或 MP3 文件。
-
 import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { rmSync } from 'node:fs'
@@ -16,7 +14,9 @@ import { readFile } from 'node:fs/promises'
 function sendTo(ctx: Ctx, target: Target, content: unknown) {
   const bot = ctx.bots.get(target.botId, target.platform)
   if (!bot) throw Error('点歌使用的机器人已离线')
-  return target.type === 'private' ? bot.sendPrivateMessage(target.id, content) : bot.sendMessage(target.id, content)
+  return target.type === 'private'
+    ? bot.sendPrivateMessage(target.id, content)
+    : bot.sendMessage(target.id, content)
 }
 
 type Delivery = 'voice' | 'file'
@@ -31,7 +31,6 @@ interface Settings {
   prompt: string
 }
 
-/** 默认的「给 AI 的提示词」。{{变量}} 运行时替换；用户可在面板里自己改。 */
 const DEFAULT_PROMPT = [
   '你会点歌（只点原唱，不做翻唱/变声），当前搜索来源：{{source}}。',
   '有人想听歌或下载歌曲时：',
@@ -57,7 +56,6 @@ const SOURCE_LABEL: Record<PlaySource, string> = {
   both: '哔哩哔哩 + 网易云',
 }
 
-/** mm:ss 展示。 */
 function fmtDur(sec: number): string {
   const s = Math.max(0, Math.round(sec || 0))
   const m = Math.floor(s / 60)
@@ -65,7 +63,6 @@ function fmtDur(sec: number): string {
   return `${m}:${String(r).padStart(2, '0')}`
 }
 
-/** 把文本里的 | 和换行处理掉，避免撑坏 Markdown 表格。 */
 function esc(text: string): string {
   return String(text == null ? '' : text)
     .replace(/\|/g, '\\|')
@@ -74,9 +71,14 @@ function esc(text: string): string {
 }
 
 export const name = '语音点歌'
-export const usage = '说「点歌 晴天」会收到语音条，说「我想下载晴天」会收到可保存的 **MP3 文件**。请先确认 **FFmpeg** 服务可用。'
+export const usage =
+  '说「点歌 晴天」会收到语音条，说「我想下载晴天」会收到可保存的 **MP3 文件**。请先确认 **FFmpeg** 服务可用。'
 export const config = Schema.object({
-  source: Schema.union(Object.entries(SOURCE_LABEL).map(([value, label]) => Schema.const(value).title(label))).default('both').title('搜索来源'),
+  source: Schema.union(
+    Object.entries(SOURCE_LABEL).map(([value, label]) => Schema.const(value).title(label)),
+  )
+    .default('both')
+    .title('搜索来源'),
   targetMinutes: Schema.natural().min(4).max(30).default(10).title('最长时长（分钟）'),
   ownerOnly: Schema.boolean().default(false).title('仅主人可用'),
   commandEnabled: Schema.boolean().default(false).title('注册点歌指令'),
@@ -88,15 +90,31 @@ export function apply(ctx: Ctx) {
   const downloads = new Set<string>()
   const log = ctx.logger
   const s = (): Settings => ({ ...DEFAULTS, ...ctx.config })
-  // Older hosts lack tempDir. Keep their cached audio outside the persistent data directory too.
-  const tempDir = (ctx as Ctx & { tempDir?: () => string }).tempDir
-  const root = tempDir ? tempDir() : join(tmpdir(), 'aurabot-playmusic-' +
-    createHash('sha256').update(ctx.dataDir()).digest('hex').slice(0, 24))
-  const cache = new PlayCache(root)
-  const toolAllowed = (target?: Target): target is Target => Boolean(target &&
-    (!s().ownerOnly || (target.type === 'private' && (ctx.services.get('identity-directory')?.level({kind:'user', id:String(target.id), platform:target.platform, botId:target.botId}) >= 4))))
 
-  /** 校验并取当前生效的参数（会夹到合法范围）。 */
+  const tempDir = (ctx as Ctx & { tempDir?: () => string }).tempDir
+  const root = tempDir
+    ? tempDir()
+    : join(
+        tmpdir(),
+        'aurabot-playmusic-' +
+          createHash('sha256').update(ctx.dataDir()).digest('hex').slice(0, 24),
+      )
+  const cache = new PlayCache(root)
+  const toolAllowed = (target?: Target): target is Target =>
+    Boolean(
+      target &&
+        (!s().ownerOnly ||
+          (target.type === 'private' &&
+            ctx.services
+              .get('identity-directory')
+              ?.level({
+                kind: 'user',
+                id: String(target.id),
+                platform: target.platform,
+                botId: target.botId,
+              }) >= 4)),
+    )
+
   function effective(): { source: PlaySource; targetSec: number } {
     const st = s()
     const source: PlaySource = (['bilibili', 'netease', 'both'] as PlaySource[]).includes(st.source)
@@ -109,7 +127,6 @@ export function apply(ctx: Ctx) {
 
   const PER_LIMIT = 5
 
-  /** 按来源搜候选，分平台收集，方便各自渲染成一张表。 */
   async function searchAll(song: string): Promise<{
     bili: Awaited<ReturnType<typeof searchBili>>
     netease: Awaited<ReturnType<typeof searchNetease>>
@@ -121,7 +138,7 @@ export function apply(ctx: Ctx) {
     let netease: Awaited<ReturnType<typeof searchNetease>> = []
     const wantBili = source === 'bilibili' || source === 'both'
     const wantNetease = source === 'netease' || source === 'both'
-    // 两个平台同时搜，每个平台内部再由 fetch-race 竞速直连与代理。
+
     const jobs: Array<Promise<void>> = []
     if (wantBili) {
       jobs.push(
@@ -151,11 +168,13 @@ export function apply(ctx: Ctx) {
     return { bili, netease, errors }
   }
 
-  /** 把候选渲染成 Markdown 表格（哔哩：视频名称/UP主/时长/BV号；网易云：歌曲名称/作者/时长/id）。 */
   function renderBiliTable(rows: Awaited<ReturnType<typeof searchBili>>): string {
     const head = '| # | 视频名称 | UP主 | 时长 | BV号 |\n|---|---|---|---|---|'
     const body = rows
-      .map((r, i) => `| ${i + 1} | ${esc(r.title)} | ${esc(r.author)} | ${fmtDur(r.duration)} | ${r.bvid} |`)
+      .map(
+        (r, i) =>
+          `| ${i + 1} | ${esc(r.title)} | ${esc(r.author)} | ${fmtDur(r.duration)} | ${r.bvid} |`,
+      )
       .join('\n')
     return `${head}\n${body}`
   }
@@ -171,7 +190,6 @@ export function apply(ctx: Ctx) {
     return `${head}\n${body}`
   }
 
-  /** 用 {{变量}} 替换用户可编辑的提示词。 */
   function renderPrompt(): string {
     const st = s()
     const tpl = String(st.prompt || DEFAULT_PROMPT)
@@ -209,16 +227,22 @@ export function apply(ctx: Ctx) {
         if (!total) {
           return {
             ok: false,
-            message: `没搜到「${song}」的原唱候选` + (errors.length ? '（' + errors.join('；') + '）' : ''),
+            message:
+              `没搜到「${song}」的原唱候选` +
+              (errors.length ? '（' + errors.join('；') + '）' : ''),
             errors,
           }
         }
-        const parts: string[] = [`为「${song}」找到以下候选，挑最像原唱的那一条，把 platform 和它的 id 传给 shangxue_playmusic_sendsong：`]
+        const parts: string[] = [
+          `为「${song}」找到以下候选，挑最像原唱的那一条，把 platform 和它的 id 传给 shangxue_playmusic_sendsong：`,
+        ]
         if (bili.length) {
           parts.push(`\n【哔哩哔哩】platform=bilibili（id 用 BV号）\n${renderBiliTable(bili)}`)
         }
         if (netease.length) {
-          parts.push(`\n【网易云】platform=netease（id 用歌曲数字id）\n${renderNeteaseTable(netease)}`)
+          parts.push(
+            `\n【网易云】platform=netease（id 用歌曲数字id）\n${renderNeteaseTable(netease)}`,
+          )
         }
         if (errors.length) parts.push(`\n（部分来源失败：${errors.join('；')}）`)
         return {
@@ -241,10 +265,18 @@ export function apply(ctx: Ctx) {
         '一般先用 shangxue_playmusic_search 搜到候选、挑最合适的再把它的 platform 和 id 传进来。' +
         '工具立即返回受理状态，插件会自行发送到当前会话，请勿重复投递。',
       properties: {
-        platform: { type: 'string', enum: ['bilibili', 'netease'], description: '哪个平台：bilibili 或 netease（英文名）' },
+        platform: {
+          type: 'string',
+          enum: ['bilibili', 'netease'],
+          description: '哪个平台：bilibili 或 netease（英文名）',
+        },
         id: { type: 'string', description: '哔哩哔哩填 BV 号（BV 开头）；网易云填歌曲数字 id' },
         title: { type: 'string', description: '可选，展示用歌名（不传就用解析出来的标题）' },
-        delivery: { type: 'string', enum: ['voice', 'file'], description: '普通点歌、想听歌选 voice（默认）；要下载、保存或索要 MP3 文件选 file。' },
+        delivery: {
+          type: 'string',
+          enum: ['voice', 'file'],
+          description: '普通点歌、想听歌选 voice（默认）；要下载、保存或索要 MP3 文件选 file。',
+        },
       },
       required: ['platform', 'id'],
       execute: async (args: any) => {
@@ -255,63 +287,105 @@ export function apply(ctx: Ctx) {
         }
         if (!key) return { ok: false, message: '没给 id（BV 号 / 网易云歌曲 id）' }
         const delivery = args.delivery === undefined ? 'voice' : args.delivery
-        if (delivery !== 'voice' && delivery !== 'file') return { ok: false, message: 'delivery 只能是 voice 或 file' }
+        if (delivery !== 'voice' && delivery !== 'file')
+          return { ok: false, message: 'delivery 只能是 voice 或 file' }
         if (platform === 'bilibili') {
           const m = key.match(/BV[0-9A-Za-z]{10}/)
           if (m) key = m[0]
         }
-        const job = JSON.stringify([target.platform, target.botId, target.type, target.id, platform, key, delivery])
+        const job = JSON.stringify([
+          target.platform,
+          target.botId,
+          target.type,
+          target.id,
+          platform,
+          key,
+          delivery,
+        ])
         if (downloads.has(job)) return { ok: true, queued: true, message: '这首歌正在下载。' }
         if (downloads.size >= 4) return { ok: false, message: '点歌任务已满，请稍后再试。' }
         downloads.add(job)
-        void playSong(ctx, cache, target, platform, key, String(args?.title || ''), effective, delivery)
-          .then(async result => {
-            await sendTo(ctx, target, h.text(result.ok ? `《${result.title || key}》点好了。` : result.message))
+        void playSong(
+          ctx,
+          cache,
+          target,
+          platform,
+          key,
+          String(args?.title || ''),
+          effective,
+          delivery,
+        )
+          .then(async (result) => {
+            await sendTo(
+              ctx,
+              target,
+              h.text(result.ok ? `《${result.title || key}》点好了。` : result.message),
+            )
           })
-          .catch(error => ctx.logger.warn('后台点歌失败', String(error)))
+          .catch((error) => ctx.logger.warn('后台点歌失败', String(error)))
           .finally(() => downloads.delete(job))
         return { ok: true, queued: true, delivery, message: '已受理，插件会在实际发送后通知对方。' }
       },
     })
   })
 
-  const command = String(s().commandName || 'music').trim().replace(/^[/／]/, '')
+  const command = String(s().commandName || 'music')
+    .trim()
+    .replace(/^[/／]/, '')
   if (s().commandEnabled && /^[\w-]+$/.test(command)) {
-    ctx.command(command + ' [song:text]').description('搜索歌曲并发送语音').action(async ({ session, rawArgs: args }) => {
-      if (s().ownerOnly && !(session.authority >= 4)) return
-      const song = args.trim()
-      if (!song) return session.send('点歌用法：/' + command + ' 歌名（可带歌手）')
-      await session.send('正在找《' + song + '》的原唱…')
-      const { bili, netease } = await searchAll(song)
-      const pick = bili[0] || netease[0]
-      if (!pick) return session.send('没找到《' + song + '》的原唱')
-      const result = bili[0]
-        ? await playSong(ctx, cache, session.target, 'bilibili', bili[0].bvid, bili[0].title, effective)
-        : await playSong(ctx, cache, session.target, 'netease', String(netease[0].id), netease[0].name, effective)
-      if (!result.ok) await session.send(result.message)
-    })
+    ctx
+      .command(command + ' [song:text]')
+      .description('搜索歌曲并发送语音')
+      .action(async ({ session, rawArgs: args }) => {
+        if (s().ownerOnly && !(session.authority >= 4)) return
+        const song = args.trim()
+        if (!song) return session.send('点歌用法：/' + command + ' 歌名（可带歌手）')
+        await session.send('正在找《' + song + '》的原唱…')
+        const { bili, netease } = await searchAll(song)
+        const pick = bili[0] || netease[0]
+        if (!pick) return session.send('没找到《' + song + '》的原唱')
+        const result = bili[0]
+          ? await playSong(
+              ctx,
+              cache,
+              session.target,
+              'bilibili',
+              bili[0].bvid,
+              bili[0].title,
+              effective,
+            )
+          : await playSong(
+              ctx,
+              cache,
+              session.target,
+              'netease',
+              String(netease[0].id),
+              netease[0].name,
+              effective,
+            )
+        if (!result.ok) await session.send(result.message)
+      })
   }
-  ctx.rule(kind => kind === 'social' && s().ownerOnly ? '' : renderPrompt())
+  ctx.rule((kind) => (kind === 'social' && s().ownerOnly ? '' : renderPrompt()))
 
   ctx.server.get('/status', async () => {
-      const bin = ctx.ffmpeg?.path()
-      const eff = effective()
-      return {
-        ok: true,
-        ffmpeg: bin || null,
-        ffmpegOk: Boolean(bin),
-        source: eff.source,
-        sourceLabel: SOURCE_LABEL[eff.source],
-        targetSec: eff.targetSec,
-        targetMinutes: Math.round(eff.targetSec / 60),
-        proxyMode: resolveProxy().kind,
-        proxyChannels: resolveProxy().channels,
-        commandEnabled: Boolean(s().commandEnabled),
-        commandName: String(s().commandName || 'music'),
-      }
-    })
+    const bin = ctx.ffmpeg?.path()
+    const eff = effective()
+    return {
+      ok: true,
+      ffmpeg: bin || null,
+      ffmpegOk: Boolean(bin),
+      source: eff.source,
+      sourceLabel: SOURCE_LABEL[eff.source],
+      targetSec: eff.targetSec,
+      targetMinutes: Math.round(eff.targetSec / 60),
+      proxyMode: resolveProxy().kind,
+      proxyChannels: resolveProxy().channels,
+      commandEnabled: Boolean(s().commandEnabled),
+      commandName: String(s().commandName || 'music'),
+    }
+  })
   return {
-    /** 供测试 / 调试 */
     _cache: cache,
   }
 }
@@ -327,7 +401,8 @@ async function playSong(
   delivery: Delivery = 'voice',
 ): Promise<any> {
   const label = deliveryLabel[delivery]
-  if (!ctx.bots.get(target.botId, target.platform)?.supports(delivery)) return { ok: false, message: '该机器人不支持发送' + label }
+  if (!ctx.bots.get(target.botId, target.platform)?.supports(delivery))
+    return { ok: false, message: '该机器人不支持发送' + label }
   const { targetSec } = effective()
   const ck = cacheKey({ platform, key, targetSec, startSec: 0 })
   const work = join(cache.dir, 'work-' + randomUUID())
@@ -336,7 +411,16 @@ async function playSong(
     const hit = cache.get(ck)
     if (hit) {
       const sent = await sendAudio(ctx, target, hit, title || key, delivery)
-      if (sent) return { ok: true, file: hit, cached: true, platform, key, title, message: '这首歌之前点过，直接发给你了' }
+      if (sent)
+        return {
+          ok: true,
+          file: hit,
+          cached: true,
+          platform,
+          key,
+          title,
+          message: '这首歌之前点过，直接发给你了',
+        }
       return { ok: false, message: label + '没发出去（可能网关没连上）' }
     }
     let downloadUrl: string
@@ -348,7 +432,10 @@ async function playSong(
     } else {
       const info = await songUrlNetease(key)
       if (!info.url) {
-        return { ok: false, message: '没拿到网易云的下载地址（完整音源的 Meting 后端暂时都不可用，稍后再试）' }
+        return {
+          ok: false,
+          message: '没拿到网易云的下载地址（完整音源的 Meting 后端暂时都不可用，稍后再试）',
+        }
       }
       downloadUrl = info.url
     }
@@ -359,8 +446,11 @@ async function playSong(
     const sent = await sendAudio(ctx, target, out, resolvedTitle || key, delivery)
     if (!sent) return { ok: false, message: '下载好了但' + label + '没发出去（可能网关没连上）' }
     let cached: string | null = null
-    try { cached = cache.publish(ck, out) }
-    catch (error) { ctx.logger.warn('[点歌] 音频已送达，缓存保存失败', String(error)) }
+    try {
+      cached = cache.publish(ck, out)
+    } catch (error) {
+      ctx.logger.warn('[点歌] 音频已送达，缓存保存失败', String(error))
+    }
     return {
       ok: true,
       file: cached ?? undefined,
@@ -374,16 +464,25 @@ async function playSong(
   } finally {
     try {
       rmSync(work, { recursive: true, force: true })
-    } catch {
-      /* ignore */
-    }
+    } catch {}
   }
 }
 
-async function sendAudio(ctx: Ctx, target: Target, file: string, title: string, delivery: Delivery) {
+async function sendAudio(
+  ctx: Ctx,
+  target: Target,
+  file: string,
+  title: string,
+  delivery: Delivery,
+) {
   const bytes = await readFile(file)
   const src = 'data:audio/mpeg;base64,' + bytes.toString('base64')
-  const filename = title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().replace(/\.mp3$/i, '').slice(0, 100) || '点歌'
+  const filename =
+    title
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
+      .trim()
+      .replace(/\.mp3$/i, '')
+      .slice(0, 100) || '点歌'
   const audio = delivery === 'file' ? h.file(src, filename + '.mp3') : h.voice(src, { name: title })
   const receipt = await sendTo(ctx, target, audio)
   return ctx.text.sent(receipt)

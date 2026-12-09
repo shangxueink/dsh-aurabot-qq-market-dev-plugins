@@ -43,7 +43,9 @@ export function reselectPictures(
     for (const word of words) {
       const text = word.toLowerCase()
       if (caption.includes(text)) value += 4
-      else for (let i = 0; i < text.length - 1; i++) if (caption.includes(text.slice(i, i + 2))) value++
+      else
+        for (let i = 0; i < text.length - 1; i++)
+          if (caption.includes(text.slice(i, i + 2))) value++
     }
     return value
   }
@@ -51,7 +53,9 @@ export function reselectPictures(
     .filter((picture) => !selected.some((item) => item.id === picture.id))
     .sort(
       (a, b) =>
-        score(b) - score(a) || Number(b.kind === 'sticker') - Number(a.kind === 'sticker') || b.at - a.at,
+        score(b) - score(a) ||
+        Number(b.kind === 'sticker') - Number(a.kind === 'sticker') ||
+        b.at - a.at,
     )
   return [...selected, ...alternatives.slice(0, remaining)]
 }

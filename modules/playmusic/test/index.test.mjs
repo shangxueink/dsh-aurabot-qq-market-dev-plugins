@@ -1,6 +1,3 @@
-// 单元测试：不触网（对 global.fetch 打桩），验证纯逻辑 + 两个工具的接线。
-// 运行：npm test （= npm run build 生成 lib/ + node --test）
-
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
@@ -11,9 +8,13 @@ import { apply } from '../lib/index.js'
 import { toSeconds, scoreCandidate, fetchJson, searchBili } from '../lib/providers/bilibili.js'
 import { searchNetease, songUrlNetease } from '../lib/providers/netease.js'
 import { cacheKey, PlayCache } from '../lib/cache/store.js'
-import { APIFOX_PROXY, EmptyResponseError, fetchRace, resolveProxy } from '../lib/utils/fetch-race.js'
+import {
+  APIFOX_PROXY,
+  EmptyResponseError,
+  fetchRace,
+  resolveProxy,
+} from '../lib/utils/fetch-race.js'
 
-/** apifox 是 POST 包装：真正的目标地址在 api-u 头里。 */
 function targetOf(url, init) {
   const headers = (init && init.headers) || {}
   const fromHeader = typeof headers.get === 'function' ? headers.get('api-u') : headers['api-u']
@@ -27,10 +28,11 @@ function cookieOf(init) {
 }
 
 function jsonResponse(payload, status = 200) {
-  return new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json' } })
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
 }
-
-// ---------------- 纯逻辑 ----------------
 
 test('toSeconds：兼容 "04:12" 与纯秒数', () => {
   assert.equal(toSeconds('04:12'), 252)
@@ -42,7 +44,10 @@ test('toSeconds：兼容 "04:12" 与纯秒数', () => {
 })
 
 test('scoreCandidate：标题含歌名、时长达标的得分更高', () => {
-  const good = scoreCandidate({ title: '多幸运 韩雪 原唱 完整版', duration: 252, play: 1_000_000 }, '多幸运')
+  const good = scoreCandidate(
+    { title: '多幸运 韩雪 原唱 完整版', duration: 252, play: 1_000_000 },
+    '多幸运',
+  )
   const bad = scoreCandidate({ title: '完全无关的视频', duration: 20, play: 10 }, '多幸运')
   assert.ok(good > bad, '匹配的分应高于不匹配的')
 })
@@ -85,7 +90,8 @@ test('fetchRace：直连失败时用 apifox 代理的结果', async () => {
 
 test('fetchRace：空响应不算成功，全部为空时抛 EmptyResponseError', async () => {
   const realFetch = globalThis.fetch
-  globalThis.fetch = async () => new Response('   ', { status: 200, headers: { 'content-type': 'text/plain' } })
+  globalThis.fetch = async () =>
+    new Response('   ', { status: 200, headers: { 'content-type': 'text/plain' } })
   try {
     await assert.rejects(
       () => fetchRace('https://api.example.com/x', {}, { timeoutMs: 2000 }),
@@ -103,13 +109,17 @@ test('fetchRace：validate 不过关的结果被丢弃，换另一条通道', as
     return jsonResponse(isProxy ? { songs: [1] } : { songs: [] })
   }
   try {
-    const res = await fetchRace('https://api.example.com/x', {}, {
-      timeoutMs: 2000,
-      validate: async (response) => {
-        const json = await response.json()
-        return Array.isArray(json.songs) && json.songs.length > 0
+    const res = await fetchRace(
+      'https://api.example.com/x',
+      {},
+      {
+        timeoutMs: 2000,
+        validate: async (response) => {
+          const json = await response.json()
+          return Array.isArray(json.songs) && json.songs.length > 0
+        },
       },
-    })
+    )
     assert.deepEqual(await res.json(), { songs: [1] })
   } finally {
     globalThis.fetch = realFetch
@@ -121,9 +131,24 @@ test('searchBili：搜索词仅去空格，过滤翻唱并优先匹配标题', a
   const payload = {
     code: 0,
     data: [
-      { bvid: 'BV1aaaaaaaaa', video: { title: '多幸运 韩雪 官方MV' }, stat: { duration: '04:12', video: 1000000 }, owner: { name: 'UP1' } },
-      { bvid: 'BV2bbbbbbbbb', video: { title: '多幸运 翻唱 cover' }, stat: { duration: '04:05', video: 999999 }, owner: { name: 'UP2' } },
-      { bvid: 'BV3ccccccccc', video: { title: '别的歌' }, stat: { duration: '03:00', video: 10 }, owner: { name: 'UP3' } },
+      {
+        bvid: 'BV1aaaaaaaaa',
+        video: { title: '多幸运 韩雪 官方MV' },
+        stat: { duration: '04:12', video: 1000000 },
+        owner: { name: 'UP1' },
+      },
+      {
+        bvid: 'BV2bbbbbbbbb',
+        video: { title: '多幸运 翻唱 cover' },
+        stat: { duration: '04:05', video: 999999 },
+        owner: { name: 'UP2' },
+      },
+      {
+        bvid: 'BV3ccccccccc',
+        video: { title: '别的歌' },
+        stat: { duration: '03:00', video: 10 },
+        owner: { name: 'UP3' },
+      },
     ],
   }
   const queries = []
@@ -136,7 +161,10 @@ test('searchBili：搜索词仅去空格，过滤翻唱并优先匹配标题', a
     assert.deepEqual(queries, ['多幸运韩雪'])
     assert.equal(rows[0].bvid, 'BV1aaaaaaaaa', '应选官方原唱')
     assert.ok(!rows.some((r) => r.bvid === 'BV2bbbbbbbbb'), '翻唱被排除')
-    assert.ok(rows.every((r) => r.duration > 0), 'duration 已转秒')
+    assert.ok(
+      rows.every((r) => r.duration > 0),
+      'duration 已转秒',
+    )
   } finally {
     globalThis.fetch = realFetch
   }
@@ -151,7 +179,14 @@ test('searchNetease：走公开搜索接口，不发 Cookie', async () => {
       code: 200,
       result: {
         songs: [
-          { id: 5, name: '晴天', alias: ['Sunny'], artists: [{ name: '周杰伦' }], album: { name: '叶惠美' }, duration: 269000 },
+          {
+            id: 5,
+            name: '晴天',
+            alias: ['Sunny'],
+            artists: [{ name: '周杰伦' }],
+            album: { name: '叶惠美' },
+            duration: 269000,
+          },
         ],
       },
     })
@@ -168,8 +203,14 @@ test('searchNetease：走公开搜索接口，不发 Cookie', async () => {
     assert.equal(new URL(direct.url).searchParams.get('s'), '晴天 原唱')
     assert.ok(direct.url.includes('/api/search/get/web'))
     assert.ok(!direct.url.includes('weapi'))
-    assert.ok(seen.every((s) => s.cookie === undefined), '任何通道都不应带 Cookie')
-    assert.ok(seen.some((s) => s.url === APIFOX_PROXY), '默认应同时走 apifox 代理')
+    assert.ok(
+      seen.every((s) => s.cookie === undefined),
+      '任何通道都不应带 Cookie',
+    )
+    assert.ok(
+      seen.some((s) => s.url === APIFOX_PROXY),
+      '默认应同时走 apifox 代理',
+    )
   } finally {
     globalThis.fetch = realFetch
   }
@@ -203,8 +244,6 @@ test('cacheKey：平台/参数不同则不同，相同则一致', () => {
   assert.notEqual(a, c)
 })
 
-// ---------------- 工具接线（mock api） ----------------
-
 const OWNER = 1919892171
 const OTHER = 30000003
 const GROUP = 44444444
@@ -217,49 +256,90 @@ function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
   const routes = new Map()
   const sentTexts = []
   const commands = new Map()
-  const targetOf = chat => ({ platform: 'sandbox', botId: 'music-bot', id: String(chat.kind === 'private' ? chat.userId : (chat.groupId || GROUP)), type: chat.kind })
+  const targetOf = (chat) => ({
+    platform: 'sandbox',
+    botId: 'music-bot',
+    id: String(chat.kind === 'private' ? chat.userId : chat.groupId || GROUP),
+    type: chat.kind,
+  })
   const ctx = {
-    config: settingsPatch, logger: { info() {}, warn() {} }, tempDir: () => join(dir, 'temp'), dataDir: (...parts) => join(dir, ...parts),
-    services: {get: () => ({level: ({id}) => String(id) === String(OWNER) ? 4 : 1})},
-    tool: fn => toolBuilders.push(fn), defineTool: x => x, rule: fn => rules.push(fn),
-    command: name => ({ description: () => ({ action: fn => commands.set(name.split(' ')[0], fn) }) }),
+    config: settingsPatch,
+    logger: { info() {}, warn() {} },
+    tempDir: () => join(dir, 'temp'),
+    dataDir: (...parts) => join(dir, ...parts),
+    services: { get: () => ({ level: ({ id }) => (String(id) === String(OWNER) ? 4 : 1) }) },
+    tool: (fn) => toolBuilders.push(fn),
+    defineTool: (x) => x,
+    rule: (fn) => rules.push(fn),
+    command: (name) => ({
+      description: () => ({ action: (fn) => commands.set(name.split(' ')[0], fn) }),
+    }),
     server: { get: (path, fn) => routes.set(path, fn) },
-    bots: { get: (botId, platform) => ({
-      supports: cap => capabilities.includes(cap),
-      async sendPrivateMessage(id, voice) { sentVoices.push({target:{type:'private', botId, platform, id}, voice}); return 'receipt' },
-      async sendMessage(id, voice) { sentVoices.push({target:{type:'group', botId, platform, id}, voice}); return 'receipt' },
-    }) },
-    sendTo: async (target, voice) => { sentVoices.push({ target, voice }); return 'receipt' },
+    bots: {
+      get: (botId, platform) => ({
+        supports: (cap) => capabilities.includes(cap),
+        async sendPrivateMessage(id, voice) {
+          sentVoices.push({ target: { type: 'private', botId, platform, id }, voice })
+          return 'receipt'
+        },
+        async sendMessage(id, voice) {
+          sentVoices.push({ target: { type: 'group', botId, platform, id }, voice })
+          return 'receipt'
+        },
+      }),
+    },
+    sendTo: async (target, voice) => {
+      sentVoices.push({ target, voice })
+      return 'receipt'
+    },
     text: { sent: Boolean },
   }
   const exported = apply(ctx)
   function toolsFor(chat, level = 'social') {
-    return toolBuilders.flatMap(build => build({ target: targetOf(chat), level }) || [])
+    return toolBuilders.flatMap((build) => build({ target: targetOf(chat), level }) || [])
   }
-  const toolNamed = (chat, level, name) => toolsFor(chat, level).find(t => t.name === name)
+  const toolNamed = (chat, level, name) => toolsFor(chat, level).find((t) => t.name === name)
   async function feedMessage(msg) {
     const [, name, args] = /^\/(\w+)\s*(.*)$/.exec(msg.text) || []
     const authority = String(msg.userId) === String(OWNER) ? 4 : 1
     if (!commands.has(name) || (ctx.config.ownerOnly && authority < 4)) return false
-    const send = async text => sentTexts.push({ text })
-    await commands.get(name)({ rawArgs: args, session: { ...msg, authority, target: targetOf(msg), send } })
+    const send = async (text) => sentTexts.push({ text })
+    await commands.get(name)({
+      rawArgs: args,
+      session: { ...msg, authority, target: targetOf(msg), send },
+    })
     return true
   }
   return { dir, exported, sentVoices, sentTexts, toolsFor, toolNamed, rules, routes, feedMessage }
 }
 
-const groupChat = (patch = {}) => ({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, groupId: GROUP, nickname: '小明', ...patch })
-const ownerChat = (patch = {}) => ({ kind: 'private', chatId: `private:${OWNER}`, userId: OWNER, groupId: '', nickname: '主人', ...patch })
-
-
+const groupChat = (patch = {}) => ({
+  kind: 'group',
+  chatId: `group:${GROUP}`,
+  userId: OTHER,
+  groupId: GROUP,
+  nickname: '小明',
+  ...patch,
+})
+const ownerChat = (patch = {}) => ({
+  kind: 'private',
+  chatId: `private:${OWNER}`,
+  userId: OWNER,
+  groupId: '',
+  nickname: '主人',
+  ...patch,
+})
 
 test('默认能搜能放：两个工具都在（search + sendsong）', () => {
   const env = makeEnv()
   assert.ok(env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_search'))
   assert.ok(env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong'))
-  // 只提供这两个接口
+
   assert.deepEqual(
-    env.toolsFor(groupChat()).map((t) => t.name).sort(),
+    env
+      .toolsFor(groupChat())
+      .map((t) => t.name)
+      .sort(),
     ['shangxue_playmusic_search', 'shangxue_playmusic_sendsong'],
   )
 })
@@ -277,15 +357,30 @@ test('search 工具：both 来源返回两张 Markdown 表格（哔哩 + 网易�
     if (target.includes('b_search')) {
       return jsonResponse({
         code: 0,
-        data: [{ bvid: 'BV1zzzzzzzzz', video: { title: '多幸运 原唱' }, stat: { duration: '04:12', video: 100 }, owner: { name: 'UP' } }],
+        data: [
+          {
+            bvid: 'BV1zzzzzzzzz',
+            video: { title: '多幸运 原唱' },
+            stat: { duration: '04:12', video: 100 },
+            owner: { name: 'UP' },
+          },
+        ],
       })
     }
-    // netease 公开搜索接口
+
     return jsonResponse({
       code: 200,
       result: {
         songs: [
-          { id: 123, name: '多幸运', alias: [], artists: [{ name: '韩雪' }], album: { name: '多幸运' }, duration: 252000, fee: 0 },
+          {
+            id: 123,
+            name: '多幸运',
+            alias: [],
+            artists: [{ name: '韩雪' }],
+            album: { name: '多幸运' },
+            duration: 252000,
+            fee: 0,
+          },
         ],
       },
     })
@@ -295,15 +390,15 @@ test('search 工具：both 来源返回两张 Markdown 表格（哔哩 + 网易�
     const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_search')
     const r = await tool.execute({ song: '多幸运' })
     assert.equal(r.ok, true)
-    // 哔哩表格：视频名称/UP主/时长/BV号
+
     assert.match(r.bilibili, /\| # \| 视频名称 \| UP主 \| 时长 \| BV号 \|/)
     assert.match(r.bilibili, /BV1zzzzzzzzz/)
     assert.match(r.bilibili, /4:12/)
-    // 网易云表格：歌曲名称/作者/时长/id
+
     assert.match(r.netease, /\| # \| 歌曲名称 \| 作者 \| 时长 \| id \|/)
     assert.match(r.netease, /韩雪/)
     assert.match(r.netease, /123/)
-    // message 里两张表都在
+
     assert.match(r.message, /【哔哩哔哩】/)
     assert.match(r.message, /【网易云】/)
   } finally {
@@ -318,7 +413,14 @@ test('search 工具：仅哔哩时不搜网易云', async () => {
     if (targetOf(url, init).includes('music.163.com')) neteaseHit = true
     return jsonResponse({
       code: 0,
-      data: [{ bvid: 'BV1zzzzzzzzz', video: { title: '多幸运 原唱' }, stat: { duration: '04:12', video: 100 }, owner: { name: 'UP' } }],
+      data: [
+        {
+          bvid: 'BV1zzzzzzzzz',
+          video: { title: '多幸运 原唱' },
+          stat: { duration: '04:12', video: 100 },
+          owner: { name: 'UP' },
+        },
+      ],
     })
   }
   try {
@@ -336,7 +438,7 @@ test('search 工具：仅哔哩时不搜网易云', async () => {
 
 test('sendsong 工具：缓存命中直接发语音条，不再下载', async () => {
   const env = makeEnv()
-  // 手动往缓存放一个假 mp3
+
   const key = cacheKey({ platform: 'bilibili', key: 'BV1zzzzzzzzz', targetSec: 600, startSec: 0 })
   const cachePath = env.exported._cache.pathFor(key)
   const { writeFileSync, mkdirSync } = await import('node:fs')
@@ -346,12 +448,12 @@ test('sendsong 工具：缓存命中直接发语音条，不再下载', async ()
   const r = await tool.execute({ platform: 'bilibili', id: 'BV1zzzzzzzzz', title: '多幸运' })
   assert.equal(r.ok, true)
   assert.equal(r.queued, true)
-  await new Promise((resolve,reject)=>{
-    const deadline=Date.now()+3000
+  await new Promise((resolve, reject) => {
+    const deadline = Date.now() + 3000
     function delivered() {
       if (env.sentVoices.length >= 2) return resolve()
-      if (Date.now()>deadline) return reject(Error('后台未投递语音'))
-      setTimeout(delivered,10)
+      if (Date.now() > deadline) return reject(Error('后台未投递语音'))
+      setTimeout(delivered, 10)
     }
     delivered()
   })
@@ -381,7 +483,8 @@ test('下载请求使用 file 能力发送可保存的 MP3，复用语音缓存'
   const { setTimeout: sleep } = await import('node:timers/promises')
   for (let i = 0; i < 100 && env.sentVoices.length < 2; i++) await sleep(10)
   assert.deepEqual(env.sentVoices[0]?.voice, {
-    type: 'file', attrs: { url: 'data:audio/mpeg;base64,YXVkaW8=', name: '晴天_现场.mp3' },
+    type: 'file',
+    attrs: { url: 'data:audio/mpeg;base64,YXVkaW8=', name: '晴天_现场.mp3' },
   })
   assert.equal(env.sentVoices[0].target.id, String(GROUP))
 })
@@ -392,15 +495,18 @@ test('sendsong 工具：整条 B 站链接也能抠出 BV 号', async () => {
   const { writeFileSync, mkdirSync } = await import('node:fs')
   writeFileSync(env.exported._cache.pathFor(key), Buffer.from('fakemp3'))
   const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
-  const r = await tool.execute({ platform: 'bilibili', id: 'https://www.bilibili.com/video/BV1zzzzzzzzz?p=1' })
+  const r = await tool.execute({
+    platform: 'bilibili',
+    id: 'https://www.bilibili.com/video/BV1zzzzzzzzz?p=1',
+  })
   assert.equal(r.ok, true)
   assert.equal(r.queued, true)
-  await new Promise((resolve,reject)=>{
-    const deadline=Date.now()+3000
+  await new Promise((resolve, reject) => {
+    const deadline = Date.now() + 3000
     function delivered() {
       if (env.sentVoices.length) return resolve()
-      if (Date.now()>deadline) return reject(Error('后台未投递语音'))
-      setTimeout(delivered,10)
+      if (Date.now() > deadline) return reject(Error('后台未投递语音'))
+      setTimeout(delivered, 10)
     }
     delivered()
   })
@@ -421,7 +527,10 @@ test('rule：用户自定义提示词里的 {{变量}} 也会被替换', () => {
     prompt: '来源={{source}} 搜={{searchTool}} 放={{sendTool}} 每平台={{perLimit}}条',
   })
   const text = env.rules[0]('social')
-  assert.equal(text, '来源=仅网易云 搜=shangxue_playmusic_search 放=shangxue_playmusic_sendsong 每平台=5条')
+  assert.equal(
+    text,
+    '来源=仅网易云 搜=shangxue_playmusic_search 放=shangxue_playmusic_sendsong 每平台=5条',
+  )
 })
 
 test('/status 路由：返回 ffmpeg 探测、来源与分钟换算', async () => {
@@ -443,10 +552,12 @@ test('targetMinutes：分钟滑块 4~30 夹取，默认 10（=600 秒）', async
   const low = makeEnv({ targetMinutes: 1 })
   assert.equal((await low.routes.get('/status')()).targetSec, 240, '低于 4 分钟夹到 4 = 240 秒')
   const high = makeEnv({ targetMinutes: 99 })
-  assert.equal((await high.routes.get('/status')()).targetSec, 1800, '高于 30 分钟夹到 30 = 1800 秒')
+  assert.equal(
+    (await high.routes.get('/status')()).targetSec,
+    1800,
+    '高于 30 分钟夹到 30 = 1800 秒',
+  )
 })
-
-
 
 test('proxy：留空时走直连 + 内置 apifox 并行', async () => {
   const realFetch = globalThis.fetch
@@ -455,7 +566,14 @@ test('proxy：留空时走直连 + 内置 apifox 并行', async () => {
     hits.push({ url: String(url), target: targetOf(url, init) })
     return jsonResponse({
       code: 0,
-      data: [{ bvid: 'BV1zzzzzzzzz', video: { title: '多幸运 原唱' }, stat: { duration: '04:12', video: 100 }, owner: { name: 'UP' } }],
+      data: [
+        {
+          bvid: 'BV1zzzzzzzzz',
+          video: { title: '多幸运 原唱' },
+          stat: { duration: '04:12', video: 100 },
+          owner: { name: 'UP' },
+        },
+      ],
     })
   }
   try {
@@ -467,31 +585,51 @@ test('proxy：留空时走直连 + 内置 apifox 并行', async () => {
       hits.some((h) => h.url === APIFOX_PROXY && h.target.startsWith('https://api.xingzhige.com/')),
       '应有 apifox 代理请求',
     )
-    assert.ok(hits.some((h) => h.url.startsWith('https://api.xingzhige.com/')), '应有直连请求')
+    assert.ok(
+      hits.some((h) => h.url.startsWith('https://api.xingzhige.com/')),
+      '应有直连请求',
+    )
   } finally {
     globalThis.fetch = realFetch
   }
 })
 
-
-
-// ---------------- 单独的点歌指令 /music ----------------
-
 test('指令：默认 /music 命中缓存时发提示+语音条并接管消息', async () => {
   const env = makeEnv({ source: 'bilibili', commandEnabled: true })
-  // 预置缓存（默认 targetMinutes=10 → 600 秒）
+
   const key = cacheKey({ platform: 'bilibili', key: 'BV1zzzzzzzzz', targetSec: 600, startSec: 0 })
   const { writeFileSync, mkdirSync } = await import('node:fs')
   writeFileSync(env.exported._cache.pathFor(key), Buffer.from('fakemp3'))
-  // 搜索返回一条候选，让指令挑中它
+
   const realFetch = globalThis.fetch
   globalThis.fetch = async () =>
-    new Response(JSON.stringify({ code: 0, data: [{ bvid: 'BV1zzzzzzzzz', video: { title: '多幸运 原唱' }, stat: { duration: '04:12', video: 100 }, owner: { name: 'UP' } }] }))
+    new Response(
+      JSON.stringify({
+        code: 0,
+        data: [
+          {
+            bvid: 'BV1zzzzzzzzz',
+            video: { title: '多幸运 原唱' },
+            stat: { duration: '04:12', video: 100 },
+            owner: { name: 'UP' },
+          },
+        ],
+      }),
+    )
   try {
-    const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, groupId: GROUP, text: '/music 多幸运' })
+    const claimed = await env.feedMessage({
+      kind: 'group',
+      chatId: `group:${GROUP}`,
+      userId: OTHER,
+      groupId: GROUP,
+      text: '/music 多幸运',
+    })
     assert.equal(claimed, true, '应接管消息')
     assert.equal(env.sentVoices.length, 1, '发了一条语音条')
-    assert.ok(env.sentTexts.some((t) => /正在找《多幸运》/.test(t.text)), '应有「去找…稍等」提示')
+    assert.ok(
+      env.sentTexts.some((t) => /正在找《多幸运》/.test(t.text)),
+      '应有「去找…稍等」提示',
+    )
   } finally {
     globalThis.fetch = realFetch
   }
@@ -499,7 +637,12 @@ test('指令：默认 /music 命中缓存时发提示+语音条并接管消息',
 
 test('指令：/指令名 后面空歌名时只回用法，不搜不下', async () => {
   const env = makeEnv({ commandEnabled: true })
-  const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/music' })
+  const claimed = await env.feedMessage({
+    kind: 'group',
+    chatId: `group:${GROUP}`,
+    userId: OTHER,
+    text: '/music',
+  })
   assert.equal(claimed, true)
   assert.ok(env.sentTexts.some((t) => /点歌用法/.test(t.text)))
   assert.equal(env.sentVoices.length, 0)
@@ -507,26 +650,46 @@ test('指令：/指令名 后面空歌名时只回用法，不搜不下', async 
 
 test('指令：不是 /music 的消息不接管', async () => {
   const env = makeEnv({ commandEnabled: true })
-  const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '点歌 多幸运' })
+  const claimed = await env.feedMessage({
+    kind: 'group',
+    chatId: `group:${GROUP}`,
+    userId: OTHER,
+    text: '点歌 多幸运',
+  })
   assert.equal(claimed, false, '不带斜杠的不由指令接管（交给 AI 工具）')
 })
 
 test('指令：关掉「注册单独的点歌指令」后不接管', async () => {
   const env = makeEnv({})
-  const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/music 多幸运' })
+  const claimed = await env.feedMessage({
+    kind: 'group',
+    chatId: `group:${GROUP}`,
+    userId: OTHER,
+    text: '/music 多幸运',
+  })
   assert.equal(claimed, false)
 })
 
 test('指令：自定义指令名生效（/dian 歌名）', async () => {
   const env = makeEnv({ commandName: 'dian', commandEnabled: true })
-  const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/dian' })
+  const claimed = await env.feedMessage({
+    kind: 'group',
+    chatId: `group:${GROUP}`,
+    userId: OTHER,
+    text: '/dian',
+  })
   assert.equal(claimed, true, '自定义名 /dian 应命中')
   assert.ok(env.sentTexts.some((t) => /点歌用法/.test(t.text)))
 })
 
 test('指令：ownerOnly 打开时非主人用 /music 不接管', async () => {
   const env = makeEnv({ ownerOnly: true, commandEnabled: true })
-  const claimed = await env.feedMessage({ kind: 'group', chatId: `group:${GROUP}`, userId: OTHER, text: '/music 多幸运' })
+  const claimed = await env.feedMessage({
+    kind: 'group',
+    chatId: `group:${GROUP}`,
+    userId: OTHER,
+    text: '/music 多幸运',
+  })
   assert.equal(claimed, false)
 })
 
@@ -547,18 +710,21 @@ test('默认提示词：只点原唱、含工具名与判断维度', () => {
   assert.match(text, /时长、发布者、标题/, '应含原唱判断维度')
 })
 
-test('双通道下载丢弃 HTML，只落盘有效媒体', async t => {
+test('双通道下载丢弃 HTML，只落盘有效媒体', async (t) => {
   const { downloadTo } = await import('../lib/providers/bilibili.js')
   const { readFileSync, readdirSync, rmSync } = await import('node:fs')
   const dir = mkdtempSync(join(tmpdir(), 'playmusic-race-'))
   const original = globalThis.fetch
-  t.after(() => { globalThis.fetch = original; rmSync(dir, { recursive: true, force: true }) })
+  t.after(() => {
+    globalThis.fetch = original
+    rmSync(dir, { recursive: true, force: true })
+  })
   const bytes = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(64, 1)])
   const calls = []
   globalThis.fetch = async (url, init) => {
     calls.push(url)
     if (init.method === 'POST') {
-      await new Promise(resolve => setTimeout(resolve, 10))
+      await new Promise((resolve) => setTimeout(resolve, 10))
       return new Response(bytes)
     }
     return new Response('<html>not an audio file</html>')
@@ -575,7 +741,7 @@ test('点歌缓存按数量、大小和最近使用时间淘汰，未完成文�
   const root = mkdtempSync(join(tmpdir(), 'playmusic-limit-'))
   try {
     const cache = new PlayCache(root, 6, 2)
-    const keys = ['1', '2', '3'].map(n => n.repeat(32))
+    const keys = ['1', '2', '3'].map((n) => n.repeat(32))
     for (const [i, key] of keys.entries()) {
       const work = join(root, 'rendering')
       writeFileSync(work, 'mp3')
@@ -591,5 +757,7 @@ test('点歌缓存按数量、大小和最近使用时间淘汰，未完成文�
     assert.equal(existsSync(cache.pathFor(keys[1])), false)
     writeFileSync(join(root, 'large'), '1234567')
     assert.equal(cache.publish(keys[0], join(root, 'large')), null)
-  } finally { rmSync(root, { recursive: true, force: true }) }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

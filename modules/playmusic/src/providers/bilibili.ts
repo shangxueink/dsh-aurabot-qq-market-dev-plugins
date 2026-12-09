@@ -1,13 +1,11 @@
-// 哔哩哔哩：走星之阁第三方接口，不碰 B 站官方 API / wbi 签名。
-
 import { EmptyResponseError, fetchRace } from '../utils/fetch-race.js'
 
-const SEARCH_API = process.env.PLAYMUSIC_BILI_SEARCH_API || 'https://api.xingzhige.com/API/b_search/'
+const SEARCH_API =
+  process.env.PLAYMUSIC_BILI_SEARCH_API || 'https://api.xingzhige.com/API/b_search/'
 const PARSE_API = process.env.PLAYMUSIC_BILI_PARSE_API || 'https://api.xingzhige.com/API/b_parse/'
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
 
-/** 想往前排的关键词（录音棚、无损等优质音源）。 */
 const PREFER = (
   process.env.PLAYMUSIC_KEYWORDS || '录音棚,无损,Hi-Res,HiRes,母带,原唱,官方,完整版,MV'
 )
@@ -15,27 +13,34 @@ const PREFER = (
   .map((s) => s.trim())
   .filter(Boolean)
 
-/** 明显不是原唱 / 不适合当点歌的，直接排除。 */
 export const DENY = [
-  '翻唱', 'cover', '鬼畜', '伴奏', '纯音乐', '教学', '吉他弹唱', '钢琴曲',
-  'DJ版', 'dj版', 'remix', '慢摇', '串烧', '消音', '升降调',
+  '翻唱',
+  'cover',
+  '鬼畜',
+  '伴奏',
+  '纯音乐',
+  '教学',
+  '吉他弹唱',
+  '钢琴曲',
+  'DJ版',
+  'dj版',
+  'remix',
+  '慢摇',
+  '串烧',
+  '消音',
+  '升降调',
 ]
-/** 扣分但不排除（合集 / 切片之类偶尔也能用）。 */
+
 const PENALTY = ['剪辑', '片段', '直播', 'reaction', '混剪', '合辑', '歌单']
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** 从可能是 HTML 错误页的响应里抠出 JSON：找第一个 '{' 起再 parse。 */
 function parseLoose(text: string): any {
   const start = text.indexOf('{')
   if (start < 0) throw new Error(`接口返回的不是 JSON：${text.slice(0, 80)}`)
   return JSON.parse(text.slice(start))
 }
 
-/**
- * 直连 + 代理并行取 JSON，失败重试退避。
- * requireData=true 时，把「code!=0 / data 为空」也当作失败，让另一条通道继续。
- */
 export async function fetchJson(
   url: string,
   {
@@ -82,7 +87,6 @@ const norm = (s: any) =>
     .toLowerCase()
     .replace(/[\s\-_·・,，.。!！?？'"“”‘’()（）【】\[\]《》<>|/\\+~`]/g, '')
 
-/** "04:12" / "12:03" / 252 → 秒（兼容两种 duration 格式）。 */
 export function toSeconds(value: any): number {
   if (typeof value === 'number' && Number.isFinite(value)) return Math.round(value)
   const text = String(value || '').trim()
@@ -102,7 +106,10 @@ export interface BiliCandidate {
   score: number
 }
 
-export function scoreCandidate(item: { title: string; duration: number; play: number }, song: string): number {
+export function scoreCandidate(
+  item: { title: string; duration: number; play: number },
+  song: string,
+): number {
   const title = String(item.title || '')
   const lower = title.toLowerCase()
   const dur = item.duration
@@ -119,13 +126,11 @@ export function scoreCandidate(item: { title: string; duration: number; play: nu
 }
 
 export interface SearchOptions {
-  /** 最多返回多少条（默认 5） */
   limit?: number
-  /** 代理地址；留空用内置 apifox，填 'direct' 只直连。 */
+
   proxy?: string
 }
 
-/** 搜原唱候选项，已按打分排序、去掉明显的翻唱/伴奏，且标题匹配歌名的优先。 */
 export async function searchBili(song: string, opts: SearchOptions = {}): Promise<BiliCandidate[]> {
   const base = String(song || '').trim()
   if (!base) return []
@@ -135,7 +140,13 @@ export async function searchBili(song: string, opts: SearchOptions = {}): Promis
   const data = await fetchJson(url, { proxy, requireData: true, retries: 2 }).catch(() => null)
   if (!Array.isArray(data?.data)) return []
   const seen = new Set<string>()
-  const items: Array<{ bvid: string; title: string; duration: number; author: string; play: number }> = []
+  const items: Array<{
+    bvid: string
+    title: string
+    duration: number
+    author: string
+    play: number
+  }> = []
   for (const row of data.data) {
     const bvid = String(row?.bvid || '').trim()
     if (!bvid || seen.has(bvid)) continue
@@ -143,7 +154,13 @@ export async function searchBili(song: string, opts: SearchOptions = {}): Promis
     const duration = toSeconds(row?.stat?.duration)
     if (!title || duration <= 0) continue
     seen.add(bvid)
-    items.push({ bvid, title, duration, author: row?.owner?.name || '', play: Number(row?.stat?.video || 0) })
+    items.push({
+      bvid,
+      title,
+      duration,
+      author: row?.owner?.name || '',
+      play: Number(row?.stat?.video || 0),
+    })
   }
   const usable = items
     .filter((it) => !DENY.some((w) => it.title.toLowerCase().includes(w.toLowerCase())))
@@ -156,11 +173,14 @@ export async function searchBili(song: string, opts: SearchOptions = {}): Promis
   return result.slice(0, limit)
 }
 
-/** 解析某 BV 号的直链。直链有时效，拿到要尽快下载。 */
-export async function resolveBili(bvid: string, { proxy }: { proxy?: string } = {}): Promise<{ url: string; title: string }> {
+export async function resolveBili(
+  bvid: string,
+  { proxy }: { proxy?: string } = {},
+): Promise<{ url: string; title: string }> {
   const url = `${PARSE_API}?${new URLSearchParams({ url: `https://www.bilibili.com/video/${bvid}` })}`
   const data = await fetchJson(url, { proxy })
-  if (Number(data?.code ?? -1) !== 0) throw new Error(`解析失败 code=${data?.code} ${data?.msg || ''}`)
+  if (Number(data?.code ?? -1) !== 0)
+    throw new Error(`解析失败 code=${data?.code} ${data?.msg || ''}`)
   const video = data?.data?.video || {}
   const directUrl = String(video.url || '').trim()
   if (!/^https?:\/\//i.test(directUrl)) throw new Error('解析没拿到可播放地址')
@@ -170,9 +190,16 @@ export async function resolveBili(bvid: string, { proxy }: { proxy?: string } = 
 function mediaHeader(bytes: Uint8Array) {
   const head = Buffer.from(bytes.subarray(0, 16))
   const text = head.toString('latin1')
-  return text.startsWith('ID3') || text.startsWith('fLaC') || text.startsWith('OggS') ||
-    text.startsWith('RIFF') || text.slice(4, 8) === 'ftyp' || text.startsWith('FLV') ||
-    (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) || head.subarray(0, 4).toString('hex') === '1a45dfa3'
+  return (
+    text.startsWith('ID3') ||
+    text.startsWith('fLaC') ||
+    text.startsWith('OggS') ||
+    text.startsWith('RIFF') ||
+    text.slice(4, 8) === 'ftyp' ||
+    text.startsWith('FLV') ||
+    (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) ||
+    head.subarray(0, 4).toString('hex') === '1a45dfa3'
+  )
 }
 
 export async function downloadTo(url: string, dest: string): Promise<string> {
@@ -188,21 +215,35 @@ export async function downloadTo(url: string, dest: string): Promise<string> {
   async function download(channel: 'direct' | 'proxy') {
     const file = dest + '.' + randomUUID() + '.part'
     try {
-      const response = await fetchRace(url, { headers: { 'user-agent': UA, referer: 'https://www.bilibili.com/' }, signal: stop.signal },
-        { channels: [channel], timeoutMs: 300000, readBody: false })
+      const response = await fetchRace(
+        url,
+        {
+          headers: { 'user-agent': UA, referer: 'https://www.bilibili.com/' },
+          signal: stop.signal,
+        },
+        { channels: [channel], timeoutMs: 300000, readBody: false },
+      )
       if (!response.body) throw Error('下载没有返回内容')
       let length = 0
       let header = Buffer.alloc(0)
-      const check = new Transform({ transform(chunk: Buffer, _enc, done) {
-        length += chunk.length
-        if (length > limit) return done(Error('媒体文件超过 400 MiB'))
-        if (header.length < 16) {
-          header = Buffer.concat([header, chunk.subarray(0, 16 - header.length)])
-          if (header.length === 16 && !mediaHeader(header)) return done(Error('响应并非音频或视频'))
-        }
-        done(null, chunk)
-      } })
-      await pipeline(response.body as unknown as AsyncIterable<Uint8Array>, check, createWriteStream(file, { flags: 'wx' }), { signal: stop.signal })
+      const check = new Transform({
+        transform(chunk: Buffer, _enc, done) {
+          length += chunk.length
+          if (length > limit) return done(Error('媒体文件超过 400 MiB'))
+          if (header.length < 16) {
+            header = Buffer.concat([header, chunk.subarray(0, 16 - header.length)])
+            if (header.length === 16 && !mediaHeader(header))
+              return done(Error('响应并非音频或视频'))
+          }
+          done(null, chunk)
+        },
+      })
+      await pipeline(
+        response.body as unknown as AsyncIterable<Uint8Array>,
+        check,
+        createWriteStream(file, { flags: 'wx' }),
+        { signal: stop.signal },
+      )
       if (length < 16) throw Error('媒体内容不完整')
       return file
     } catch (error) {

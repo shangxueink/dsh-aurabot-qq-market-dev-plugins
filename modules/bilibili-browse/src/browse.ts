@@ -4,7 +4,6 @@ import type { Journal, Entry } from './journal.js'
 import type { sharing } from './share.js'
 import { Library, link } from './video.js'
 
-// 后台模型既可能返回纯文本，也可能沿用聊天的多气泡回复格式。
 function backgroundText(ctx: Ctx, response: string) {
   if (!/<message(?:\s|\/?>)/i.test(response)) return response.trim()
   type Node = ReturnType<Ctx['h']['parse']>[number]

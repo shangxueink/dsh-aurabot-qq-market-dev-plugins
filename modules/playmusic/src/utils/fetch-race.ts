@@ -1,9 +1,3 @@
-// 直连 + 代理并行竞速的 fetch：一个文件、零依赖，可整文件复制到别的插件。
-//   const res = await fetchRace('https://api.example.com/x')
-// 默认代理是 apifox 的 POST 包装（api-u 放目标地址）；非 apifox 地址按前缀代理拼。
-// 只有「2xx + 内容非空 + validate 通过」才算成功，另一条通道随即中止。
-
-/** apifox 的 Web 代理入口（POST 包装）。 */
 export const APIFOX_PROXY = 'https://web-proxy.apifox.cn/api/v1/request'
 
 const DEFAULT_UA =
@@ -13,7 +7,6 @@ const OFF_WORDS = new Set(['direct', 'off', 'none', 'no', '关闭', '关'])
 
 export type Channel = 'direct' | 'proxy'
 
-/** 「内容为空 / 校验没通过」这类失败：换一条通道可能就好了。 */
 export class EmptyResponseError extends Error {
   constructor(message: string) {
     super(message)
@@ -27,7 +20,6 @@ export interface ProxyConfig {
   endpoint: string
 }
 
-/** 把「代理配置字符串」翻译成实际要走的通道。 */
 export function resolveProxy(proxy?: string): ProxyConfig {
   const raw = String(proxy == null ? '' : proxy).trim()
   if (raw && OFF_WORDS.has(raw.toLowerCase())) {
@@ -41,24 +33,19 @@ export function resolveProxy(proxy?: string): ProxyConfig {
 }
 
 export interface RaceOptions {
-  /** 代理地址。留空 = 内置 apifox；'direct'/'off' = 只直连；其它地址 = 自定义代理。 */
   proxy?: string
-  /** 单通道超时（毫秒），默认 8000。 */
+
   timeoutMs?: number
-  /** 只跑指定通道，默认按 proxy 配置决定（一般是两条都跑）。 */
+
   channels?: Channel[]
-  /** 业务级校验：返回 false 表示这条响应不可用，继续等另一条。会强制读取响应体。 */
+
   validate?: (response: Response) => boolean | Promise<boolean>
-  /** 是否把响应体读进内存（默认 true）。置 false 时只保证 2xx，交由调用方自己读。 */
+
   readBody?: boolean
-  /** 调试日志（可选）。 */
+
   debug?: (message: string, detail?: unknown) => void
 }
 
-/**
- * 直连 / 代理并行竞速，返回第一个「可用」的响应。
- * 拿到的是标准 Response，可以照常 .text() / .json() / .arrayBuffer()。
- */
 export async function fetchRace(
   url: string | URL,
   init: RequestInit = {},
@@ -78,7 +65,16 @@ export async function fetchRace(
     return await new Promise<Response>((resolve, reject) => {
       let pending = channels.length
       channels.forEach((channel, index) => {
-        requestChannel(target, init, channel, config, timeoutMs, controllers[index].signal, options, readBody)
+        requestChannel(
+          target,
+          init,
+          channel,
+          config,
+          timeoutMs,
+          controllers[index].signal,
+          options,
+          readBody,
+        )
           .then((response) => {
             if (winner >= 0) return
             winner = index
@@ -96,7 +92,11 @@ export async function fetchRace(
             pending -= 1
             if (pending === 0 && winner < 0) {
               const message = `所有通道都失败（${failures.join('；')}）`
-              reject(emptyCount === channels.length ? new EmptyResponseError(message) : new Error(message))
+              reject(
+                emptyCount === channels.length
+                  ? new EmptyResponseError(message)
+                  : new Error(message),
+              )
             }
           })
       })
@@ -106,11 +106,6 @@ export async function fetchRace(
   }
 }
 
-/**
- * 同时跑多个异步任务，返回第一个「被 accept 判定为可用」的结果。
- * - accept 默认：不为 null/undefined；数组非空；字符串非空白。
- * - 单个任务抛错不会中断其它任务；全部失败时抛最后一个错误。
- */
 export async function raceFirst<T>(
   tasks: Array<() => Promise<T>>,
   accept?: (value: T) => boolean,
@@ -148,7 +143,6 @@ export async function raceFirst<T>(
   })
 }
 
-/** 透明前缀代理：<proxy>/<原始完整 URL>。proxy 留空时返回原地址。 */
 export function prefixUrl(proxy: string | undefined, originalUrl: string): string {
   const value = String(proxy || '').trim()
   if (!value) return originalUrl
@@ -165,7 +159,10 @@ async function requestChannel(
   options: RaceOptions,
   readBody: boolean,
 ): Promise<Response> {
-  const signal = combineSignals(init.signal ? AbortSignal.any([outerSignal, init.signal]) : outerSignal, timeoutMs)
+  const signal = combineSignals(
+    init.signal ? AbortSignal.any([outerSignal, init.signal]) : outerSignal,
+    timeoutMs,
+  )
   let response: Response
 
   if (channel === 'proxy' && config.kind === 'apifox') {

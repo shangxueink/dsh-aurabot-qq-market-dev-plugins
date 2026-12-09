@@ -1,25 +1,40 @@
 import { randomUUID } from 'node:crypto'
 import { basename } from 'node:path'
-import { h, roomKey, Schema, type Ctx, type Element, type Session, type Target } from '@aurabot/plugin-api'
+import {
+  h,
+  roomKey,
+  Schema,
+  type Ctx,
+  type Element,
+  type Session,
+  type Target,
+} from '@aurabot/plugin-api'
 import { TicketStore, submitterKey } from './tickets/store.js'
 import { sniffMedia } from './media/media.js'
 import { dayRange } from './utils/time.js'
 import type { Ticket, TicketMedia } from './tickets/types.js'
 
 export const name = '转告主人反馈'
-export const usage = '先在全局设置中为机器人绑定主人。用户在群聊或私聊发送 `/反馈 内容` 即可提交工单；主人在同一机器人的私聊中处理，回复会送回原会话。'
+export const usage =
+  '先在全局设置中为机器人绑定主人。用户在群聊或私聊发送 `/反馈 内容` 即可提交工单；主人在同一机器人的私聊中处理，回复会送回原会话。'
 export const config = Schema.object({
   privateEnabled: Schema.boolean().default(true).title('接受私聊反馈'),
   ownerPrivateEnabled: Schema.boolean().default(false).title('接受主人私聊测试'),
   forwardMode: Schema.union([
-    Schema.const('natural-sign').description('附发起人署名'), Schema.const('natural').description('不附署名'),
-  ]).default('natural-sign').title('转发署名'),
+    Schema.const('natural-sign').description('附发起人署名'),
+    Schema.const('natural').description('不附署名'),
+  ])
+    .default('natural-sign')
+    .title('转发署名'),
   perUserPerDay: Schema.natural().min(1).max(10).default(2).title('每人每日上限'),
 })
 const sameAccount = (a: Target, b: Target) => a.platform === b.platform && a.botId === b.botId
 const mediaKinds = new Set(['image', 'file', 'voice', 'video'])
 const maxAttachment = 8 * 1024 * 1024
-type Inbound = Pick<Session, 'target' | 'userId' | 'userName' | 'messageId' | 'content' | 'elements'>
+type Inbound = Pick<
+  Session,
+  'target' | 'userId' | 'userName' | 'messageId' | 'content' | 'elements'
+>
 
 export function apply(ctx: Ctx) {
   const store = new TicketStore({ dir: ctx.dataDir('tickets-v2') })
@@ -34,13 +49,18 @@ export function apply(ctx: Ctx) {
   const pending = new Set<string>()
   const key = (target: Target, user: string) => JSON.stringify([roomKey(target), user])
   const ownerOf = (t: Target) => {
-    const owners: { platform: string; userId: string; botId?: string }[] = ctx.root.config.owners || []
+    const owners: { platform: string; userId: string; botId?: string }[] =
+      ctx.root.config.owners || []
     return (
       owners.find((o) => o.platform === t.platform && o.botId === t.botId) ||
       owners.find((o) => o.platform === t.platform && !o.botId)
     )
   }
-  const isOwner = (t: Target) => t.type === 'private' && (ctx.services.get('identity-directory')?.level({kind:'user', id:String(t.id), platform:t.platform, botId:t.botId}) >= 4)
+  const isOwner = (t: Target) =>
+    t.type === 'private' &&
+    ctx.services
+      .get('identity-directory')
+      ?.level({ kind: 'user', id: String(t.id), platform: t.platform, botId: t.botId }) >= 4
   const accepts = (t: Target) =>
     t.type !== 'private' ||
     (isOwner(t) ? ctx.config.ownerPrivateEnabled === true : ctx.config.privateEnabled !== false)
@@ -65,7 +85,8 @@ export function apply(ctx: Ctx) {
   async function submit(msg: Inbound, summary: string) {
     const t = msg.target
     const owner = ownerOf(t)
-    if (!owner || !accepts(t)) return { ok: false, message: '请检查此机器人的主人绑定和私聊反馈设置' }
+    if (!owner || !accepts(t))
+      return { ok: false, message: '请检查此机器人的主人绑定和私聊反馈设置' }
     if (!summary.trim()) return { ok: false, message: '请填写反馈内容' }
     const user = submitterKey(t, msg.userId)
     const { start, end } = dayRange()
@@ -107,7 +128,9 @@ export function apply(ctx: Ctx) {
       })
       for (const b of blobs) if (!store.saveMedia(b.bytes, b.file)) throw new Error('附件未能保存')
       const sign =
-        ctx.config.forwardMode === 'natural' ? '' : '\n' + ticket.nickname + ' · ' + t.platform + ' / ' + t.id
+        ctx.config.forwardMode === 'natural'
+          ? ''
+          : '\n' + ticket.nickname + ' · ' + t.platform + ' / ' + t.id
       const receipt = await deliver({ ...t, type: 'private', id: owner.userId }, [
         h.text('#' + ticket.id + ' ' + ticket.summary + sign),
         ...attachments,
@@ -124,7 +147,9 @@ export function apply(ctx: Ctx) {
   ctx
     .command('反馈 <内容:text>')
     .description('把本条消息作为工单转告本机器人的主人')
-    .action(async ({ session, rawArgs: args }) => session.send((await submit(session, args)).message))
+    .action(async ({ session, rawArgs: args }) =>
+      session.send((await submit(session, args)).message),
+    )
   ctx.tool(({ target, sessionId }) => {
     if (!target) return []
     const actor = () => {
@@ -241,7 +266,8 @@ export function apply(ctx: Ctx) {
   })
   ctx.server.post('/set-limit', async (req) => {
     const n = Number((await ctx.server.body(req)).perUserPerDay)
-    if (!Number.isInteger(n) || n < 1 || n > 10) return { ok: false, message: '请输入 1 至 10 的整数' }
+    if (!Number.isInteger(n) || n < 1 || n > 10)
+      return { ok: false, message: '请输入 1 至 10 的整数' }
     ctx.updateConfig({ perUserPerDay: n })
     return { ok: true, perUserPerDay: n }
   })

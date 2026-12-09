@@ -15,16 +15,19 @@ interface Navigation {
 
 const apiOrigin = 'https://api.bilibili.com'
 const mix = [
-  46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39,
-  12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63,
-  57, 62, 11, 36, 20, 34, 44, 52,
+  46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28,
+  14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54,
+  21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
 ]
 
 function signed(query: Query, key: string) {
   const values: Query = { ...query, wts: Math.floor(Date.now() / 1000) }
   const encoded = Object.keys(values)
     .sort()
-    .map((k) => encodeURIComponent(k) + '=' + encodeURIComponent(String(values[k]).replace(/[!'()*]/g, '')))
+    .map(
+      (k) =>
+        encodeURIComponent(k) + '=' + encodeURIComponent(String(values[k]).replace(/[!'()*]/g, '')),
+    )
     .join('&')
   return (
     encoded +
@@ -112,9 +115,12 @@ export class Client {
   }
   private unwrap<T>(body: Envelope<T>) {
     if (body.code !== 0)
-      throw Object.assign(Error('B 站返回 ' + body.code + ' ' + String(body.message || '').slice(0, 120)), {
-        code: body.code,
-      })
+      throw Object.assign(
+        Error('B 站返回 ' + body.code + ' ' + String(body.message || '').slice(0, 120)),
+        {
+          code: body.code,
+        },
+      )
     return body.data
   }
 }

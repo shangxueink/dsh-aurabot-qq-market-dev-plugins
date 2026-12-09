@@ -16,18 +16,32 @@ export const usage =
   '为每个机器人单独设置兴趣，选择分享目的地后即可自动推送。引用一条分享，或询问最近分享的视频，机器人可以查到该会话里的 BV 号、简介和热评。群和频道分享须经主人审批。'
 export const configSections = [
   { title: '账号', fields: ['cookie'] },
-  { title: '浏览节奏', fields: ['autoBrowse', 'intervalHours', 'maxRunsPerDay', 'perRun', 'offpeak'] },
-  { title: '选片与画面', fields: ['minViews', 'maxAgeDays', 'vision', 'visionFrames', 'shotLibrary'] },
+  {
+    title: '浏览节奏',
+    fields: ['autoBrowse', 'intervalHours', 'maxRunsPerDay', 'perRun', 'offpeak'],
+  },
+  {
+    title: '选片与画面',
+    fields: ['minViews', 'maxAgeDays', 'vision', 'visionFrames', 'shotLibrary'],
+  },
   {
     title: '分享与审批',
-    fields: ['destinations', 'shareLimit', 'pendingHours', 'queueLimit', 'shareHistory', 'autoContext'],
+    fields: [
+      'destinations',
+      'shareLimit',
+      'pendingHours',
+      'queueLimit',
+      'shareHistory',
+      'autoContext',
+    ],
   },
 ]
 const settings = configSections.flatMap((section) => section.fields)
 export function apply(ctx: Ctx) {
   const api = new Client(
     () => String(ctx.config.cookie || ''),
-    (url, init) => ctx.scope.run((signal) => fetch(url, { ...init, signal }), init?.signal ?? undefined),
+    (url, init) =>
+      ctx.scope.run((signal) => fetch(url, { ...init, signal }), init?.signal ?? undefined),
   )
   const videos = new Library(api)
   const online = () => ctx.bots.list().filter((b) => b.status === 'online' && b.selfId)
@@ -37,7 +51,8 @@ export function apply(ctx: Ctx) {
     const bot = ctx.bots.get(t.botId, t.platform)
     return bot?.status === 'online' ? bot.selfId : undefined
   }
-  const active = () => ctx.scope.isActive && ctx.root.config.enabled !== false && !ctx.get('bilibili')
+  const active = () =>
+    ctx.scope.isActive && ctx.root.config.enabled !== false && !ctx.get('bilibili')
   const dirs = (...parts: string[]) => ctx.dataDir(...parts)
   const archive = dirs('legacy')
   const known = new Map<string, ReturnType<typeof open>>()
@@ -88,7 +103,7 @@ export function apply(ctx: Ctx) {
     if (!result.journal.data.migrated && existsSync(archive)) {
       const info = new Journal(dirs('migration.json')).data
       const old = new Journal(legacyFile)
-      // Only delivery receipts identify which bot shared a legacy video. Never guess from the bots currently online.
+
       adoptLegacy(
         result.journal,
         old,
@@ -102,7 +117,8 @@ export function apply(ctx: Ctx) {
   }
   function accounts() {
     const list = new Map<string, Account>()
-    for (const bot of online()) list.set(accountKey(bot), { platform: bot.platform, selfId: bot.selfId })
+    for (const bot of online())
+      list.set(accountKey(bot), { platform: bot.platform, selfId: bot.selfId })
     for (const name of readdirSync(dirs())) {
       if (!/^account-[a-f0-9]{64}\.json$/.test(name)) continue
       const a = new Journal(dirs(name)).data.account
@@ -118,7 +134,9 @@ export function apply(ctx: Ctx) {
     archiveLegacy(old, archive)
     const saved = ctx.root.config.ext?.[ctx.id] || {}
     const patch = Object.fromEntries(
-      settings.filter((key) => key !== 'cookie' && key in prior && !(key in saved)).map((key) => [key, prior[key]]),
+      settings
+        .filter((key) => key !== 'cookie' && key in prior && !(key in saved))
+        .map((key) => [key, prior[key]]),
     )
     marker.data.interests = Array.isArray(prior.keywords)
       ? prior.keywords.filter((k) => typeof k === 'string')
@@ -149,7 +167,11 @@ export function apply(ctx: Ctx) {
   })
   ctx.on('chat/quote-source', ({ target, selfId, messageId }) =>
     selfId && ctx.scope.isActive
-      ? profile({ platform: target.platform, selfId }).journal.quoteSource(target, selfId, messageId)
+      ? profile({ platform: target.platform, selfId }).journal.quoteSource(
+          target,
+          selfId,
+          messageId,
+        )
       : undefined,
   )
   ctx.prompt(({ target }) => {
@@ -176,7 +198,8 @@ export function apply(ctx: Ctx) {
       target.type === 'private' &&
       ctx.services
         .get('identity-directory')
-        ?.level({ kind: 'user', id: target.id, platform: target.platform, botId: target.botId }) >= 4
+        ?.level({ kind: 'user', id: target.id, platform: target.platform, botId: target.botId }) >=
+        4
     if (owner) {
       const watched = journal.data.history.find(
         (v) =>
@@ -237,7 +260,11 @@ export function apply(ctx: Ctx) {
             (v) => v.public !== false && v.bvid === item.bvid && v.at === item.at,
           )
           journal.recordDelivery(target, selfId, receipt, { ...viewed, ...item }, ctx.text.sent)
-          return { ok: true, source: item.preview ? '进度条预览帧' : '视频截帧', second: item.second }
+          return {
+            ok: true,
+            source: item.preview ? '进度条预览帧' : '视频截帧',
+            second: item.second,
+          }
         },
       })
     return tools
@@ -295,7 +322,9 @@ export function apply(ctx: Ctx) {
       body.interests.some((v) => typeof v !== 'string' || v.length > 80)
     )
       throw Error('最多 50 个兴趣，每个不超过 80 字')
-    journal.data.interests = [...new Set<string>(body.interests.map((v) => v.trim()).filter(Boolean))]
+    journal.data.interests = [
+      ...new Set<string>(body.interests.map((v) => v.trim()).filter(Boolean)),
+    ]
     journal.save()
     return { ok: true }
   })

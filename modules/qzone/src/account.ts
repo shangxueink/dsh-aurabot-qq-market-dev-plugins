@@ -16,7 +16,12 @@ export interface Account {
   save<T>(key: string, value: T): void
 }
 
-export function account(ctx: Ctx, bot: Bot, settings: () => Config, active: () => boolean): Account {
+export function account(
+  ctx: Ctx,
+  bot: Bot,
+  settings: () => Config,
+  active: () => boolean,
+): Account {
   const selfId = bot.selfId
   const key = createHash('sha256')
     .update(JSON.stringify([bot.id, selfId]))

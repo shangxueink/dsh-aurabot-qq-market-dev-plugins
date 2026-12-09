@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import type { Ticket, TicketMedia } from './types.js'
 
 export interface TicketStoreOptions {
-  /** 模块的工单目录。 */
   dir: string
 }
 
@@ -11,9 +10,11 @@ function safeMkdir(p: string): void {
   if (!existsSync(p)) mkdirSync(p, { recursive: true })
 }
 
-/** 把任意文本转义成 md 里安全的一行（去掉换行，避免撑破表格）。 */
 function oneLine(s: string): string {
-  return String(s == null ? '' : s).replace(/\r?\n+/g, ' ').replace(/\|/g, '\\|').trim()
+  return String(s == null ? '' : s)
+    .replace(/\r?\n+/g, ' ')
+    .replace(/\|/g, '\\|')
+    .trim()
 }
 
 function kindLabel(kind: string): string {
@@ -31,7 +32,8 @@ function statusLabel(status: Ticket['status']): string {
   return '🟡 待处理'
 }
 
-export const submitterKey = (t: Ticket['target'], userId: string) => JSON.stringify([t.platform, t.botId, userId])
+export const submitterKey = (t: Ticket['target'], userId: string) =>
+  JSON.stringify([t.platform, t.botId, userId])
 
 export class TicketStore {
   private dir: string
@@ -52,7 +54,7 @@ export class TicketStore {
     this.resetsPath = join(this.dir, 'feedback-resets.json')
     this.tickets = this.load()
     this.userResets = this.loadResets()
-    // 启动时把 md 同步一遍，保证文件存在且格式正确
+
     this.flush()
   }
 
@@ -65,14 +67,11 @@ export class TicketStore {
       try {
         const raw = JSON.parse(readFileSync(this.jsonPath, 'utf8'))
         if (Array.isArray(raw)) return raw as Ticket[]
-      } catch (error) {
-        // json 坏了就当作空，别让整个模块起不来
-      }
+      } catch (error) {}
     }
     return []
   }
 
-  /** 下一个自增 id（按现有最大数字 +1）。 */
   nextId(): string {
     let max = 0
     for (const t of this.tickets) {
@@ -98,16 +97,14 @@ export class TicketStore {
     return this.tickets.find((t) => t.id === String(id))
   }
 
-  /** 所有工单（按时间正序）。 */
   all(): Ticket[] {
     return this.tickets.slice()
   }
 
-  /**
-   * 面板用：按发起人聚合，列出每个发起者的今日反馈次数与来源信息。
-   * dayStart/dayEnd 为当天 0 点与次日 0 点毫秒时间戳。
-   */
-  userSummaries(dayStart: number, dayEnd: number): Array<{
+  userSummaries(
+    dayStart: number,
+    dayEnd: number,
+  ): Array<{
     userId: string
     nickname: string
     groups: string
@@ -116,20 +113,31 @@ export class TicketStore {
     totalCount: number
     lastAt: number
   }> {
-    const map = new Map<string, {
-      userId: string
-      nickname: string
-      groupSet: Set<string>
-      topics: string[]
-      todayCount: number
-      totalCount: number
-      lastAt: number
-    }>()
+    const map = new Map<
+      string,
+      {
+        userId: string
+        nickname: string
+        groupSet: Set<string>
+        topics: string[]
+        todayCount: number
+        totalCount: number
+        lastAt: number
+      }
+    >()
     for (const t of this.tickets) {
       const uid = submitterKey(t.target, t.userId)
       let agg = map.get(uid)
       if (!agg) {
-        agg = { userId: uid, nickname: t.nickname || '', groupSet: new Set<string>(), topics: [], todayCount: 0, totalCount: 0, lastAt: 0 }
+        agg = {
+          userId: uid,
+          nickname: t.nickname || '',
+          groupSet: new Set<string>(),
+          topics: [],
+          todayCount: 0,
+          totalCount: 0,
+          lastAt: 0,
+        }
         map.set(uid, agg)
       }
       if (t.nickname) agg.nickname = t.nickname
@@ -151,29 +159,33 @@ export class TicketStore {
       const resetAt = this.userResets[agg.userId] || 0
       const from = Math.max(dayStart, resetAt)
       agg.todayCount = this.tickets.filter(
-        (t) => submitterKey(t.target, t.userId) === agg.userId && t.createdAt >= from && t.createdAt < dayEnd,
+        (t) =>
+          submitterKey(t.target, t.userId) === agg.userId &&
+          t.createdAt >= from &&
+          t.createdAt < dayEnd,
       ).length
       out.push({
         userId: agg.userId,
         nickname: agg.nickname,
-        groups: JSON.parse(agg.userId).slice(0,2).join(' / ') + ' · ' + Array.from(agg.groupSet).join('、'),
+        groups:
+          JSON.parse(agg.userId).slice(0, 2).join(' / ') +
+          ' · ' +
+          Array.from(agg.groupSet).join('、'),
         topics: agg.topics.join(' / '),
         todayCount: agg.todayCount,
         totalCount: agg.totalCount,
         lastAt: agg.lastAt,
       })
     }
-    // 今日次数多的排前面，其次按最近活跃
+
     out.sort((a, b) => b.todayCount - a.todayCount || b.lastAt - a.lastAt)
     return out
   }
 
-  /** 未处理的工单。 */
   open(): Ticket[] {
     return this.tickets.filter((t) => t.status === 'open')
   }
 
-  /** 标记已处理：回群并回执。 */
   resolve(id: string, replyText: string): Ticket | undefined {
     const t = this.get(id)
     if (!t) return undefined
@@ -184,7 +196,6 @@ export class TicketStore {
     return t
   }
 
-  /** 关闭（不回复）。 */
   close(id: string): Ticket | undefined {
     const t = this.get(id)
     if (!t) return undefined
@@ -194,43 +205,32 @@ export class TicketStore {
     return t
   }
 
-  /**
-   * 删除一张工单（任意状态都能删），并尽量清掉它的多媒体文件。
-   * 返回被删掉的工单；不存在返回 undefined。
-   */
   remove(id: string): Ticket | undefined {
     const idx = this.tickets.findIndex((t) => t.id === String(id))
     if (idx < 0) return undefined
     const [t] = this.tickets.splice(idx, 1)
-    // 清 media 里的实体文件（清不掉也不影响工单删除）
+
     for (const m of t.media || []) {
       if (m.file) {
         try {
           const p = join(this.mediaDir, m.file)
           if (existsSync(p)) unlinkSync(p)
-        } catch (error) {
-          // 忽略删除失败
-        }
+        } catch (error) {}
       }
     }
     this.flush()
     return t
   }
 
-  /**
-   * 统计某用户在某自然日提交了几张工单（用于每日限额）。
-   * 按用户（跨群）统计，dayStart/dayEnd 是当天 0 点与次日 0 点的毫秒时间戳。
-   * 若对该用户做过「重置反馈次数」，重置时间之后的工单才计入。
-   */
   countUserBetween(userId: string, dayStart: number, dayEnd: number): number {
     const resetAt = this.userResets[String(userId)] || 0
     const from = Math.max(dayStart, resetAt)
     return this.tickets.filter(
-      (t) => submitterKey(t.target, t.userId) === userId && t.createdAt >= from && t.createdAt < dayEnd,
+      (t) =>
+        submitterKey(t.target, t.userId) === userId && t.createdAt >= from && t.createdAt < dayEnd,
     ).length
   }
 
-  /** 重置某用户「今日已反馈次数」：记下重置时刻，之前的不再计入今天额度。 */
   resetUser(userId: string): void {
     this.userResets[String(userId)] = Date.now()
     this.flush()
@@ -240,15 +240,13 @@ export class TicketStore {
     if (existsSync(this.resetsPath)) {
       try {
         const raw = JSON.parse(readFileSync(this.resetsPath, 'utf8'))
-        if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, number>
-      } catch (error) {
-        // 坏了就当空
-      }
+        if (raw && typeof raw === 'object' && !Array.isArray(raw))
+          return raw as Record<string, number>
+      } catch (error) {}
     }
     return {}
   }
 
-  /** 保存一个多媒体文件到 media/ 目录。返回保存后的文件名；失败返回空串。 */
   saveMedia(buffer: Buffer, filename: string): string {
     try {
       const target = join(this.mediaDir, filename)
@@ -263,7 +261,9 @@ export class TicketStore {
     const lines: string[] = []
     lines.push('# 工单列表')
     lines.push('')
-    lines.push('> 本文件由「转告主人反馈」插件自动维护，请勿手动修改；程序以同目录的 tickets.json 为准。')
+    lines.push(
+      '> 本文件由「转告主人反馈」插件自动维护，请勿手动修改；程序以同目录的 tickets.json 为准。',
+    )
     lines.push('')
     if (!this.tickets.length) {
       lines.push('（暂无工单）')
@@ -279,13 +279,14 @@ export class TicketStore {
       const time = new Date(t.createdAt).toLocaleString('zh-CN', { hour12: false })
       const from = t.chatKind === 'group' ? `群 ${t.groupId}` : `私聊 ${t.userId}`
       const who = `${oneLine(t.nickname || '')}(${t.userId})`
-      const mediaText = t.media && t.media.length ? t.media.map((m) => kindLabel(m.kind)).join('、') : '—'
+      const mediaText =
+        t.media && t.media.length ? t.media.map((m) => kindLabel(m.kind)).join('、') : '—'
       lines.push(
         `| #${t.id} | ${statusLabel(t.status)} | ${oneLine(time)} | ${from} | ${who} | ${oneLine(t.summary || t.original)} | ${mediaText} |`,
       )
     }
     lines.push('')
-    // 详细区：多媒体与处理回执
+
     const withDetail = this.tickets.filter(
       (t) => (t.media && t.media.length) || t.status === 'done' || t.original,
     )
@@ -301,7 +302,9 @@ export class TicketStore {
           }
         }
         if (t.status === 'done' && t.replyText) {
-          const at = t.resolvedAt ? new Date(t.resolvedAt).toLocaleString('zh-CN', { hour12: false }) : ''
+          const at = t.resolvedAt
+            ? new Date(t.resolvedAt).toLocaleString('zh-CN', { hour12: false })
+            : ''
           lines.push(`- 处理回执（${at}）：${oneLine(t.replyText)}`)
         }
         lines.push('')
@@ -310,24 +313,17 @@ export class TicketStore {
     return lines.join('\n')
   }
 
-  /** 落盘：json（程序用）+ md（人看）。md 用「写临时再改名」避免半个文件。 */
   flush(): void {
     try {
       writeFileSync(this.jsonPath, JSON.stringify(this.tickets, null, 2), 'utf8')
-    } catch (error) {
-      // 写不进去也别抛，避免影响主流程
-    }
+    } catch (error) {}
     try {
       writeFileSync(this.resetsPath, JSON.stringify(this.userResets, null, 2), 'utf8')
-    } catch (error) {
-      // 忽略
-    }
+    } catch (error) {}
     try {
       const tmp = this.mdPath + '.tmp'
       writeFileSync(tmp, this.renderMarkdown(), 'utf8')
       renameSync(tmp, this.mdPath)
-    } catch (error) {
-      // 忽略
-    }
+    } catch (error) {}
   }
 }

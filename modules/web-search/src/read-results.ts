@@ -1,4 +1,3 @@
-// 传给 Puppeteer 在网页中执行，这个函数只依赖浏览器 DOM。
 export function readResults() {
   const found: Array<{ title: string; url: string; snippet: string }> = []
   const seen = new Set<string>()
@@ -51,7 +50,10 @@ export function readResults() {
       }
     }
     if (!['https:', 'http:'].includes(url.protocol) || seen.has(url.href)) continue
-    const title = (heading.title || heading.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 200)
+    const title = (heading.title || heading.innerText || '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 200)
     if (!title) continue
     const snippet =
       card?.querySelector<HTMLElement>(

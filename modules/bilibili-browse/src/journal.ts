@@ -130,7 +130,8 @@ export class Journal {
       'BV 号：' + video.bvid,
       video.author && 'UP 主：' + video.author.slice(0, 100),
       '视频链接：' + link(video),
-      video.second != null && (video.preview ? '进度条预览帧：' : '截帧时间：') + video.second + ' 秒',
+      video.second != null &&
+        (video.preview ? '进度条预览帧：' : '截帧时间：') + video.second + ' 秒',
       '视频简介：' + (video.desc?.slice(0, 400) || '未提供'),
       frames?.length &&
         '画面取样：' +

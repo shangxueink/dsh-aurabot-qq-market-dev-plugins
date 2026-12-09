@@ -1,4 +1,4 @@
 {
-  "compilerOptions": { "target": "ES2022", "module": "NodeNext", "rootDir": "src", "outDir": "lib", "strict": true, "types": [], "skipLibCheck": true },
+  "compilerOptions": { "target": "ES2022", "module": "NodeNext", "rootDir": "src", "outDir": "lib", "strict": true, "types": [], "skipLibCheck": true, "removeComments": true },
   "include": ["src/**/*.ts"]
 }

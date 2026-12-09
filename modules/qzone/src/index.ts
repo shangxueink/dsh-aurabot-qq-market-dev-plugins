@@ -11,17 +11,24 @@ import { accountHint, accountProfiles, isOneBotAccount } from './profiles.js'
 export { config } from './config.js'
 export const name = 'QQ 空间'
 export const botScoped = false
-export const usage = '选择通过 **OneBot v11** 接入的 QQ 账号，勾选「为此账号启用 QQ 空间」并保存。日记、可见范围和互动排期按账号分别设置。'
+export const usage =
+  '选择通过 **OneBot v11** 接入的 QQ 账号，勾选「为此账号启用 QQ 空间」并保存。日记、可见范围和互动排期按账号分别设置。'
 
 export function apply(ctx: Ctx) {
   const defaults = schemaDefaults(profileSchema) as Omit<Config, 'botId'>
-  const qqBots = () => ctx.bots.list().filter(bot => bot.platform === 'qq')
-  const profiles = () => accountProfiles(ctx.config, qqBots().map(bot => bot.id), defaults)
-  const enabledProfiles = () => profiles().filter(row => {
-    const bot = ctx.bots.get(row.botId, 'qq')
-    return row.enabled && bot && isOneBotAccount(bot)
-  })
-  const profile = (id: string) => enabledProfiles().find(row => row.botId === id)
+  const qqBots = () => ctx.bots.list().filter((bot) => bot.platform === 'qq')
+  const profiles = () =>
+    accountProfiles(
+      ctx.config,
+      qqBots().map((bot) => bot.id),
+      defaults,
+    )
+  const enabledProfiles = () =>
+    profiles().filter((row) => {
+      const bot = ctx.bots.get(row.botId, 'qq')
+      return row.enabled && bot && isOneBotAccount(bot)
+    })
+  const profile = (id: string) => enabledProfiles().find((row) => row.botId === id)
   const connections = new Map<string, ReturnType<typeof connect>>()
   function connect(bot: Bot) {
     const selfId = bot.selfId
@@ -30,10 +37,25 @@ export function apply(ctx: Ctx) {
       if (!selected) throw Error('此账号的 QQ 空间已停用')
       return selected
     }
-    const selected: ReturnType<typeof account> = account(ctx, bot, settings, (): boolean =>
-      connections.get(bot.id)?.selected === selected && bot.status === 'online' &&
-      bot.selfId === selfId && ctx.bots.get(bot.id, 'qq') === bot && !!profile(bot.id))
-    return { bot, selfId, selected, diary: createDiary(ctx, selected), archive: createArchive(ctx, selected), social: createSocial(ctx, selected) }
+    const selected: ReturnType<typeof account> = account(
+      ctx,
+      bot,
+      settings,
+      (): boolean =>
+        connections.get(bot.id)?.selected === selected &&
+        bot.status === 'online' &&
+        bot.selfId === selfId &&
+        ctx.bots.get(bot.id, 'qq') === bot &&
+        !!profile(bot.id),
+    )
+    return {
+      bot,
+      selfId,
+      selected,
+      diary: createDiary(ctx, selected),
+      archive: createArchive(ctx, selected),
+      social: createSocial(ctx, selected),
+    }
   }
   ctx.on('dispose', () => {
     for (const acct of connections.values()) acct.archive.dispose()
@@ -42,7 +64,10 @@ export function apply(ctx: Ctx) {
   function online(id: string) {
     const bot = ctx.bots.get(id, 'qq')
     const old = connections.get(id)
-    if (old && (old.bot !== bot || old.selfId !== bot?.selfId || bot.status !== 'online' || !profile(id))) {
+    if (
+      old &&
+      (old.bot !== bot || old.selfId !== bot?.selfId || bot.status !== 'online' || !profile(id))
+    ) {
       old.archive.dispose()
       connections.delete(id)
     }
@@ -68,30 +93,49 @@ export function apply(ctx: Ctx) {
     const hint = selectionHint()
     if (hint && hint !== lastHint) ctx.logger.warn(hint)
     lastHint = hint
-    for (const id of new Set([...connections.keys(), ...rows.map(row => row.botId)])) {
+    for (const id of new Set([...connections.keys(), ...rows.map((row) => row.botId)])) {
       const acct = online(id)
       if (acct) {
-        try { await run(acct) } catch (error) { ctx.logger.warn('QQ 空间任务失败', id, String(error)) }
+        try {
+          await run(acct)
+        } catch (error) {
+          ctx.logger.warn('QQ 空间任务失败', id, String(error))
+        }
       }
     }
   }
   ctx.middleware(async (session, next) => {
     const acct = session.platform === 'qq' && online(session.bot.id)
-    if (acct && acct.bot === session.bot && acct.selected.settings().middlewareEnabled && session.content.trim())
+    if (
+      acct &&
+      acct.bot === session.bot &&
+      acct.selected.settings().middlewareEnabled &&
+      session.content.trim()
+    )
       acct.diary.remember(session.userName || session.userId, session.content)
     return next()
   })
-  ctx.setInterval(() => eachAccount(async acct => {
-    await acct.diary.tick()
-    await acct.social.tick()
-  }), 60_000)
-  if (profiles().some(row => row.enabled && row.commands))
+  ctx.setInterval(
+    () =>
+      eachAccount(async (acct) => {
+        await acct.diary.tick()
+        await acct.social.tick()
+      }),
+    60_000,
+  )
+  if (profiles().some((row) => row.enabled && row.commands))
     ctx
       .command('diary')
       .alias('日记')
       .action(async ({ session }) => {
         const acct = online(session.bot.id)
-        if (!acct || !acct.selected.settings().commands || session.platform !== 'qq' || session.bot.id !== acct.bot.id || !(session.authority >= 4))
+        if (
+          !acct ||
+          !acct.selected.settings().commands ||
+          session.platform !== 'qq' ||
+          session.bot.id !== acct.bot.id ||
+          !(session.authority >= 4)
+        )
           return
         await acct.diary.write(false)
         await session.send('空间日记已发布')
@@ -117,7 +161,9 @@ export function apply(ctx: Ctx) {
         return acct.diary.post(
           String(content || ''),
           visibility,
-          Array.isArray(images) ? images.filter((url): url is string => typeof url === 'string') : [],
+          Array.isArray(images)
+            ? images.filter((url): url is string => typeof url === 'string')
+            : [],
         )
       },
     }
@@ -125,14 +171,24 @@ export function apply(ctx: Ctx) {
 
   ctx.server.get('/accounts', () => {
     const bots = qqBots()
-    const accounts = bots.filter(isOneBotAccount).map(bot => ({ id: bot.id, selfId: bot.selfId }))
-    return { ok: true, accounts, qqIds: bots.map(bot => bot.id), hint: accountHint(ctx.config, bots.length, accounts) }
+    const accounts = bots.filter(isOneBotAccount).map((bot) => ({ id: bot.id, selfId: bot.selfId }))
+    return {
+      ok: true,
+      accounts,
+      qqIds: bots.map((bot) => bot.id),
+      hint: accountHint(ctx.config, bots.length, accounts),
+    }
   })
-  ctx.server.get('/state', req => {
+  ctx.server.get('/state', (req) => {
     const id = ctx.server.query(req).botId
     const rows = enabledProfiles()
     const acct = online(id || (rows.length === 1 ? rows[0].botId : ''))
-    if (!acct) return { ok: true, online: false, reason: selectionHint() || '请选择已启用 QQ 空间的在线机器人' }
+    if (!acct)
+      return {
+        ok: true,
+        online: false,
+        reason: selectionHint() || '请选择已启用 QQ 空间的在线机器人',
+      }
     return {
       ok: true,
       online: true,
@@ -142,9 +198,9 @@ export function apply(ctx: Ctx) {
       social: acct.social.state(),
     }
   })
-  ctx.setInterval(() => eachAccount(acct => acct.archive.collect()), 300_000)
-  ctx.server.get('/archive', req => requireAccount(req).archive.state())
-  ctx.server.post('/archive/collect', req => requireAccount(req).archive.collect())
+  ctx.setInterval(() => eachAccount((acct) => acct.archive.collect()), 300_000)
+  ctx.server.get('/archive', (req) => requireAccount(req).archive.state())
+  ctx.server.post('/archive/collect', (req) => requireAccount(req).archive.collect())
   const assets = createAssets(ctx)
   ctx.server.get('/diary/image', (req, res) => {
     try {
@@ -154,18 +210,21 @@ export function apply(ctx: Ctx) {
       ctx.server.send(res, 404, '', 'text/plain')
     }
   })
-  ctx.server.get('/privacy', req => ({ ok: true, ...audience(requireAccount(req).selected.settings()) }))
+  ctx.server.get('/privacy', (req) => ({
+    ok: true,
+    ...audience(requireAccount(req).selected.settings()),
+  }))
   ctx.server.get('/friends', async (req) => ({
     ok: true,
     friends: await requireAccount(req).selected.call('get_friend_list', {}),
   }))
-  ctx.server.post('/diary/preview', req => requireAccount(req).diary.write(true))
+  ctx.server.post('/diary/preview', (req) => requireAccount(req).diary.write(true))
   ctx.server.post('/diary/run', async (req) =>
     requireAccount(req).diary.write(false, (await ctx.server.body(req)).visibility),
   )
   ctx.server.post('/diary/delete', async (req) =>
     requireAccount(req).diary.remove(String((await ctx.server.body(req)).tid || '')),
   )
-  ctx.server.post('/diary/sync', req => requireAccount(req).diary.syncHistory())
-  ctx.server.post('/social/run', req => requireAccount(req).social.run())
+  ctx.server.post('/diary/sync', (req) => requireAccount(req).diary.syncHistory())
+  ctx.server.post('/social/run', (req) => requireAccount(req).social.run())
 }

@@ -1,17 +1,22 @@
-/// <reference path="./aurabot.d.ts" />
 import { Schema } from '@aurabot/plugin-api'
 
 export const name = 'BV 号解析'
-export const description = '自动识别消息中的 BV 号、哔哩哔哩视频链接或 b23.tv 短链并输出播放链接，支持保留分享标题与防循环解析。'
+export const description =
+  '自动识别消息中的 BV 号、哔哩哔哩视频链接或 b23.tv 短链并输出播放链接，支持保留分享标题与防循环解析。'
 export const version = '1.0.0'
 export const author = 'shangxueink'
 export const tags = ['哔哩哔哩', '链接解析', '实用工具']
-export const usage = '把 BV 号、哔哩哔哩视频链接或 `b23.tv` 短链发到聊天里即可解析。可切换为指令模式、选择是否保留链接中的标题，并在回复模板中用 `{{BV}}` 与 `{{TITLE}}` 占位。'
+export const usage =
+  '把 BV 号、哔哩哔哩视频链接或 `b23.tv` 短链发到聊天里即可解析。可切换为指令模式、选择是否保留链接中的标题，并在回复模板中用 `{{BV}}` 与 `{{TITLE}}` 占位。'
 
-const DEFAULT_TEMPLATE = '{{TITLE}}bilibili.com/blackboard/webplayer/mbplayer.html?bvid={{BV}}&p=1&autoplay=true'
+const DEFAULT_TEMPLATE =
+  '{{TITLE}}bilibili.com/blackboard/webplayer/mbplayer.html?bvid={{BV}}&p=1&autoplay=true'
 
 export const config = Schema.object({
-  mode: Schema.union(['仅指令', '仅中间件', '指令加中间件']).role('radio').default('仅中间件').title('解析方式'),
+  mode: Schema.union(['仅指令', '仅中间件', '指令加中间件'])
+    .role('radio')
+    .default('仅中间件')
+    .title('解析方式'),
   command: Schema.string().default('bv').title('指令名称'),
   includeTitle: Schema.boolean()
     .default(false)
@@ -25,15 +30,12 @@ export const config = Schema.object({
 
 const mbplayer = /mbplayer/i
 const videoId = /\b(BV[0-9A-Za-z]{10})\b/
-const short = /(?:^|[^a-z0-9./_-])(?:https?:\/\/)?(?:www\.)?(b23\.tv|bili(?:22|23|33|2233)\.cn)\/([a-z0-9]+)/i
-const directLink = /(?:https?:\/\/)?(?:(?:www\.|m\.)?bilibili\.com\/video\/)?\b(BV[0-9A-Za-z]{10})\b/i
+const short =
+  /(?:^|[^a-z0-9./_-])(?:https?:\/\/)?(?:www\.)?(b23\.tv|bili(?:22|23|33|2233)\.cn)\/([a-z0-9]+)/i
+const directLink =
+  /(?:https?:\/\/)?(?:(?:www\.|m\.)?bilibili\.com\/video\/)?\b(BV[0-9A-Za-z]{10})\b/i
 const shareTitle = /(【[^】\r\n]+】)\s*$/
 
-/**
- * @param {string} text
- * @param {typeof fetch} [request]
- * @returns {Promise<{ id: string, title?: string } | undefined>}
- */
 export async function resolveVideoInfo(text, request = fetch) {
   const source = String(text || '')
   if (!source || mbplayer.test(source)) return
@@ -45,7 +47,9 @@ export async function resolveVideoInfo(text, request = fetch) {
   }
   const match = short.exec(source)
   if (!match) return
-  const urlOffset = match[0].search(/(?:https?:\/\/|(?:www\.)?(?:b23\.tv|bili(?:22|23|33|2233)\.cn))/i)
+  const urlOffset = match[0].search(
+    /(?:https?:\/\/|(?:www\.)?(?:b23\.tv|bili(?:22|23|33|2233)\.cn))/i,
+  )
   const title = shareTitle.exec(source.slice(0, match.index + Math.max(0, urlOffset)))?.[1]
   let url = new URL('https://' + match[1] + '/' + match[2])
   const signal = AbortSignal.timeout(5000)
@@ -55,48 +59,54 @@ export async function resolveVideoInfo(text, request = fetch) {
     const location = response.headers.get('location')
     if (response.status < 300 || response.status >= 400 || !location) return
     url = new URL(location, url)
-    if (url.protocol !== 'https:' || url.port || url.username || url.password ||
-        !/^(?:(?:www\.|m\.)?bilibili\.com|(?:www\.)?(?:b23\.tv|bili(?:22|23|33|2233)\.cn))$/i.test(url.hostname)) return
+    if (
+      url.protocol !== 'https:' ||
+      url.port ||
+      url.username ||
+      url.password ||
+      !/^(?:(?:www\.|m\.)?bilibili\.com|(?:www\.)?(?:b23\.tv|bili(?:22|23|33|2233)\.cn))$/i.test(
+        url.hostname,
+      )
+    )
+      return
     if (mbplayer.test(url.href)) return
     const id = videoId.exec(url.pathname)?.[1]
     if (id) return title ? { id, title } : { id }
   }
 }
 
-/**
- * @param {{ id: string, title?: string }} video
- * @param {string} [tpl]
- * @param {boolean} [includeTitle]
- */
 export function formatReply(video, tpl, includeTitle = false) {
   const raw = (tpl || DEFAULT_TEMPLATE).replaceAll('{{BV}}', video.id)
   const title = includeTitle && video.title ? video.title : ''
   if (raw.includes('{{TITLE}}')) {
-    return (title ? raw.replace(/\{\{TITLE\}\}\s*/g, `${title} `) : raw.replace(/\{\{TITLE\}\}\s*/g, '')).trimStart()
+    return (
+      title ? raw.replace(/\{\{TITLE\}\}\s*/g, `${title} `) : raw.replace(/\{\{TITLE\}\}\s*/g, '')
+    ).trimStart()
   }
   return title ? `${title} ${raw}` : raw
 }
 
-/**
- * @param {import('@aurabot/plugin-api').Ctx} ctx
- * @param {{ mode?: string, command?: string, includeTitle?: boolean, template?: string }} settings
- */
 export function apply(ctx, settings) {
   const lookup = (text) => resolveVideoInfo(text).catch(() => undefined)
   const reply = (video) => formatReply(video, settings?.template, Boolean(settings?.includeTitle))
   const mode = settings?.mode || '仅中间件'
   const command = String(settings?.command ?? 'bv').trim()
   if (!['仅指令', '仅中间件', '指令加中间件'].includes(mode)) throw Error('请选择有效的解析方式')
-  if (mode !== '仅中间件' && !/^[\p{L}\p{N}_-]+$/u.test(command)) throw Error('指令名称只接受文字、数字、下划线和连字符')
+  if (mode !== '仅中间件' && !/^[\p{L}\p{N}_-]+$/u.test(command))
+    throw Error('指令名称只接受文字、数字、下划线和连字符')
   if (mode !== '仅指令') {
-    ctx.middleware(async (session, next) => {
-      const video = await lookup(String(session.content || ''))
-      if (!video) return next()
-      await session.send(reply(video))
-    }, { name: 'bv-parse', before: 'llm' })
+    ctx.middleware(
+      async (session, next) => {
+        const video = await lookup(String(session.content || ''))
+        if (!video) return next()
+        await session.send(reply(video))
+      },
+      { name: 'bv-parse', before: 'llm' },
+    )
   }
   if (mode !== '仅中间件') {
-    ctx.command(command + ' <id:string>')
+    ctx
+      .command(command + ' <id:string>')
       .description('解析 BV 号或 B 站短链')
       .action(async ({ session }, value) => {
         const video = await lookup(String(value || ''))

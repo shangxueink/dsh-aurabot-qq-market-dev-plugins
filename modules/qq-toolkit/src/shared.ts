@@ -19,7 +19,9 @@ export function resolve(ctx: Ctx, where: ToolContext): Where | undefined {
 export function visible(ctx: Ctx, where: Where, key: Permission) {
   const level = (ctx.config as Config)[key]
   if (level === 'all') return true
-  return level === 'owner' && where.target.type === 'private' && ((where.session?.authority ?? 0) >= 4)
+  return (
+    level === 'owner' && where.target.type === 'private' && (where.session?.authority ?? 0) >= 4
+  )
 }
 
 export function permits(ctx: Ctx, where: Where, key: Permission) {
@@ -32,9 +34,14 @@ export function permits(ctx: Ctx, where: Where, key: Permission) {
 
 export const fail = (message: string) => ({ ok: false, message })
 export const done = (message: string) => ({ ok: true, message })
-export const textBlocks = (_args: unknown, value: unknown) => [{ type: 'text', text: (value as { message?: string })?.message || '' }]
-export const clip = (text: string, max: number) => (text.length > max ? text.slice(0, max) + '…' : text)
+export const textBlocks = (_args: unknown, value: unknown) => [
+  { type: 'text', text: (value as { message?: string })?.message || '' },
+]
+export const clip = (text: string, max: number) =>
+  text.length > max ? text.slice(0, max) + '…' : text
 
 export function sendTo(bot: Bot, target: Target, content: unknown) {
-  return target.type === 'private' ? bot.sendPrivateMessage(target.id, content) : bot.sendMessage(target.id, content)
+  return target.type === 'private'
+    ? bot.sendPrivateMessage(target.id, content)
+    : bot.sendMessage(target.id, content)
 }

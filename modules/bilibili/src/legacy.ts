@@ -20,7 +20,7 @@ const fields = [
   'queueLimit',
   'shareHistory',
 ]
-// Export only the known legacy files for the currently configured Bilibili login.
+
 export function legacyBrowsing(config: () => Record<string, unknown>, directory: string) {
   return {
     settings() {
@@ -30,7 +30,9 @@ export function legacyBrowsing(config: () => Record<string, unknown>, directory:
     *files() {
       const cookie = String(config().cookie || '')
       const user =
-        /\bDedeUserID=(\d+)\b/.exec(cookie)?.[1] || /\bSESSDATA=([^;]+)/.exec(cookie)?.[1] || 'anonymous'
+        /\bDedeUserID=(\d+)\b/.exec(cookie)?.[1] ||
+        /\bSESSDATA=([^;]+)/.exec(cookie)?.[1] ||
+        'anonymous'
       const key = createHash('sha256').update(user).digest('hex').slice(0, 24)
       const journal = join(directory, key + '-browsing.json')
       if (existsSync(journal) && lstatSync(journal).isFile())

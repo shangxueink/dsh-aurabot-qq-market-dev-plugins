@@ -10,8 +10,8 @@ function qzoneWith(onebot) {
     { dataDir: () => '.' },
     {
       space: {
-        list: (pos, num) => onebot.call('get_qzone_msg_list', {pos,num}),
-        remove: tid => onebot.call('delete_qzone_msg', {tid}),
+        list: (pos, num) => onebot.call('get_qzone_msg_list', { pos, num }),
+        remove: (tid) => onebot.call('delete_qzone_msg', { tid }),
       },
       load: () => structuredClone(history),
       save: (key, value) => {
@@ -129,7 +129,7 @@ test('syncHistory：网关把页截得更短（每页只有 10 条）也能翻�
 
 test('syncHistory：网关反复返回同一页（没有新 id）时停止，只提示、不改记录', async () => {
   seed([entry('keep'), entry('maybe')])
-  // 网关忽略 pos、永远返回同样的 30 条（total 说 250）→ 不能判定缺失
+
   const same = { total: 250, msglist: Array.from({ length: 30 }, (_, i) => ({ tid: 'a' + i })) }
   const onebot = mockOnebot(Array.from({ length: 10 }, () => same))
   const qzone = qzoneWith(onebot)

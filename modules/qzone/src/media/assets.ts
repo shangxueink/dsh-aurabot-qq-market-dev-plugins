@@ -1,6 +1,13 @@
 import type { Ctx } from '@aurabot/plugin-api'
 import { createHash } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import type { Picture, CachedPicture } from './types.js'
 import { insideFolder } from './sources.js'
@@ -21,7 +28,11 @@ export function createAssets(ctx: Ctx) {
   }
   function local(root: string, file: string) {
     const stat = lstatSync(file)
-    if (!stat.isFile() || stat.size > limit || !insideFolder(realpathSync(root), realpathSync(file)))
+    if (
+      !stat.isFile() ||
+      stat.size > limit ||
+      !insideFolder(realpathSync(root), realpathSync(file))
+    )
       throw Error('文件超出授权目录或大小限制')
     return readFileSync(file)
   }
@@ -30,7 +41,8 @@ export function createAssets(ctx: Ctx) {
       ? local(picture.root, picture.src)
       : await ctx.media.download(picture.src, limit)
     const { mime, width, height } = ctx.media.inspect(bytes)
-    if (!width || !height || !extension[mime] || bytes.length > limit) throw Error('配图格式或大小不受支持')
+    if (!width || !height || !extension[mime] || bytes.length > limit)
+      throw Error('配图格式或大小不受支持')
     const id = createHash('sha256').update(bytes).digest('hex') + '.' + extension[mime]
     mkdirSync(dir, { recursive: true })
     if (!existsSync(path(id))) writeFileSync(path(id), bytes, { flag: 'wx' })

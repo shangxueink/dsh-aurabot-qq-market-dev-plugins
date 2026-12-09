@@ -2,12 +2,18 @@ import { Schema } from '@aurabot/plugin-api'
 
 const level = (label: string) =>
   Schema.union([
-    Schema.const('off').description('关闭'), Schema.const('owner').description('仅主人'), Schema.const('all').description('所有人'),
-  ]).default('owner').description(label)
+    Schema.const('off').description('关闭'),
+    Schema.const('owner').description('仅主人'),
+    Schema.const('all').description('所有人'),
+  ])
+    .default('owner')
+    .description(label)
 
 export const config = Schema.object({
   api: Schema.boolean().default(true).description('开放协议扩展接口（qq_api_find / qq_api_call）'),
-  groupAdmin: Schema.boolean().default(true).description('主人要求时可以禁言、踢人、改头衔、发公告'),
+  groupAdmin: Schema.boolean()
+    .default(true)
+    .description('主人要求时可以禁言、踢人、改头衔、发公告'),
   nickname: level('修改 QQ 昵称'),
   signature: level('修改个性签名'),
   avatar: level('修改头像'),

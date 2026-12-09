@@ -51,7 +51,10 @@ export function pendingInThread(comment: Comment, selfId: string, handled = new 
   const cid = String(comment.comment_id ?? `${comment.uin}-${comment.time}`)
   const thread = [
     { ...comment, id: cid },
-    ...(comment.replies || []).map((r) => ({ ...r, id: `${cid}/${r.comment_id ?? `${r.uin}-${r.time}`}` })),
+    ...(comment.replies || []).map((r) => ({
+      ...r,
+      id: `${cid}/${r.comment_id ?? `${r.uin}-${r.time}`}`,
+    })),
   ].sort((a, b) => Number(a.time || 0) - Number(b.time || 0))
   let lastMine = -1
   thread.forEach((x, i) => {
@@ -97,9 +100,17 @@ export function createSocial(ctx: Ctx, account: Account) {
   const log = ctx.logger
   const self = () => bot.selfId
   const owner = () => String(ctx.root.config.ownerName || '主人')
-  const ownerId = (id: number | string) => (ctx.services.get('identity-directory')?.level({kind:'user', id:String(id), platform:'qq', botId:bot.id}) >= 4)
+  const ownerId = (id: number | string) =>
+    ctx.services
+      .get('identity-directory')
+      ?.level({ kind: 'user', id: String(id), platform: 'qq', botId: bot.id }) >= 4
   const remember = async (who: string, uid: string | number, text: string) => {
-    const saved = await ctx.chatLog.append({ platform: bot.platform, botId: bot.id, type: 'channel', id: 'qzone/' + bot.selfId }, who, text, String(uid))
+    const saved = await ctx.chatLog.append(
+      { platform: bot.platform, botId: bot.id, type: 'channel', id: 'qzone/' + bot.selfId },
+      who,
+      text,
+      String(uid),
+    )
     if (!saved) log.warn('QQ 空间互动已完成，聊天流水未写入')
   }
   const load = () =>
@@ -115,12 +126,15 @@ export function createSocial(ctx: Ctx, account: Account) {
   let busy = false
 
   async function write(prompt: string) {
-    const out = await ctx.background.think(prompt + '\n只输出一两句评论正文，不想评论就只回 [沉默]。', {
-      key: 'qzone-social/' + bot.id,
-      title: '空间互动',
-      timeoutMs: 120000,
-      noTools: true,
-    })
+    const out = await ctx.background.think(
+      prompt + '\n只输出一两句评论正文，不想评论就只回 [沉默]。',
+      {
+        key: 'qzone-social/' + bot.id,
+        title: '空间互动',
+        timeoutMs: 120000,
+        noTools: true,
+      },
+    )
     const text = ctx.text
       .clean(out, '空间评论')
       .replace(/\|\|\|/g, ' ')
@@ -133,7 +147,7 @@ export function createSocial(ctx: Ctx, account: Account) {
   function record(s: State, item: Interaction, counts = true) {
     s.history.unshift({ at: Date.now(), ...item })
     s.history = s.history.slice(0, 30)
-    if (counts) s.count++ // 只有评论算进每天的上限，点赞不算
+    if (counts) s.count++
   }
 
   async function sendComment(tid: string, content: string, targetUin?: string | number) {
@@ -154,7 +168,7 @@ export function createSocial(ctx: Ctx, account: Account) {
         if (done >= budget) break
         const t = pendingInThread(c, self(), handled)
         if (!t.pending.length) continue
-        for (const id of t.pending.map((x) => x.id)) handled.add(id) // 这一串新消息只回一次，回不回都不再看
+        for (const id of t.pending.map((x) => x.id)) handled.add(id)
         for (const x of t.pending)
           await remember(
             x.name,
@@ -164,7 +178,9 @@ export function createSocial(ctx: Ctx, account: Account) {
         const last = t.pending[t.pending.length - 1]
         const name = (u: Comment) =>
           String(u.uin) === self() ? '你' : u.name + (ownerId(u.uin) ? `（你的${owner()}）` : '')
-        const thread = t.thread.map((x) => `${name(x)}：${String(x.content).slice(0, 150)}`).join('\n')
+        const thread = t.thread
+          .map((x) => `${name(x)}：${String(x.content).slice(0, 150)}`)
+          .join('\n')
 
         const others = summarizeComments(d.comments, {
           selfId: self(),
@@ -253,7 +269,8 @@ export function createSocial(ctx: Ctx, account: Account) {
           `想评论的话，结合说说内容${existing.length ? '和下面大家在聊的（别重复别人说过的话，可以接大家的梗）' : ''}，用你的口气评一句（像朋友之间随手评论那样）。`,
       )
       if (!text) {
-        if (liked) record(s, { kind: 'like', who: f.nickname, post: content.slice(0, 30), text: '' }, false)
+        if (liked)
+          record(s, { kind: 'like', who: f.nickname, post: content.slice(0, 30), text: '' }, false)
         continue
       }
       await sendComment(f.key, text, f.uin)
@@ -287,7 +304,12 @@ export function createSocial(ctx: Ctx, account: Account) {
       const comments = c.commentFriends
         ? await browseFriends(s, Math.min(2, Math.max(0, c.maxPerDay - s.count)))
         : 0
-      return { ok: true, message: `回了 ${replies} 条评论，评了 ${comments} 条好友说说`, replies, comments }
+      return {
+        ok: true,
+        message: `回了 ${replies} 条评论，评了 ${comments} 条好友说说`,
+        replies,
+        comments,
+      }
     } catch (error) {
       log.warn('逛空间出错：', error instanceof Error ? error.message : String(error))
       return { ok: false, message: error instanceof Error ? error.message : String(error) }
@@ -306,7 +328,8 @@ export function createSocial(ctx: Ctx, account: Account) {
     const hour = new Date().getHours()
     const start = c.awakeFrom % 24
     const end = c.awakeTo % 24
-    if (start < end ? hour < start || hour >= end : start > end && hour >= end && hour < start) return
+    if (start < end ? hour < start || hour >= end : start > end && hour >= end && hour < start)
+      return
     if (Date.now() - load().lastRun < c.intervalMin * 60_000) return
     await run()
   }
@@ -316,7 +339,11 @@ export function createSocial(ctx: Ctx, account: Account) {
     tick,
     state: () => {
       const s = load()
-      return { count: s.day === today() ? s.count : 0, lastRun: s.lastRun, history: s.history.slice(0, 15) }
+      return {
+        count: s.day === today() ? s.count : 0,
+        lastRun: s.lastRun,
+        history: s.history.slice(0, 15),
+      }
     },
   }
 }

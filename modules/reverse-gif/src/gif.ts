@@ -5,7 +5,13 @@ import { join } from 'node:path'
 
 export const maxBytes = 16 * 1024 * 1024
 type Frame = { bytes: Buffer; delay: number; delayOffset: number }
-type Movie = { header: Buffer; frames: Frame[]; extensions: Buffer[]; tail: Buffer; transparent: boolean }
+type Movie = {
+  header: Buffer
+  frames: Frame[]
+  extensions: Buffer[]
+  tail: Buffer
+  transparent: boolean
+}
 
 function inspect(data: Buffer): Movie {
   const invalid = () => {
@@ -122,7 +128,6 @@ export async function reverseGif(service: NonNullable<Ctx['ffmpeg']>, input: Buf
     await writeFile(join(dir, 'output.gif'), candidate)
     if (await exact()) return candidate
 
-    // 差分帧依赖前面的画布。先合成再反向，并为每一帧单独生成调色板。
     const palette =
       'reverse,split[a][b];[a]palettegen=stats_mode=single:reserve_transparent=' +
       Number(source.transparent) +

@@ -21,13 +21,19 @@ export function audience(cfg: Config, requested?: unknown) {
   if (mode === 'selected' || mode === 'excluded') {
     if (list.length < 1 || list.length > 200 || list.some((id) => !/^[1-9]\d{4,11}$/.test(id)))
       throw Error('请为当前可见范围填写有效的好友名单')
-    return { visibility: mode, label: labels[mode], ugc_right: rights[mode], target_uins: list.map(Number) }
+    return {
+      visibility: mode,
+      label: labels[mode],
+      ugc_right: rights[mode],
+      target_uins: list.map(Number),
+    }
   }
   return { visibility: mode, label: labels[mode], ugc_right: rights[mode] }
 }
 
 function minute(value: string) {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value) && value !== '24:00') throw Error('日记时间需要 HH:mm')
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value) && value !== '24:00')
+    throw Error('日记时间需要 HH:mm')
   const [h, m] = value.split(':').map(Number)
   return h * 60 + m
 }
@@ -39,7 +45,9 @@ export function schedule(cfg: Config, random = Math.random) {
   if (!count) return []
   const gap = Math.min(cfg.minGapMinutes, Math.floor(span / count))
   const free = span - (count - 1) * gap
-  const offsets = Array.from({ length: count }, () => Math.floor(random() * free)).sort((a, b) => a - b)
+  const offsets = Array.from({ length: count }, () => Math.floor(random() * free)).sort(
+    (a, b) => a - b,
+  )
   return offsets.map((v, i) => (start + v + i * gap) % 1440).sort((a, b) => a - b)
 }
 
@@ -72,12 +80,16 @@ interface Memory {
 export function createDiary(ctx: Ctx, account: Account) {
   const history = () => account.load<Entry[]>('diary', () => [])
   const chat = () => account.load<Excerpt[]>('excerpt', () => [])
-  const plan = () => account.load<Plan>('schedule', () => ({ day: '', slots: [], done: [], retry: {} }))
+  const plan = () =>
+    account.load<Plan>('schedule', () => ({ day: '', slots: [], done: [], retry: {} }))
   const assets = createAssets(ctx)
   let busy = false
 
   function remember(who: string, text: string) {
-    account.save('excerpt', [...chat().slice(-59), { at: Date.now(), who, text: text.slice(0, 400) }])
+    account.save('excerpt', [
+      ...chat().slice(-59),
+      { at: Date.now(), who, text: text.slice(0, 400) },
+    ])
   }
 
   async function post(
@@ -89,7 +101,7 @@ export function createDiary(ctx: Ctx, account: Account) {
     const text = ctx.text.clean(content, '空间日记')
     if (!text || ctx.text.isSilence(text)) throw Error('说说正文为空')
     audience(account.settings(), requested)
-    const attachments = media.map(p => assets.read(p.id))
+    const attachments = media.map((p) => assets.read(p.id))
     for (const url of images.slice(0, 4)) {
       if (!/^https?:\/\//i.test(url)) throw Error('此图片需要有效的网络地址')
       const bytes = await ctx.media.download(url, 16 * 1024 * 1024)
@@ -99,15 +111,20 @@ export function createDiary(ctx: Ctx, account: Account) {
     const { tid } = await account.publish({ content: text, images: attachments, ...params })
     account.save(
       'diary',
-      [{ at: Date.now(), tid, text, visibility, media, images: attachments.length }, ...history()].slice(
-        0,
-        100,
-      ),
+      [
+        { at: Date.now(), tid, text, visibility, media, images: attachments.length },
+        ...history(),
+      ].slice(0, 100),
     )
     try {
       ctx
         .get<Memory>('memory')
-        ?.add({ source: 'diary', text: '我在 QQ 空间写过：' + text, importance: 0.55, tags: ['空间日记'] })
+        ?.add({
+          source: 'diary',
+          text: '我在 QQ 空间写过：' + text,
+          importance: 0.55,
+          tags: ['空间日记'],
+        })
     } catch (error) {
       ctx.logger.warn('空间日记记忆写入失败', String(error))
     }
@@ -221,7 +238,8 @@ export function createDiary(ctx: Ctx, account: Account) {
     for (let page = 0; page < 200; page++) {
       const result = await account.space.list(pos, 30)
       if (total !== undefined && result.total !== total) throw Error('空间列表正在变化')
-      if (!Number.isInteger(result.total) || result.total < 0 || !Array.isArray(result.msglist)) break
+      if (!Number.isInteger(result.total) || result.total < 0 || !Array.isArray(result.msglist))
+        break
       total = result.total
       const before = ids.size
       if (result.msglist.some((entry) => !entry.tid)) break
