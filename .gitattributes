@@ -11,8 +11,8 @@
 
 # GitHub 语言统计：只计入插件源码，沿用 Linguist 对源码语言的识别。
 * -linguist-detectable
-/modules/*/src/** !linguist-detectable
-/modules/*/client/** !linguist-detectable
+/data/modules/*/src/** !linguist-detectable
+/data/modules/*/client/** !linguist-detectable
 /scripts/host-react.js !linguist-detectable
 
 # 测试移入源码目录后也要排除。

@@ -3,7 +3,7 @@ import { Schema } from '@aurabot/plugin-api'
 export const name = 'BV 号解析'
 export const description =
   '自动识别消息中的 BV 号、哔哩哔哩视频链接或 b23.tv 短链并输出播放链接，支持保留分享标题与防循环解析。'
-export const version = '1.0.0'
+export const version = '1.1.0'
 export const author = 'shangxueink'
 export const tags = ['哔哩哔哩', '链接解析', '实用工具']
 export const usage =
@@ -87,6 +87,7 @@ export function formatReply(video, tpl, includeTitle = false) {
 }
 
 export function apply(ctx, settings) {
+  const recentlySent = new Map()
   const lookup = (text) => resolveVideoInfo(text).catch(() => undefined)
   const reply = (video) => formatReply(video, settings?.template, Boolean(settings?.includeTitle))
   const mode = settings?.mode || '仅中间件'
@@ -97,9 +98,21 @@ export function apply(ctx, settings) {
   if (mode !== '仅指令') {
     ctx.middleware(
       async (session, next) => {
+        if (session.author?.isBot || session.userId === session.selfId) return next()
         const video = await lookup(String(session.content || ''))
         if (!video) return next()
-        await session.send(reply(video))
+        const key = JSON.stringify([session.platform, session.selfId, session.channelId, video.id])
+        const now = Date.now()
+        if ((recentlySent.get(key) || 0) > now) return next()
+        recentlySent.delete(key)
+        recentlySent.set(key, now + 30_000)
+        if (recentlySent.size > 1024) recentlySent.delete(recentlySent.keys().next().value)
+        try {
+          await session.send(reply(video))
+        } catch (error) {
+          recentlySent.delete(key)
+          throw error
+        }
       },
       { name: 'bv-parse', before: 'llm' },
     )

@@ -14,7 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
-const MODULES = join(ROOT, 'modules')
+const MODULES = join(ROOT, 'data', 'modules')
 const DIST = join(ROOT, 'dist')
 const STATE_FILE = join(ROOT, '.aurabot', 'versions.json')
 const DRY = process.argv.includes('--dry-run')
@@ -191,6 +191,7 @@ async function buildAndPackage(dir, pkg) {
 }
 
 async function main() {
+  if (process.env.GITHUB_ACTIONS !== 'true') throw Error('请在 GitHub Actions 运行发行工作流')
   if (!DRY && !REPO) throw new Error('缺 GITHUB_REPOSITORY（CI 里才有），本地请加 --dry-run')
 
   const state = existsSync(STATE_FILE) ? readJson(STATE_FILE) : {}
