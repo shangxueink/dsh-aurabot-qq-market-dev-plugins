@@ -111,15 +111,10 @@ test('群工具只接受本回合的唯一发起人', async () => {
   assert.equal(sent.length, 0)
 })
 
-test('反馈指令把处理结果发回原会话', async () => {
-  const { handlers, receive, sent } = fixture()
-  const replies = []
-  await handlers.submit({
-    session: { ...receive(), send: (text) => replies.push(text) },
-    rawArgs: '建议',
-  })
-  assert.equal(sent.length, 1)
-  assert.match(replies[0], /工单 #1/)
+test('反馈仅通过模型工具提交', () => {
+  const { handlers, tools, target } = fixture()
+  assert.equal(handlers.submit, undefined)
+  assert.equal(typeof tools(target).submit, 'function')
 })
 
 test('附件从入站元素读取；失败回滚；同一发起人限额按账号分开', async () => {

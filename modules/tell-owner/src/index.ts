@@ -16,7 +16,7 @@ import type { Ticket, TicketMedia } from './tickets/types.js'
 
 export const name = '转告主人反馈'
 export const usage =
-  '先在全局设置中为机器人绑定主人。用户在群聊或私聊发送 `/反馈 内容` 即可提交工单；主人在同一机器人的私聊中处理，回复会送回原会话。'
+  '先在全局设置中为机器人绑定主人。用户在群聊或私聊请机器人转告主人即可提交工单；主人在同一机器人的私聊中处理，回复会送回原会话。'
 export const config = Schema.object({
   privateEnabled: Schema.boolean().default(true).title('接受私聊反馈'),
   ownerPrivateEnabled: Schema.boolean().default(false).title('接受主人私聊测试'),
@@ -144,12 +144,6 @@ export function apply(ctx: Ctx) {
       pending.delete(user)
     }
   }
-  ctx
-    .command('反馈 <内容:text>')
-    .description('把本条消息作为工单转告本机器人的主人')
-    .action(async ({ session, rawArgs: args }) =>
-      session.send((await submit(session, args)).message),
-    )
   ctx.tool(({ target, sessionId }) => {
     if (!target) return []
     const actor = () => {
@@ -168,7 +162,8 @@ export function apply(ctx: Ctx) {
           required: ['summary'],
           execute: async (args) => {
             const msg = recent.get(key(target, actor()))
-            if (!msg) return { ok: false, message: '无法确认原消息，请发言人使用 /反馈 内容 提交' }
+            if (!msg)
+              return { ok: false, message: '无法确认原消息，请发言人单独说明要转告主人的内容' }
             return submit(msg, String(args.summary || ''))
           },
         }),
