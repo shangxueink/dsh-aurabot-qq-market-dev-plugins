@@ -34,7 +34,7 @@ jobs:
       - name: 检出主框架源码
         uses: actions/checkout@v4
         with:
-          repository: aureth-labs/dsh-aurabot-qq
+          repository: aureth-labs/dsh-aurabot
           ref: v2
           path: .aurabot/framework
           persist-credentials: false

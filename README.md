@@ -55,7 +55,7 @@ data/modules/<name>/
 
 ## 启动开发环境
 
-准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。克隆[主框架 v2](https://github.com/aureth-labs/dsh-aurabot-qq/tree/v2)，在主框架根目录运行 `pnpm install --frozen-lockfile`。
+准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。克隆[主框架 v2](https://github.com/aureth-labs/dsh-aurabot/tree/v2)，在主框架根目录运行 `pnpm install --frozen-lockfile`。
 
 在主框架根目录运行 `pnpm clone shangxueink/dsh-aurabot-qq-market-dev-plugins`，再运行 `pnpm dev`。插件仓库位于 `plugins/shangxueink/dsh-aurabot-qq-market-dev-plugins`。
 
@@ -63,7 +63,7 @@ data/modules/<name>/
 
 ### 已有独立仓库
 
-也可将插件仓库与主框架 `dsh-aurabot-qq` 放在同一父目录，在插件仓库根目录安装依赖并执行 `pnpm dev`。其他布局请在安装前设置 `AURABOT_FRAMEWORK_DIR` 为主框架绝对路径。更换路径或跳过安装脚本后，执行 `pnpm run link:framework`。
+也可将插件仓库与主框架 `dsh-aurabot` 放在同一父目录，在插件仓库根目录安装依赖并执行 `pnpm dev`。其他布局请在安装前设置 `AURABOT_FRAMEWORK_DIR` 为主框架绝对路径。更换路径或跳过安装脚本后，执行 `pnpm run link:framework`。
 
 启动器复用主框架的 Harness Web、配置和热重载，额外加载当前仓库的插件源码。打开终端打印的完整登录链接，在「Aurabot」里用聊天沙盒验证。只运行可信仓库。同一数据目录只启动一个实例，切换入口前用 Ctrl+C 停掉原实例。自定义 Harness 安装位置可运行 `pnpm dev --configure`。
 

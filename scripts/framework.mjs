@@ -9,6 +9,8 @@ export function findFramework() {
     ? [resolve(override)]
     : [
         resolve(repo, '../../..'), // <framework>/plugins/<owner>/<repo>
+        resolve(repo, '../dsh-aurabot'),
+        // 旧检出目录仍可使用，实际身份以框架清单和接口版本为准。
         resolve(repo, '../dsh-aurabot-qq'),
         resolve(repo, '../dsh-aurabot-qq-v2'),
       ]
