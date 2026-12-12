@@ -96,11 +96,11 @@
     }
   },
   "@aurabot-plugin/autolike": {
-    "version": "1.1.3",
+    "version": "1.2.0",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-autolike-v1.1.3/aurabot-plugin-autolike-v1.1.3.zip",
-      "sha256": "16c886cee105545aa187e00e5aef57d431673bb5ff6f5bc6bd073d3486084ad0",
-      "size": 6548
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-autolike-v1.2.0/aurabot-plugin-autolike-v1.2.0.zip",
+      "sha256": "1272179f6496c41fb3ef4d9c9f70a237806ae9efb162b7a8503a34b1eef444f4",
+      "size": 7062
     }
   },
   "@aurabot-plugin/balance": {
@@ -120,11 +120,11 @@
     }
   },
   "@aurabot-plugin/emoji-react": {
-    "version": "1.0.2",
+    "version": "1.0.3",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-emoji-react-v1.0.2/aurabot-plugin-emoji-react-v1.0.2.zip",
-      "sha256": "ac98d2e363023d330b261fa5bc610364ba5dcce6a4db202718f95cb850abd814",
-      "size": 3474
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-emoji-react-v1.0.3/aurabot-plugin-emoji-react-v1.0.3.zip",
+      "sha256": "f17d4d4d73b89e5c74a450992e08b376c032ca50ac351593f7a7a160ef812554",
+      "size": 3594
     }
   },
   "@aurabot-plugin/mentions-catchup": {
