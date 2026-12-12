@@ -55,3 +55,9 @@ test('非 QQ 与不支持回应的实例不挂载', () => {
   s.bot.supports = () => false
   assert.deepEqual(s.get(), [])
 })
+
+test('QQ 私聊不提供群消息回应工具', () => {
+  const s = setup()
+  s.target.type = 'private'
+  assert.deepEqual(s.get(), [])
+})

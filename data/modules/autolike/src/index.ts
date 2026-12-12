@@ -5,7 +5,7 @@ export const toolNames = ['qq_profile_like']
 
 export const name = 'QQ 回赞'
 export const usage =
-  '可以请机器人给自己的 QQ 资料点赞。自动回赞每 5 分钟检查一次当天的最新点赞，每个账号每天向同一人回赞一次，每次 1 个赞。需要网关支持查询资料点赞。'
+  '可以请机器人给自己的 QQ 资料点赞。收到资料卡点赞事件时立即回赞，每人每天最多一次。网关支持查询时每 5 分钟补查漏掉的赞。'
 export const config = Schema.object({
   autoReturn: Schema.boolean().default(true).description('是否自动回赞'),
 })

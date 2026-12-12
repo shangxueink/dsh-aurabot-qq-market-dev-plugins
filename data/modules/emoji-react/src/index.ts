@@ -4,7 +4,7 @@ export const toolNames = ['qq_react_message']
 
 export const name = '表情回应'
 export const usage =
-  '在支持消息表情的 QQ 或 OneBot 会话中，说「给这条消息贴个 👍」。可以指定原消息 ID 和单个 emoji 或 QQ 表情编号。'
+  '在支持消息表情的 QQ 或 OneBot 群聊中，说「给这条消息贴个 👍」。可以指定原消息 ID 和单个 emoji 或 QQ 表情编号。'
 
 type Turn = ToolContext & {
   sourceMessage?: (id: string) => unknown
@@ -27,7 +27,7 @@ export function apply(ctx: Ctx) {
       !target ||
       (session && 'platform' in session && session.platform !== target.platform) ||
       !['qq', 'onebot'].includes(target.platform) ||
-      !['group', 'private'].includes(target.type)
+      target.type !== 'group'
     )
       return []
     const bot = ctx.bots.get(target.botId, target.platform)
@@ -44,7 +44,8 @@ export function apply(ctx: Ctx) {
       ctx.bots.get(target.botId, target.platform) === bot &&
       bot.selfId === self &&
       bot.status === 'online' &&
-      bot.supports('reaction', target.type) &&
+      ctx.root?.config.stickers?.react !== false &&
+      bot.supports('reaction', 'group') &&
       (!bot.nativeActions ||
         bot.nativeActions.includes('set_msg_emoji_like') ||
         (target.type === 'group' && bot.nativeActions.includes('set_group_reaction')))
@@ -87,12 +88,7 @@ export function apply(ctx: Ctx) {
           }
           if (!live()) return fail('机器人已离线或切换')
           try {
-            await bot.createReaction(
-              target.id,
-              id,
-              code,
-              target.type === 'private' ? 'private' : 'group',
-            )
+            await bot.createReaction(target.id, id, code, 'group')
             return { ok: true, message: '已贴表情，请保持沉默。' }
           } catch {
             return fail('平台未确认回应，请检查消息和编号是否可用')

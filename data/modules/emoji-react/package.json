@@ -1,7 +1,7 @@
 {
   "name": "@aurabot-plugin/emoji-react",
-  "version": "1.0.2",
-  "description": "用指定的表情回应当前 QQ 或 OneBot 会话中的一条消息。",
+  "version": "1.0.3",
+  "description": "用指定的表情回应当前 QQ 或 OneBot 群聊中的一条消息。",
   "type": "module",
   "private": true,
   "license": "MIT",

@@ -1,4 +1,4 @@
-import type { Ctx, ConnectedBot } from 'aurabot'
+import type { Ctx, ConnectedBot, PlatformNotice } from 'aurabot'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -20,13 +20,16 @@ interface State {
   seen: Record<string, number>
 }
 
-function available(bot: ConnectedBot) {
+function available(bot: ConnectedBot, query: boolean) {
   if (!['qq', 'onebot'].includes(bot.platform) || bot.status !== 'online' || !bot.selfId)
     return false
   const protocol = 'protocol' in bot ? bot.protocol : undefined
-  if (protocol && protocol !== 'onebot') return false
+  if (typeof bot.internal !== 'function' || (protocol && protocol !== 'onebot')) return false
   if (bot.nativeActions)
-    return ['send_like', 'get_profile_like'].every((a) => bot.nativeActions?.includes(a))
+    return (
+      bot.nativeActions.includes('send_like') &&
+      (!query || bot.nativeActions.includes('get_profile_like'))
+    )
   return (
     protocol === 'onebot' ||
     bot.platform === 'onebot' ||
@@ -36,18 +39,19 @@ function available(bot: ConnectedBot) {
 
 export function installReturnLikes(ctx: Ctx) {
   if (ctx.config?.autoReturn === false) return
-  const running = new Set<string>()
+  const running = new Map<string, Promise<unknown>>()
   const warned = new Set<string>()
   const enabled = () =>
     ctx.scope.isActive &&
     ctx.root.config.enabled &&
     !ctx.root.config.debug &&
     ctx.config.autoReturn !== false
-  async function scan(bot: ConnectedBot, only?: string) {
+  async function scan(bot: ConnectedBot, only?: string, eventTime?: number) {
+    const event = eventTime !== undefined
     if (!enabled()) return '自动回赞已关闭或处于调试模式。'
     let result = '未找到本人今天的新赞。没有时间戳时请再点赞并重新检查。'
-    if (!available(bot) || ctx.configForBot?.(bot)?.autoReturn === false)
-      return '当前实例未启用回赞或网关不支持查询。'
+    if (ctx.configForBot?.(bot)?.autoReturn === false) return '当前实例未启用回赞。'
+    if (!available(bot, false)) return '当前网关不支持 send_like。'
     const selfId = bot.selfId
     const key = createHash('sha256')
       .update(JSON.stringify([bot.platform, bot.id, selfId]))
@@ -56,10 +60,18 @@ export function installReturnLikes(ctx: Ctx) {
       enabled() &&
       ctx.bots.get(bot.id, bot.platform) === bot &&
       bot.selfId === selfId &&
-      available(bot)
-    if (running.has(key)) return '正在检查，请稍后再试。'
-    running.add(key)
+      available(bot, false) &&
+      ctx.configForBot?.(bot)?.autoReturn !== false
+    const prev = running.get(key)
+    if (prev && !only) return
+    let finish!: () => void
+    const completion = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    running.set(key, completion)
     try {
+      await prev
+      if (!current()) return '当前机器人已切换或离线。'
       const file = ctx.dataDir(key + '.json')
       const now = new Date(Date.now())
       const day = now.toDateString()
@@ -76,15 +88,23 @@ export function installReturnLikes(ctx: Ctx) {
         writeFileSync(file + '.tmp', JSON.stringify(state))
         renameSync(file + '.tmp', file)
       }
-      const response = await bot.internal<Profile>(
-        'get_profile_like',
-        { user_id: Number(selfId), start: 0, count: 50 },
-        { timeoutMs: 10000 },
-      )
-      const rows = response?.favoriteInfo?.userInfos ?? response?.favorite_info?.user_infos
-      if (!Array.isArray(rows)) throw Error('网关未返回点赞记录')
-      const next: Record<string, number> = only ? { ...state.seen } : {}
       if (only && state.attempted.includes(only)) return '今天已尝试为你回赞，不重复发送。'
+      let rows: Voter[]
+      if (event) {
+        rows = [{ uin: only, latestTime: eventTime }]
+      } else {
+        if (!available(bot, true))
+          return '已监听资料点赞事件，请现在给机器人点赞。网关未提供历史查询。'
+        const response = await bot.internal<Profile>(
+          'get_profile_like',
+          { user_id: Number(selfId), start: 0, count: 50 },
+          { timeoutMs: 10000 },
+        )
+        const records = response?.favoriteInfo?.userInfos ?? response?.favorite_info?.user_infos
+        if (!Array.isArray(records)) throw Error('网关未返回点赞记录')
+        rows = records
+      }
+      const next: Record<string, number> = only ? { ...state.seen } : {}
       for (const row of rows.slice(0, 50)) {
         if (!current() || new Date(Date.now()).toDateString() !== day) return
         const uid = String(row?.uin ?? row?.user_id ?? '')
@@ -117,9 +137,25 @@ export function installReturnLikes(ctx: Ctx) {
       warned.add(key)
       return '无法检查点赞，请检查网关接口和数据目录。'
     } finally {
-      running.delete(key)
+      finish()
+      if (running.get(key) === completion) running.delete(key)
     }
   }
+  ctx.on?.('like', (notice: PlatformNotice) => {
+    const uid = notice.userId
+    if (
+      !enabled() ||
+      !uid ||
+      !/^[1-9]\d{4,11}$/.test(uid) ||
+      uid === notice.selfId ||
+      !['qq', 'onebot'].includes(notice.platform) ||
+      (notice.data?.targetId && String(notice.data.targetId) !== notice.selfId)
+    )
+      return
+    const bot = ctx.bots.get(notice.botId, notice.platform)
+    if (!bot || bot.selfId !== notice.selfId || bot.platform !== notice.platform) return
+    return scan(bot, uid, notice.timestamp || Date.now())
+  })
   ctx.provide?.('profile-likes', {
     scanSelf(session: import('aurabot').Session) {
       const bot = ctx.bots.get(session.bot.id, session.bot.platform)
@@ -131,7 +167,12 @@ export function installReturnLikes(ctx: Ctx) {
   ctx.setInterval(
     async () => {
       if (!enabled()) return
-      await Promise.all(ctx.bots.list().map((bot) => scan(bot)))
+      await Promise.all(
+        ctx.bots
+          .list()
+          .filter((bot) => available(bot, true))
+          .map((bot) => scan(bot)),
+      )
     },
     300000,
     '检查 QQ 资料点赞',

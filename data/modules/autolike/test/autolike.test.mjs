@@ -200,3 +200,57 @@ test('默认开启，今日回赞按账号持久去重、忽略旧赞；无时�
   apply(ctx)
   assert.equal(scan, undefined)
 })
+
+test('仅有 send_like 的网关收到资料卡点赞后立即回赞，跨账号、重复、离线、关闭时不回', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'like-event-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const calls = []
+  const bot = {
+    platform: 'qq',
+    protocol: 'onebot',
+    id: 'first',
+    selfId: '12345',
+    status: 'online',
+    nativeActions: ['send_like'],
+    internal: async (...args) => calls.push(args),
+  }
+  let handler
+  const ctx = {
+    root: { config: { enabled: true } },
+    scope: { isActive: true },
+    config: { autoReturn: true },
+    bots: { get: () => bot },
+    dataDir: (f) => join(dir, f),
+    tool() {},
+    setInterval() {},
+    on: (event, fn) => {
+      assert.equal(event, 'like')
+      handler = fn
+    },
+  }
+  apply(ctx)
+  const n = {
+    botId: bot.id,
+    selfId: bot.selfId,
+    platform: 'qq',
+    userId: '98765',
+    timestamp: Date.now(),
+  }
+  await Promise.all([handler(n), handler(n), handler({ ...n, userId: '44444' })])
+  apply(ctx)
+  await handler(n)
+  await handler({ ...n, selfId: '99999', userId: '88888' })
+  await handler({ ...n, data: { targetId: '77777' }, userId: '88888' })
+  ctx.config.autoReturn = false
+  await handler({ ...n, userId: '88888' })
+  ctx.config.autoReturn = true
+  bot.status = 'offline'
+  await handler({ ...n, userId: '88888' })
+  assert.deepEqual(
+    calls.map(([a, p]) => [a, p]),
+    [
+      ['send_like', { user_id: 98765, times: 1 }],
+      ['send_like', { user_id: 44444, times: 1 }],
+    ],
+  )
+})
