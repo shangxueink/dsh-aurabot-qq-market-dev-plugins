@@ -88,11 +88,11 @@
     }
   },
   "@aurabot-plugin/bilibili-browse": {
-    "version": "1.2.0",
+    "version": "1.2.1",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.2.0/aurabot-plugin-bilibili-browse-v1.2.0.zip",
-      "sha256": "123c56b1fd512a95c842215fde828c03c6c3b2f3f8ca9de070cf84634d17f8d0",
-      "size": 54524
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.2.1/aurabot-plugin-bilibili-browse-v1.2.1.zip",
+      "sha256": "6bfb54cf81f7aeb854cac35f4061a05a60541da3c69c081a18d5ada3e2608b78",
+      "size": 54544
     }
   },
   "@aurabot-plugin/autolike": {
@@ -120,43 +120,51 @@
     }
   },
   "@aurabot-plugin/emoji-react": {
-    "version": "1.0.3",
+    "version": "1.0.4",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-emoji-react-v1.0.3/aurabot-plugin-emoji-react-v1.0.3.zip",
-      "sha256": "f17d4d4d73b89e5c74a450992e08b376c032ca50ac351593f7a7a160ef812554",
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-emoji-react-v1.0.4/aurabot-plugin-emoji-react-v1.0.4.zip",
+      "sha256": "ffbfed6c5b32c3fab17973725cce4c6d74037f70d583cde8f6b11204adb8eea1",
       "size": 3594
     }
   },
   "@aurabot-plugin/mentions-catchup": {
-    "version": "1.0.3",
+    "version": "1.0.4",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-mentions-catchup-v1.0.3/aurabot-plugin-mentions-catchup-v1.0.3.zip",
-      "sha256": "7883bda1256d5619f584c2b83a09365c373c5bada817700dfb615deb7c1b1c80",
-      "size": 4823
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-mentions-catchup-v1.0.4/aurabot-plugin-mentions-catchup-v1.0.4.zip",
+      "sha256": "9f2632838390cd6056d8c3862e70178dcae5b7ead038e3d5f0e84055b35305e0",
+      "size": 5007
     }
   },
   "@aurabot-plugin/bilibili-dynamic": {
-    "version": "1.0.1",
+    "version": "1.0.2",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-dynamic-v1.0.1/aurabot-plugin-bilibili-dynamic-v1.0.1.zip",
-      "sha256": "cbf3601ca5e0515e1d6b0aed3322fed886b1b279f20b0ac296b5e48fbab85e8e",
-      "size": 10633
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-dynamic-v1.0.2/aurabot-plugin-bilibili-dynamic-v1.0.2.zip",
+      "sha256": "53ac5052efab8fd9eba4bf3a48393a97fc22a9bb1ea1dae2bd3c97f38a525f61",
+      "size": 11109
     }
   },
   "@aurabot-plugin/roco-merchant": {
-    "version": "1.0.1",
+    "version": "1.0.2",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.1/aurabot-plugin-roco-merchant-v1.0.1.zip",
-      "sha256": "b5f77f4856a839237d419606970cfbfe858ae13682e05cbbca6dc81d1ce5739b",
-      "size": 9803
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.2/aurabot-plugin-roco-merchant-v1.0.2.zip",
+      "sha256": "2e2b93e05457fe301d27cdb30d1d1e8cccd3767c3c57a61566678655f6981569",
+      "size": 10060
     }
   },
   "@aurabot-plugin/steam-friend-status": {
-    "version": "1.0.1",
+    "version": "1.0.2",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.1/aurabot-plugin-steam-friend-status-v1.0.1.zip",
-      "sha256": "f1bd43762705c1e778a51a77859d5a0343bf55e6a6fe7da4696763d5a644e90e",
-      "size": 12083
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.2/aurabot-plugin-steam-friend-status-v1.0.2.zip",
+      "sha256": "756dd90476c50849dc70b8271a5a0d37fd49e3c3c5be4227589372aabfe30d78",
+      "size": 12449
+    }
+  },
+  "@aurabot-plugin/subscription-router": {
+    "version": "1.0.0",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-subscription-router-v1.0.0/aurabot-plugin-subscription-router-v1.0.0.zip",
+      "sha256": "db953d95a896f4df7017bb2523d62af43e73099cb833f6c8bf9c84edb78ca608",
+      "size": 4417
     }
   }
 }
