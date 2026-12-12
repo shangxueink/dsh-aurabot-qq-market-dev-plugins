@@ -18,12 +18,10 @@
     "minPluginVersion": "2.0.0-beta.30"
   },
   "scripts": {
-    "postinstall": "aurabot-build-sdk",
-    "build": "aurabot-build-sdk && tsc -p tsconfig.json && node scripts/build-web.mjs",
-    "check": "aurabot-build-sdk && tsc --noEmit"
+    "build": "tsc -p tsconfig.json && node scripts/build-web.mjs",
+    "check": "tsc --noEmit"
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq#plugin-api-latest",
     "@types/node": "^22.20.5",
     "fflate": "^0.8.2",
     "typescript": "^5.6.3"

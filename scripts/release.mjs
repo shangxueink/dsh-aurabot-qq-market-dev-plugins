@@ -1,3 +1,4 @@
+import { isSchema, schemaToSettings } from '@aurabot/plugin-api'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -146,7 +147,8 @@ async function buildAndPackage(dir, pkg) {
   const main = pkg.main || 'lib/index.js'
   const files = collect(dir, main)
   const entry = await import(pathToFileURL(join(dir, main)).href)
-  const settings = (entry.config ?? entry.Config)?.toSettings?.()
+  const config = entry.config ?? entry.Config
+  const settings = isSchema(config) ? schemaToSettings(config) : undefined
   const metadata = { ...pkg.aurabot }
   if (settings?.length) metadata.settings = settings
   if (entry.configSections?.length) metadata.configSections = entry.configSections
@@ -167,7 +169,7 @@ async function buildAndPackage(dir, pkg) {
 }
 
 async function main() {
-  if (process.env.GITHUB_ACTIONS !== 'true') throw Error('请在 GitHub Actions 运行发行工作流')
+  if (!DRY && process.env.GITHUB_ACTIONS !== 'true') throw Error('请在 GitHub Actions 运行发行工作流')
   if (!DRY && !REPO) throw new Error('缺 GITHUB_REPOSITORY（CI 里才有），本地请加 --dry-run')
 
   const state = existsSync(STATE_FILE) ? readJson(STATE_FILE) : {}

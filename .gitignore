@@ -9,3 +9,4 @@ dist/
 /data/scripts/*-test.js
 /test/interaction-test.test.mjs
 /INTERACTION-TEST.md
+/.aurabot/framework/

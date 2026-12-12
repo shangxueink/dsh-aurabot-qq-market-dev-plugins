@@ -10,9 +10,6 @@ importers:
 
   data/modules/autolike:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -22,9 +19,6 @@ importers:
 
   data/modules/balance:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -34,9 +28,6 @@ importers:
 
   data/modules/bilibili:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -52,9 +43,6 @@ importers:
 
   data/modules/bilibili-browse:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -70,30 +58,24 @@ importers:
 
   data/modules/bilibili-dynamic:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@minatojs/driver-memory':
         specifier: ^4.0.0
-        version: 4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))
+        version: 4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
       cordis:
-        specifier: 4.0.0-rc.15
-        version: 4.0.0-rc.15
+        specifier: 4.0.0-rc.3
+        version: 4.0.0-rc.3
       minato:
         specifier: 4.0.1
-        version: 4.0.1(cordis@4.0.0-rc.15)
+        version: 4.0.1(cordis@4.0.0-rc.3)
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
 
   data/modules/database-jsonl:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -103,9 +85,6 @@ importers:
 
   data/modules/device-control:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -115,9 +94,6 @@ importers:
 
   data/modules/emoji-react:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -127,9 +103,6 @@ importers:
 
   data/modules/mentions-catchup:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -139,9 +112,6 @@ importers:
 
   data/modules/model-switch:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -151,18 +121,12 @@ importers:
 
   data/modules/new-year-themes:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
 
   data/modules/playmusic:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -178,9 +142,6 @@ importers:
 
   data/modules/qq-toolkit:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -190,9 +151,6 @@ importers:
 
   data/modules/qzone:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -211,9 +169,6 @@ importers:
 
   data/modules/reverse-gif:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -223,51 +178,42 @@ importers:
 
   data/modules/roco-merchant:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@minatojs/driver-memory':
         specifier: ^4.0.0
-        version: 4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))
+        version: 4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
       cordis:
-        specifier: 4.0.0-rc.15
-        version: 4.0.0-rc.15
+        specifier: 4.0.0-rc.3
+        version: 4.0.0-rc.3
       minato:
         specifier: 4.0.1
-        version: 4.0.1(cordis@4.0.0-rc.15)
+        version: 4.0.1(cordis@4.0.0-rc.3)
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
 
   data/modules/steam-friend-status:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@minatojs/driver-memory':
         specifier: ^4.0.0
-        version: 4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))
+        version: 4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
       cordis:
-        specifier: 4.0.0-rc.15
-        version: 4.0.0-rc.15
+        specifier: 4.0.0-rc.3
+        version: 4.0.0-rc.3
       minato:
         specifier: 4.0.1
-        version: 4.0.1(cordis@4.0.0-rc.15)
+        version: 4.0.1(cordis@4.0.0-rc.3)
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
 
   data/modules/tell-owner:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -283,9 +229,6 @@ importers:
 
   data/modules/web-search:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -295,9 +238,6 @@ importers:
 
   data/modules/webqq:
     devDependencies:
-      '@aurabot/plugin-api':
-        specifier: github:aureth-labs/dsh-aurabot-qq#plugin-api-latest
-        version: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
@@ -309,26 +249,6 @@ importers:
         version: 5.9.3
 
 packages:
-
-  '@aurabot/plugin-api@https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6':
-    resolution: {gitHosted: true, integrity: sha512-4UG6UslUv7FFacAt2OIXWSLKU7X/X3+cSITVjA6Ke/s25CHhlvjGhOCrdJw5jka/VcZ5dJPTadaOgLUuVN/Ovw==, tarball: https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6}
-    version: 2.0.0-beta.35
-    engines: {node: '>=22.18'}
-    hasBin: true
-
-  '@babel/code-frame@8.1.5':
-    resolution: {integrity: sha512-17l1zOyhEd2QopJWkvr3vhg0r5ocqchm3vGfSYx2ehswZe3TWPwggvv/5YymwNWi5ZXwq/9R/PisbCtQDY9v+A==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-
-  '@babel/helper-validator-identifier@8.1.5':
-    resolution: {integrity: sha512-NRlPW1cWEuh3BRjDsro0vFFjKyqRKP4Xkan1CDcYu5igr4mXgnQ3xjWRTBl7gXyEX3UUvZl1MBbPPdqsTvPflg==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-
-  '@deepseek-ai/cosmokit@1.9.0':
-    resolution: {integrity: sha512-5O1S53mZiJyZYcvxxD0Qv1EY7qFPSxbGyD8CbVK6gw7W9FvcXZj2YIX1ZkOqyQQ3Xt2rFkZDHJv0+V3Zmmp8CA==}
-
-  '@deepseek-ai/schemastery@3.19.0':
-    resolution: {integrity: sha512-bDXoYQa7ghAhmdYD5VPlzKxEzJV/aKkz5l4V5h1u06z8GAPN1ROewSjvR9WiXhpa52E9fng8lpH5QdCRIQgnyQ==}
 
   '@esbuild/aix-ppc64@0.28.2':
     resolution: {integrity: sha512-XExcO+dvLKvVtNTibSTBej1NCAbaGhWn9Ww1ZPx80qsahhPFe/8jgWP0IchNe0F3HwkU7n8ejhH8bjonqht8mQ==}
@@ -486,176 +406,14 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@jridgewell/gen-mapping@0.3.13':
-    resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
-
-  '@jridgewell/remapping@2.3.5':
-    resolution: {integrity: sha512-LI9u/+laYG4Ds1TDKSJW2YPrIlcVYOwi2fUC6xB43lueCjgxV4lffOCZCtYFiH6TNOX+tQKXx97T4IKHbhyHEQ==}
-
-  '@jridgewell/resolve-uri@3.1.3':
-    resolution: {integrity: sha512-lhTtjtoEArWBjismtfS761S9Hlyn+nIZqOZVYoZ1Xn82PMNMVnk+jj/NhC4fAXGTs7ydONcJiR5vyQBTMDu27g==}
-    engines: {node: '>=6.0.0'}
-
-  '@jridgewell/sourcemap-codec@1.6.0':
-    resolution: {integrity: sha512-T7jf+5zgsZHwNJ4lvQ7/aezbyk0nNX+zJVWpmHA7VYsEx7a7qr5Rg5IbtJFqkgze5Y2sruq1RUY8Q837Od7iFw==}
-
-  '@jridgewell/trace-mapping@0.3.31':
-    resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
-
   '@minatojs/driver-memory@4.0.0':
     resolution: {integrity: sha512-GQUsIUVdeuwIuT9XqgkzaPKa5JIgNVmo09t/gwoE0fCZ9XlAhyaAhrUr0NJfPjzV+jNpCAPiZyjvlEatjwwtUg==}
     peerDependencies:
       cordis: ^4.0.0-rc.1
       minato: ^4.0.0
 
-  '@rollup/rollup-android-arm-eabi@4.70.2':
-    resolution: {integrity: sha512-t2ZuK7AkeKqvSJFy2O48RnHVSCap7dx8B6F4WX31qNixIzjA5W/6y8biD/TYzQIUS1RGXULS9aN/QTladNYvBg==}
-    cpu: [arm]
-    os: [android]
-
-  '@rollup/rollup-android-arm64@4.70.2':
-    resolution: {integrity: sha512-jP0PcyRFimL5Nk7IUIfskwJUUTA27laEKbt354EEfr9kekXYK+0UbNdwlBDiyGjiU/ZGZ15ojlfnWxGwdko6DQ==}
-    cpu: [arm64]
-    os: [android]
-
-  '@rollup/rollup-android-x64@4.70.2':
-    resolution: {integrity: sha512-oRZrsnMrE5a0kiXKpuPkHdRfyh+w/3hskWqBqkNeMHzfl8nclIro65G8qPaeOC/wAY6m7XyY05KqKB5jqVEM9g==}
-    cpu: [x64]
-    os: [android]
-
-  '@rollup/rollup-darwin-arm64@4.70.2':
-    resolution: {integrity: sha512-SSb71kxLAJB3Vn7Va5DMkviXTWlUbpHIyzC3LsEbogNpmfPTXQ1REyUWvBVDi39R5Qic0OuVvGnJolvFDkTEgw==}
-    cpu: [arm64]
-    os: [darwin]
-
-  '@rollup/rollup-darwin-x64@4.70.2':
-    resolution: {integrity: sha512-rMqxfwXSb40YaUaK4hdLjHqueQ2l318ZZiqkpLF34jsLVEsFtEvqxaQd9FLIEQOn5tXbJq4stCHlIzwIectQGA==}
-    cpu: [x64]
-    os: [darwin]
-
-  '@rollup/rollup-freebsd-arm64@4.70.2':
-    resolution: {integrity: sha512-k0cnYvbz44PjXrw14S1+4Q6qaEkYVo3XA6udL/OEh20g4lYA36E7KHeuOz4BNocfXgoj6Bj4tfTQ2xjBcN9d3w==}
-    cpu: [arm64]
-    os: [freebsd]
-
-  '@rollup/rollup-freebsd-x64@4.70.2':
-    resolution: {integrity: sha512-F+yoIX6eYyAaNVq36UxCsl8U836xPPUKhtWzkMRVn6NJ3S0ayjoLk6/ulHt+tcLHnTTjjq6N41Cct/Xjt4OR3w==}
-    cpu: [x64]
-    os: [freebsd]
-
-  '@rollup/rollup-linux-arm-gnueabihf@4.70.2':
-    resolution: {integrity: sha512-bNdH6+RTsUWe/VvRyllqLPaCR4yTe9IDRGRCghmOG+DU6AB8GoDmKzXk1ubX7mflMg+RrJac4lEfo2jtESvO6Q==}
-    cpu: [arm]
-    os: [linux]
-    libc: [glibc]
-
-  '@rollup/rollup-linux-arm-musleabihf@4.70.2':
-    resolution: {integrity: sha512-8/i0QBmJPpo7ra6G+qrT1wonA6VOwlSLrco6omUAkO/t7h26KBt+QY8EJ+rkjl3abZXv+VepFFlDpIMPQpOz4w==}
-    cpu: [arm]
-    os: [linux]
-    libc: [musl]
-
-  '@rollup/rollup-linux-arm64-gnu@4.70.2':
-    resolution: {integrity: sha512-7N0oODcfehRXWASTezdL9XyuhWW5i1r8oLXF35NjzZQ6ZN5ibLl6LhXXdWBp7c+HjHk/NX8I2KBNYeNC6CbN1g==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [glibc]
-
-  '@rollup/rollup-linux-arm64-musl@4.70.2':
-    resolution: {integrity: sha512-Et8LnMUk04f8yTmr/KRFb0oLdvXGWdgvX9Q5irj9DjSfTYskxNKL4pGGFyjixvEwliGfa9xV+MwLTnBLZWIYLA==}
-    cpu: [arm64]
-    os: [linux]
-    libc: [musl]
-
-  '@rollup/rollup-linux-loong64-gnu@4.70.2':
-    resolution: {integrity: sha512-lX8bDV1bXTnlcPfH8pNFsUQA1Tvv2I3tT4955LIfbeGOULC94YghMRX0QOggCLsMih/CrJ9iGX48GTHCdbGJTA==}
-    cpu: [loong64]
-    os: [linux]
-    libc: [glibc]
-
-  '@rollup/rollup-linux-loong64-musl@4.70.2':
-    resolution: {integrity: sha512-c6LMfmO1YWzVUH7UYVuvDlwHwTa6viSp8oANofp/Dj/0/5r4qwGpoBMeIA8+aM3tKkigCHSj8VXud8LiLwfEdA==}
-    cpu: [loong64]
-    os: [linux]
-    libc: [musl]
-
-  '@rollup/rollup-linux-ppc64-gnu@4.70.2':
-    resolution: {integrity: sha512-hJplgP3RF5eHYL7KiXfbWifJLkKps6Pu520lW8BzAtXlbzjf0IieSwOeF6ox9vrvJNfmwLoWcoc3rOTgKvT+qA==}
-    cpu: [ppc64]
-    os: [linux]
-    libc: [glibc]
-
-  '@rollup/rollup-linux-ppc64-musl@4.70.2':
-    resolution: {integrity: sha512-DRilJxV94TEQrSQffjjlW/KlgTjkQULqAp2cxhqgXgfm7Mhzy6KpKIsDMLBkKscbvFo/PQH5TUsSZqlPna478g==}
-    cpu: [ppc64]
-    os: [linux]
-    libc: [musl]
-
-  '@rollup/rollup-linux-riscv64-gnu@4.70.2':
-    resolution: {integrity: sha512-x/Ue14TIOJmUvggQ+feDEqqgl/8ZW6gxyu7O4SU8hepVTQxdOzDh2ZQ5UVPtnKW7V1I9ht2Wkj8byq9r6rOmZw==}
-    cpu: [riscv64]
-    os: [linux]
-    libc: [glibc]
-
-  '@rollup/rollup-linux-riscv64-musl@4.70.2':
-    resolution: {integrity: sha512-3Taz86JM+x34Zf+BJuPHRwMYLJCjaGDlF3gJ9LbX0xnkccKnEyKXbdqkBED77ycb+PRzJ+S69dupqXafjA6ofg==}
-    cpu: [riscv64]
-    os: [linux]
-    libc: [musl]
-
-  '@rollup/rollup-linux-s390x-gnu@4.70.2':
-    resolution: {integrity: sha512-da6V4yX6vkGnOc+WoXzUeM4iRegANMay6avayeqbJpollnFjtZP7B5yJ5t1uf8XOW92dy123qY2p+HSqIN9qYA==}
-    cpu: [s390x]
-    os: [linux]
-    libc: [glibc]
-
-  '@rollup/rollup-linux-x64-gnu@4.70.2':
-    resolution: {integrity: sha512-CSinGpzV571qR8QVGzfWCcI2HTuy6iIA/xyJslHbaG10Cv4nD7aGklxLwJNozEmE6kxe2zPsKp1MC2HTW73meA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [glibc]
-
-  '@rollup/rollup-linux-x64-musl@4.70.2':
-    resolution: {integrity: sha512-uhtiRvJqcPLps5d/TvZYrABzf4ZRmJf3iTxy5cvTK1PtoQpGQ6EWiYobTEDm1eeCV9JkUbw/aP4hnH1fgbQDMA==}
-    cpu: [x64]
-    os: [linux]
-    libc: [musl]
-
-  '@rollup/rollup-openbsd-x64@4.70.2':
-    resolution: {integrity: sha512-Bza72d37IuR+udHsNpFsWkKbN5p1/31F7+TGNs5hTaEs1WUMz/eqiOqE1biRbN3UI6aFwTlEhzimm1zBPbV/1Q==}
-    cpu: [x64]
-    os: [openbsd]
-
-  '@rollup/rollup-openharmony-arm64@4.70.2':
-    resolution: {integrity: sha512-GvguwhdgW8jvTalttw70lDBA9Jtv3QFtx0jwuXVBVE9OlWYsF11ZruXzt0+3sGvYvoO6+cpHUyf3NuZrQOMw2w==}
-    cpu: [arm64]
-    os: [openharmony]
-
-  '@rollup/rollup-win32-arm64-msvc@4.70.2':
-    resolution: {integrity: sha512-TtDhsLymrOifQgi/U36WI2R0wJp9/HghVfOu8C/OV8VB3Ovx3vhZ3DkZjk+oSzI7e43tO17TMyAFfHiQaBpWHg==}
-    cpu: [arm64]
-    os: [win32]
-
-  '@rollup/rollup-win32-ia32-msvc@4.70.2':
-    resolution: {integrity: sha512-ZAAaW6BzCpQsd40K9e3cxkIpFlg/3wu55CY4RKyzeDz59ZyWO/oLfkS93H6Bsu93EBIc5a4cz6GE6stoAYf4gQ==}
-    cpu: [ia32]
-    os: [win32]
-
-  '@rollup/rollup-win32-x64-gnu@4.70.2':
-    resolution: {integrity: sha512-HkIOZn435tTnyQBjlXojU32zLcbX+AWOag/t0qezkcOgoSuh5MH3R0dZha1wp9TSFizyq4L2lPij/BlUvaDz9A==}
-    cpu: [x64]
-    os: [win32]
-
-  '@rollup/rollup-win32-x64-msvc@4.70.2':
-    resolution: {integrity: sha512-X7FT0rNtt+BsMBV4A3pIK2TRbyfS1LwslTz0qw7cThJ4FUQntijz4DdMpFHE+Xf3bs+L+v1wofO59bSFCNDvHA==}
-    cpu: [x64]
-    os: [win32]
-
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
-
-  '@types/estree@1.0.11':
-    resolution: {integrity: sha512-YBdNe5JcjYR0sPhJW1QIeRCmI11YhYvaRuGCs9+WCeTTb+Yhb2BE2XMe5/wAqF10FK5g3+q1PDhQABfT7aX0gg==}
 
   '@types/node@22.20.8':
     resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
@@ -663,25 +421,16 @@ packages:
   '@types/react@19.3.3':
     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
 
-  convert-source-map@2.0.0:
-    resolution: {integrity: sha512-Kvp459HrV2FEJ1CAsi1Ku+MY3kasH19TFykTz2xWmMeq6bk2NU3XXvfJ+Q61m0xktWwt+1HSYf3JZsTms3aRJg==}
-
-  cordis@4.0.0-rc.15:
-    resolution: {integrity: sha512-D7pza5IUWDdwk5lPwCOm+xnd5HfDEDEfY8d58ap/bEG2+/FjeuvSa4+3yrLMPo3sJADGkNrEHvgq0sfsN/dnqg==}
+  cordis@4.0.0-rc.3:
+    resolution: {integrity: sha512-cxqkwzQrc8RU0rWzXi/kA1q3c4KkZ0avWHCjnTDpW/XBb75tog5JMvjUYluc74NvwG+TsTxc9CWgdrrqcOzVug==}
     hasBin: true
     peerDependencies:
-      '@cordisjs/fs': ^2.0.0-rc.2
-      '@cordisjs/fs-node': ^1.0.0-rc.0
-      '@cordisjs/include': ^2.0.0-rc.2
-      '@cordisjs/spec': ^1.0.0-rc.0
+      '@cordisjs/plugin-include': ^1.0.2
+      '@cordisjs/plugin-loader': ^1.0.0-rc.2
     peerDependenciesMeta:
-      '@cordisjs/fs':
+      '@cordisjs/plugin-include':
         optional: true
-      '@cordisjs/fs-node':
-        optional: true
-      '@cordisjs/include':
-        optional: true
-      '@cordisjs/spec':
+      '@cordisjs/plugin-loader':
         optional: true
 
   cosmokit@1.8.1:
@@ -698,42 +447,15 @@ packages:
   fflate@0.8.4:
     resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
-  fsevents@2.3.3:
-    resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
-    engines: {node: ^8.16.0 || ^10.6.0 || >=11.0.0}
-    os: [darwin]
-
-  js-tokens@10.0.2:
-    resolution: {integrity: sha512-DXL98F5NsFBwDz7kcb4UUlrg9ePDgBCPjK4inUYi5gahxsTrKNW8Oh6F3WAuh7hntbP41EL/DkUYccRsDfLQLQ==}
-
   json5@2.2.3:
     resolution: {integrity: sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==}
     engines: {node: '>=6'}
     hasBin: true
 
-  magic-string@0.30.21:
-    resolution: {integrity: sha512-vd2F4YUyEXKGcLHoq+TEyCjxueSeHnFxyyjNp80yg0XV4vUhnDer/lvvlqM/arB5bXQN5K2/3oinyCRyx8T2CQ==}
-
   minato@4.0.1:
     resolution: {integrity: sha512-Auvlgp80eS+dy1J4X/uk6HfGcRMHEAlrbz+UNzdfoy5v08p/x2Y4yevXwWizAgKCKrazFcb63IQuDVolOVJoYQ==}
     peerDependencies:
       cordis: ^4.0.0-rc.3
-
-  rollup-plugin-dts@6.5.1:
-    resolution: {integrity: sha512-jODTXp3H7MK/Ur/ErtsrQ0G1GvaCmc3du+y5pNrdBMf6d7HlL2Nd/N6TkEr+f75CkUj01zEoEd7y2elH0eHi1Q==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      '@typescript/typescript6': ^6
-      rollup: ^3 || ^4
-      typescript: ^4.5 || ^5 || ^6 || ^7
-    peerDependenciesMeta:
-      '@typescript/typescript6':
-        optional: true
-
-  rollup@4.70.2:
-    resolution: {integrity: sha512-6+idIKZmqEkR8ELcsr4nQJ9oGkfEaBGPaEsw3GsFup8xJU70JVPaC0g8gFjyOmF202cpa0EtcuYN8azhxNizVA==}
-    engines: {node: '>=18.0.0', npm: '>=8.0.0'}
-    hasBin: true
 
   schemastery@3.18.0:
     resolution: {integrity: sha512-Jw2uxjoyyqc/yeurmChUEc/jbi8GsrdXV/KmqRUDZXJAXAmrJiPsz8vKa17l/VckyzljHZ9oGaul443CQiXxtA==}
@@ -746,45 +468,7 @@ packages:
   undici-types@6.21.0:
     resolution: {integrity: sha512-iwDZqg0QAGrg9Rav5H4n0M64c3mkR59cJ6wQp+7C4nI0gsmExaedaYLNO44eT4AtBBwjbTiGPMlt2Md0T9H9JQ==}
 
-  undici@6.29.2:
-    resolution: {integrity: sha512-C+UmjyhIX6k9Mtr3VtxoPU6FmxV44MSEX/y/TSJG67OkAAYdrCUyBf9V9WGGejinKm/x3vj9CYCTmF5NV0cq2w==}
-    engines: {node: '>=18.17'}
-
 snapshots:
-
-  '@aurabot/plugin-api@https://codeload.github.com/aureth-labs/dsh-aurabot-qq/tar.gz/bab8e6780b51d1073f0af0fcc0915dc967493ac6':
-    dependencies:
-      '@deepseek-ai/schemastery': 3.19.0
-      '@types/node': 22.20.8
-      cordis: 4.0.0-rc.15
-      esbuild: 0.28.2
-      minato: 4.0.1(cordis@4.0.0-rc.15)
-      rollup: 4.70.2
-      rollup-plugin-dts: 6.5.1(rollup@4.70.2)(typescript@5.9.3)
-      typescript: 5.9.3
-      undici: 6.29.2
-    transitivePeerDependencies:
-      - '@cordisjs/fs'
-      - '@cordisjs/fs-node'
-      - '@cordisjs/include'
-      - '@cordisjs/spec'
-      - '@typescript/typescript6'
-
-  '@babel/code-frame@8.1.5':
-    dependencies:
-      '@babel/helper-validator-identifier': 8.1.5
-      js-tokens: 10.0.2
-    optional: true
-
-  '@babel/helper-validator-identifier@8.1.5':
-    optional: true
-
-  '@deepseek-ai/cosmokit@1.9.0': {}
-
-  '@deepseek-ai/schemastery@3.19.0':
-    dependencies:
-      '@deepseek-ai/cosmokit': 1.9.0
-      '@standard-schema/spec': 1.1.0
 
   '@esbuild/aix-ppc64@0.28.2':
     optional: true
@@ -864,113 +548,14 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@jridgewell/gen-mapping@0.3.13':
+  '@minatojs/driver-memory@4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))':
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.6.0
-      '@jridgewell/trace-mapping': 0.3.31
-
-  '@jridgewell/remapping@2.3.5':
-    dependencies:
-      '@jridgewell/gen-mapping': 0.3.13
-      '@jridgewell/trace-mapping': 0.3.31
-
-  '@jridgewell/resolve-uri@3.1.3': {}
-
-  '@jridgewell/sourcemap-codec@1.6.0': {}
-
-  '@jridgewell/trace-mapping@0.3.31':
-    dependencies:
-      '@jridgewell/resolve-uri': 3.1.3
-      '@jridgewell/sourcemap-codec': 1.6.0
-
-  '@minatojs/driver-memory@4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))':
-    dependencies:
-      cordis: 4.0.0-rc.15
+      cordis: 4.0.0-rc.3
       cosmokit: 1.8.1
-      minato: 4.0.1(cordis@4.0.0-rc.15)
+      minato: 4.0.1(cordis@4.0.0-rc.3)
       schemastery: 3.18.0
 
-  '@rollup/rollup-android-arm-eabi@4.70.2':
-    optional: true
-
-  '@rollup/rollup-android-arm64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-android-x64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-darwin-arm64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-darwin-x64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-freebsd-arm64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-freebsd-x64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-arm-gnueabihf@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-arm-musleabihf@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-arm64-gnu@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-arm64-musl@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-loong64-gnu@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-loong64-musl@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-ppc64-gnu@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-ppc64-musl@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-riscv64-gnu@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-riscv64-musl@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-s390x-gnu@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-x64-gnu@4.70.2':
-    optional: true
-
-  '@rollup/rollup-linux-x64-musl@4.70.2':
-    optional: true
-
-  '@rollup/rollup-openbsd-x64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-openharmony-arm64@4.70.2':
-    optional: true
-
-  '@rollup/rollup-win32-arm64-msvc@4.70.2':
-    optional: true
-
-  '@rollup/rollup-win32-ia32-msvc@4.70.2':
-    optional: true
-
-  '@rollup/rollup-win32-x64-gnu@4.70.2':
-    optional: true
-
-  '@rollup/rollup-win32-x64-msvc@4.70.2':
-    optional: true
-
   '@standard-schema/spec@1.1.0': {}
-
-  '@types/estree@1.0.11': {}
 
   '@types/node@22.20.8':
     dependencies:
@@ -980,9 +565,7 @@ snapshots:
     dependencies:
       csstype: 3.2.4
 
-  convert-source-map@2.0.0: {}
-
-  cordis@4.0.0-rc.15:
+  cordis@4.0.0-rc.3:
     dependencies:
       '@standard-schema/spec': 1.1.0
       cosmokit: 1.8.1
@@ -1022,65 +605,12 @@ snapshots:
 
   fflate@0.8.4: {}
 
-  fsevents@2.3.3:
-    optional: true
-
-  js-tokens@10.0.2:
-    optional: true
-
   json5@2.2.3: {}
 
-  magic-string@0.30.21:
+  minato@4.0.1(cordis@4.0.0-rc.3):
     dependencies:
-      '@jridgewell/sourcemap-codec': 1.6.0
-
-  minato@4.0.1(cordis@4.0.0-rc.15):
-    dependencies:
-      cordis: 4.0.0-rc.15
+      cordis: 4.0.0-rc.3
       cosmokit: 1.8.1
-
-  rollup-plugin-dts@6.5.1(rollup@4.70.2)(typescript@5.9.3):
-    dependencies:
-      '@jridgewell/remapping': 2.3.5
-      '@jridgewell/sourcemap-codec': 1.6.0
-      convert-source-map: 2.0.0
-      magic-string: 0.30.21
-      rollup: 4.70.2
-      typescript: 5.9.3
-    optionalDependencies:
-      '@babel/code-frame': 8.1.5
-
-  rollup@4.70.2:
-    dependencies:
-      '@types/estree': 1.0.11
-    optionalDependencies:
-      '@rollup/rollup-android-arm-eabi': 4.70.2
-      '@rollup/rollup-android-arm64': 4.70.2
-      '@rollup/rollup-android-x64': 4.70.2
-      '@rollup/rollup-darwin-arm64': 4.70.2
-      '@rollup/rollup-darwin-x64': 4.70.2
-      '@rollup/rollup-freebsd-arm64': 4.70.2
-      '@rollup/rollup-freebsd-x64': 4.70.2
-      '@rollup/rollup-linux-arm-gnueabihf': 4.70.2
-      '@rollup/rollup-linux-arm-musleabihf': 4.70.2
-      '@rollup/rollup-linux-arm64-gnu': 4.70.2
-      '@rollup/rollup-linux-arm64-musl': 4.70.2
-      '@rollup/rollup-linux-loong64-gnu': 4.70.2
-      '@rollup/rollup-linux-loong64-musl': 4.70.2
-      '@rollup/rollup-linux-ppc64-gnu': 4.70.2
-      '@rollup/rollup-linux-ppc64-musl': 4.70.2
-      '@rollup/rollup-linux-riscv64-gnu': 4.70.2
-      '@rollup/rollup-linux-riscv64-musl': 4.70.2
-      '@rollup/rollup-linux-s390x-gnu': 4.70.2
-      '@rollup/rollup-linux-x64-gnu': 4.70.2
-      '@rollup/rollup-linux-x64-musl': 4.70.2
-      '@rollup/rollup-openbsd-x64': 4.70.2
-      '@rollup/rollup-openharmony-arm64': 4.70.2
-      '@rollup/rollup-win32-arm64-msvc': 4.70.2
-      '@rollup/rollup-win32-ia32-msvc': 4.70.2
-      '@rollup/rollup-win32-x64-gnu': 4.70.2
-      '@rollup/rollup-win32-x64-msvc': 4.70.2
-      fsevents: 2.3.3
 
   schemastery@3.18.0:
     dependencies:
@@ -1090,5 +620,3 @@ snapshots:
   typescript@5.9.3: {}
 
   undici-types@6.21.0: {}
-
-  undici@6.29.2: {}

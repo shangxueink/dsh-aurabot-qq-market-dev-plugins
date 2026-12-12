@@ -6,6 +6,8 @@
   "description": "AuraBot 社区插件，独立构建并向模块市场提供发行包",
   "license": "MIT",
   "scripts": {
+    "postinstall": "node scripts/link-framework.mjs",
+    "link:framework": "node scripts/link-framework.mjs",
     "dev": "node scripts/dev.mjs",
     "release": "node scripts/release.mjs",
     "dry-run": "node scripts/release.mjs --dry-run",

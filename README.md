@@ -55,13 +55,17 @@ data/modules/<name>/
 
 ## 启动开发环境
 
-准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。把当前仓库与 `dsh-aurabot-qq` 放在同一父目录。首次在主框架根目录执行 `pnpm install --frozen-lockfile`。之后在**当前插件仓库根目录**执行：
+准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。克隆[主框架 v2](https://github.com/aureth-labs/dsh-aurabot-qq/tree/v2)，在主框架根目录运行 `pnpm install --frozen-lockfile`。
 
-```sh
-pnpm dev
-```
+在主框架根目录运行 `pnpm clone shangxueink/dsh-aurabot-qq-market-dev-plugins`，再运行 `pnpm dev`。插件仓库位于 `plugins/shangxueink/dsh-aurabot-qq-market-dev-plugins`。
 
-启动器复用主框架的 Harness Web、配置和热重载，额外加载当前仓库的插件源码。打开终端打印的完整登录链接，在「Aurabot」里用聊天沙盒验证。只运行可信仓库。同一数据目录只启动一个实例，切换入口前用 Ctrl+C 停掉原实例。若主框架放在其他位置，可将环境变量 `AURABOT_FRAMEWORK_DIR` 指向其根目录。自定义 Harness 安装位置可运行 `pnpm dev --configure`。
+在插件仓库根目录执行 `pnpm install --frozen-lockfile`，安装脚本会将 `@aurabot/plugin-api` 链接到主框架的 `packages/sdk`。刚用 `pnpm new` 添加插件或修改依赖时，改用 `pnpm install` 并提交更新后的锁文件。
+
+### 已有独立仓库
+
+也可将插件仓库与主框架 `dsh-aurabot-qq` 放在同一父目录，在插件仓库根目录安装依赖并执行 `pnpm dev`。其他布局请在安装前设置 `AURABOT_FRAMEWORK_DIR` 为主框架绝对路径。更换路径或跳过安装脚本后，执行 `pnpm run link:framework`。
+
+启动器复用主框架的 Harness Web、配置和热重载，额外加载当前仓库的插件源码。打开终端打印的完整登录链接，在「Aurabot」里用聊天沙盒验证。只运行可信仓库。同一数据目录只启动一个实例，切换入口前用 Ctrl+C 停掉原实例。自定义 Harness 安装位置可运行 `pnpm dev --configure`。
 
 保存 `src/index.ts` 后插件自动重载，自定义面板从 `client/client.ts` 加载。无需预先构建发行包。若变更没有生效，检查安全模式、插件开关和已安装的同 ID 插件。额外的第三方依赖需在对应插件工程安装。
 
@@ -74,11 +78,10 @@ pnpm dev
 以下命令只用于单独测试点歌插件，日常联调只需在仓库根目录使用 `pnpm dev`。
 
 ```bash
-cd data/modules/playmusic
 pnpm install --frozen-lockfile
-pnpm test
+pnpm --dir data/modules/playmusic test
 ```
 
 ## 发版
 
-改 `data/modules/<name>/package.json` 的 `version`，push 即可。CI 会先刷新 GitHub 分支 `plugin-api-latest` 上的 SDK，用它构建插件。发布成功后，脚本只提交仓库根目录的 `.aurabot/versions.json`，按包名记录版本、ZIP 地址、字节数和 SHA-256。市场按清单中的包名和版本查找对应记录。
+改 `data/modules/<name>/package.json` 的 `version`，push 即可。CI 检出主框架 `v2`，安装两边的锁定依赖，运行类型检查、测试并打包全部插件。仅发布版本有变化的插件。发布成功后，脚本只提交仓库根目录的 `.aurabot/versions.json`，按包名记录版本、ZIP 地址、字节数和 SHA-256。市场按清单中的包名和版本查找对应记录。

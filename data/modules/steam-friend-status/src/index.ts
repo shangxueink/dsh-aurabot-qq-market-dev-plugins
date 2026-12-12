@@ -1,3 +1,5 @@
+// 先加载当前项目的 Minato 声明，再扩展与主框架共享的 Tables。
+import type {} from 'minato'
 import { randomUUID } from 'node:crypto'
 import {
   Schema,

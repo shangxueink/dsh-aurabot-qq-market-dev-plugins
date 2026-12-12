@@ -43,13 +43,13 @@
 
 ## 开发
 
-只用 TypeScript 写，`package.json` 是模块配置的唯一来源：
+先按[仓库开发说明](../../../README.md#启动开发环境)准备主框架，再从插件仓库根目录执行以下命令。
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm run build   # 同步 module.json → 编译 src/ 到 lib/ → 删除 PR.md
-pnpm test        # 先 build，再跑 node --test
-pnpm run check   # 只做类型检查
+pnpm --dir data/modules/playmusic run build
+pnpm --dir data/modules/playmusic test
+pnpm --dir data/modules/playmusic run check
 ```
 
 ```
