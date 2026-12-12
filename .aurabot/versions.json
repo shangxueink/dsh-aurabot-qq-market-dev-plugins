@@ -94,5 +94,13 @@
       "sha256": "ef057a630450c33c20b68a4b83f4edb3b5d47aeb7e6675bc9265371c44716605",
       "size": 41742
     }
+  },
+  "@aurabot-plugin/autolike": {
+    "version": "1.0.0",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-autolike-v1.0.0/aurabot-plugin-autolike-v1.0.0.zip",
+      "sha256": "f5752de82d85be79b4c78fbf5dc20a0d06160d4a9989da8359e869842eb68fab",
+      "size": 3879
+    }
   }
 }
