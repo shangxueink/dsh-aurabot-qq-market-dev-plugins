@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'

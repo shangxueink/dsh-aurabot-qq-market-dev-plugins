@@ -1,4 +1,4 @@
-import { isSchema, schemaToSettings } from '@aurabot/plugin-api'
+import { isSchema, schemaToSettings } from 'aurabot'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {

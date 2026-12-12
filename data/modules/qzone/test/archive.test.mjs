@@ -1,4 +1,4 @@
-import { schemaDefaults } from '@aurabot/plugin-api'
+import { schemaDefaults } from 'aurabot'
 import assert from 'node:assert/strict'
 import { test, after } from 'node:test'
 import {

@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import { done, fail, resolve, sendTo, supportsAction } from './shared.js'
 
 const TYPES = ['share', 'music', 'location', 'contact', 'dice', 'rps']

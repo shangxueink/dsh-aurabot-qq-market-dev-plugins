@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import type { frames } from './frames.js'
 import type { Journal, Entry } from './journal.js'
 import type { sharing } from './share.js'

@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import type { Video } from './video.js'
 
 const sites = {

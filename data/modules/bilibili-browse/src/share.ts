@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { Ctx, Target, RoomTimeline, RoomMemory, PersonaService } from '@aurabot/plugin-api'
+import type { Ctx, Target, RoomTimeline, RoomMemory, PersonaService } from 'aurabot'
 import { Journal, type Entry } from './journal.js'
 import { link } from './video.js'
 

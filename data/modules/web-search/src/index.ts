@@ -1,5 +1,5 @@
 import { readResults } from './read-results.js'
-import { Schema, defineTool, type Context, type ManagedBrowser } from '@aurabot/plugin-api'
+import { Schema, defineTool, type Context, type ManagedBrowser } from 'aurabot'
 
 export const toolNames = ['bing_search', 'bilibili_video_search', 'google_search']
 

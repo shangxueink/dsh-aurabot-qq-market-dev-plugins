@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import type { Target } from '@aurabot/plugin-api'
+import type { Target } from 'aurabot'
 import { link, type Video } from './video.js'
 
 export type Quota = 'browse' | 'share'

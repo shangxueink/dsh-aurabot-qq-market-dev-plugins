@@ -1,5 +1,5 @@
 import { subscriptions } from './sources.js'
-import { Schema } from '@aurabot/plugin-api'
+import { Schema } from 'aurabot'
 const toggle = (label: string, value = false) => Schema.boolean().default(value).description(label)
 const limit = (label: string, value: number, max = 100) =>
   Schema.natural().max(max).default(value).description(label)

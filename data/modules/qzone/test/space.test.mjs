@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { schemaDefaults } from '@aurabot/plugin-api'
+import { schemaDefaults } from 'aurabot'
 import { audience, createDiary, schedule } from '../lib/diary.js'
 import { config } from '../lib/config.js'
 import { createSocial, pendingInThread } from '../lib/social.js'

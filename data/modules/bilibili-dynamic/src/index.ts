@@ -5,7 +5,7 @@ import {
   type ToolContext,
   type ToolSpec,
   type Target,
-} from '@aurabot/plugin-api'
+} from 'aurabot'
 import { openStore, room, sameAuthor, type Update } from './store.js'
 
 export const toolNames = ['bili_dynamic_subscribe', 'bili_dynamic_list', 'bili_dynamic_unsubscribe']

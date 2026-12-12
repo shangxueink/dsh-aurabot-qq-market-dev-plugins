@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { readFile, readdir } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { extname, join } from 'node:path'
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 
 export const toolNames = [] as const
 

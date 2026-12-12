@@ -1,4 +1,4 @@
-import { Schema, type Ctx } from '@aurabot/plugin-api'
+import { Schema, type Ctx } from 'aurabot'
 import { randomUUID } from 'node:crypto'
 import { driver, keyNames, type Job, type Screen } from './driver.js'
 export const toolNames = ['device_control']

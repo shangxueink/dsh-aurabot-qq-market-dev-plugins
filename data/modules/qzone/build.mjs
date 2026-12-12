@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { schemaDefaults, schemaToSettings } from '@aurabot/plugin-api'
+import { schemaDefaults, schemaToSettings } from 'aurabot'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
 const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc')

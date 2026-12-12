@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 export const toolNames = [] as const
 
 export const name = '新年配色方案'

@@ -1,4 +1,4 @@
-import type { Target } from '@aurabot/plugin-api'
+import type { Target } from 'aurabot'
 
 export interface TicketMedia {
   file: string

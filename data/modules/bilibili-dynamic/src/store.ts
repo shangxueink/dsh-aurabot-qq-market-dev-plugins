@@ -1,7 +1,7 @@
 // 先加载当前项目的 Minato 声明，再扩展与主框架共享的 Tables。
 import type {} from 'minato'
-import type { Target } from '@aurabot/plugin-api'
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Target } from 'aurabot'
+import type { Ctx } from 'aurabot'
 import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'

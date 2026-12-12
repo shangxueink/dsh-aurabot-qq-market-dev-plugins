@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { schemaDefaults } from '@aurabot/plugin-api'
+import { schemaDefaults } from 'aurabot'
 import { apply, config } from '../lib/index.js'
 
 function host(

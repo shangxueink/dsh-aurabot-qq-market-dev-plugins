@@ -1,6 +1,6 @@
 import { createAssets } from './media/assets.js'
 import { createArchive } from './media/archive.js'
-import { schemaDefaults, type ConnectedBot as Bot, type Ctx } from '@aurabot/plugin-api'
+import { schemaDefaults, type ConnectedBot as Bot, type Ctx } from 'aurabot'
 import { account } from './account.js'
 import { audience, createDiary } from './diary.js'
 import { createSocial } from './social.js'

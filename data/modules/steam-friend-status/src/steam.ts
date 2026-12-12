@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 
 const offset = 76561197960265728n
 const maxAccount = 4294967295n

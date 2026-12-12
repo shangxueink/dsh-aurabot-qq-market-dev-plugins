@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import { randomUUID } from 'node:crypto'
 import {
   accessSync,

@@ -1,7 +1,7 @@
 import { compose, todayImage } from './media/draft.js'
 import { createAssets } from './media/assets.js'
 import type { CachedPicture } from './media/types.js'
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import type { Config } from './config.js'
 import { today, type Account } from './account.js'
 

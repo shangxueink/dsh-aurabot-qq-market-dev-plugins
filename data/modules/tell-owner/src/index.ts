@@ -8,7 +8,7 @@ import {
   type Element,
   type Session,
   type Target,
-} from '@aurabot/plugin-api'
+} from 'aurabot'
 import { TicketStore, submitterKey } from './tickets/store.js'
 import { sniffMedia } from './media/media.js'
 import { dayRange } from './utils/time.js'

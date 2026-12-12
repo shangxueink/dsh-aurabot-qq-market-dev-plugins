@@ -8,7 +8,7 @@ import { extractAudio } from './audio/ffmpeg.js'
 import { PlayCache, cacheKey, type PlaySource } from './cache/store.js'
 import { resolveProxy } from './utils/fetch-race.js'
 
-import { Schema, h, type Ctx, type Target } from '@aurabot/plugin-api'
+import { Schema, h, type Ctx, type Target } from 'aurabot'
 import { readFile } from 'node:fs/promises'
 
 function sendTo(ctx: Ctx, target: Target, content: unknown) {

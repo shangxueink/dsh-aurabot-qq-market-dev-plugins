@@ -1,4 +1,4 @@
-import { Schema, type Ctx } from '@aurabot/plugin-api'
+import { Schema, type Ctx } from 'aurabot'
 
 export const toolNames = ['balance_now']
 export const toolSummary = '查询账户当前余额或额度上限。'

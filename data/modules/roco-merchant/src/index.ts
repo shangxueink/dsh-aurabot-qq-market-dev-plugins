@@ -8,7 +8,7 @@ import {
   type ToolContext,
   type ToolSpec,
   type Target,
-} from '@aurabot/plugin-api'
+} from 'aurabot'
 import { clock, createShop, defaults } from './shop.js'
 
 export const toolNames = ['roco_merchant_current', 'roco_merchant_subscribe', 'roco_merchant_unsubscribe', 'roco_merchant_list']

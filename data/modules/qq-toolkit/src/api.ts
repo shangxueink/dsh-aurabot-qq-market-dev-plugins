@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import { QQ_API, paramsOf } from './actions.js'
 import { canManage, type Roles } from './admin.js'
 import {

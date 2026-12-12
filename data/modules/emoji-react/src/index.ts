@@ -1,4 +1,4 @@
-import type { Ctx, ToolContext } from '@aurabot/plugin-api'
+import type { Ctx, ToolContext } from 'aurabot'
 
 export const toolNames = ['qq_react_message']
 

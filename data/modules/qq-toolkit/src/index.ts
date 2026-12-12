@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import { useAdmin } from './admin.js'
 import { useApi } from './api.js'
 import { useCards } from './cards.js'

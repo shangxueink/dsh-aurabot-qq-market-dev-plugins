@@ -126,7 +126,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { config } from '../lib/index.js'
-import { schemaDefaults } from '@aurabot/plugin-api'
+import { schemaDefaults } from 'aurabot'
 
 test('默认开启，今日回赞按账号持久去重、忽略旧赞；无时间记录看增量', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'auto-likes-'))

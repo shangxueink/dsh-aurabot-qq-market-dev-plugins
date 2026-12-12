@@ -1,5 +1,5 @@
 import { installReturnLikes } from './return-likes.js'
-import { Schema, type Ctx } from '@aurabot/plugin-api'
+import { Schema, type Ctx } from 'aurabot'
 
 export const toolNames = ['qq_profile_like']
 

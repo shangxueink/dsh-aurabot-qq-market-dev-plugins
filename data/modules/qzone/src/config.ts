@@ -1,4 +1,4 @@
-import { Schema } from '@aurabot/plugin-api'
+import { Schema } from 'aurabot'
 
 const fields = () => ({
   attachImage: Schema.boolean().default(true).description('普通日记附带今天的画作或表情'),

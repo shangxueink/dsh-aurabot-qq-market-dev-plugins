@@ -59,7 +59,7 @@ data/modules/<name>/
 
 在主框架根目录运行 `pnpm clone shangxueink/dsh-aurabot-qq-market-dev-plugins`，再运行 `pnpm dev`。插件仓库位于 `plugins/shangxueink/dsh-aurabot-qq-market-dev-plugins`。
 
-在插件仓库根目录执行 `pnpm install --frozen-lockfile`，安装脚本会将 `@aurabot/plugin-api` 链接到主框架的 `packages/sdk`。刚用 `pnpm new` 添加插件或修改依赖时，改用 `pnpm install` 并提交更新后的锁文件。
+在插件仓库根目录执行 `pnpm install --frozen-lockfile`，安装脚本会将 `aurabot` 链接到主框架的 `packages/sdk`。刚用 `pnpm new` 添加插件或修改依赖时，改用 `pnpm install` 并提交更新后的锁文件。
 
 ### 已有独立仓库
 

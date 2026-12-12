@@ -1,4 +1,4 @@
-import { Schema, h, type Context, type Element } from '@aurabot/plugin-api'
+import { Schema, h, type Context, type Element } from 'aurabot'
 import { maxBytes, reverseGif } from './gif.js'
 
 export const toolNames = ['reverse_gif']

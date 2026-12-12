@@ -1,4 +1,4 @@
-import type { Ctx, Session, Target, ToolContext } from '@aurabot/plugin-api'
+import type { Ctx, Session, Target, ToolContext } from 'aurabot'
 import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'

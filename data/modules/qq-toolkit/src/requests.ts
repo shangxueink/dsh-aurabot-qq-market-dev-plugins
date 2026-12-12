@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { createHash } from 'node:crypto'
-import type { ConnectedBot as Bot, Ctx, PlatformNotice, ToolSpec } from '@aurabot/plugin-api'
+import type { ConnectedBot as Bot, Ctx, PlatformNotice, ToolSpec } from 'aurabot'
 import type { Config } from './config.js'
 import {
   done,

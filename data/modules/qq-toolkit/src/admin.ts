@@ -1,4 +1,4 @@
-import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
+import type { ConnectedBot as Bot, Ctx } from 'aurabot'
 import {
   destinationAllowed,
   done,

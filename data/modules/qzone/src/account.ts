@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
-import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
+import type { ConnectedBot as Bot, Ctx } from 'aurabot'
 import { publishQzone, type SpacePost } from './publish.js'
 import type { Config } from './config.js'
 

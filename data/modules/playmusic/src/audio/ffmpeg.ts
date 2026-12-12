@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 
 export interface ExtractOptions {
   startSec?: number

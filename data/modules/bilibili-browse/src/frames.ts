@@ -11,7 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import { mediaUrl, type Client } from './client.js'
 import type { Evidence } from './journal.js'
 import type { Watched } from './video.js'

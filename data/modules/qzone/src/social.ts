@@ -1,4 +1,4 @@
-import type { Ctx } from '@aurabot/plugin-api'
+import type { Ctx } from 'aurabot'
 import { today, type Account } from './account.js'
 interface Comment {
   comment_id?: string

@@ -1,4 +1,4 @@
-import type { ConnectedBot as Bot, Ctx, Target, ToolContext } from '@aurabot/plugin-api'
+import type { ConnectedBot as Bot, Ctx, Target, ToolContext } from 'aurabot'
 import type { Config, Permission } from './config.js'
 
 export interface Where extends ToolContext {

@@ -1,4 +1,4 @@
-import type { Ctx, ConnectedBot } from '@aurabot/plugin-api'
+import type { Ctx, ConnectedBot } from 'aurabot'
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -121,7 +121,7 @@ export function installReturnLikes(ctx: Ctx) {
     }
   }
   ctx.provide?.('profile-likes', {
-    scanSelf(session: import('@aurabot/plugin-api').Session) {
+    scanSelf(session: import('aurabot').Session) {
       const bot = ctx.bots.get(session.bot.id, session.bot.platform)
       if (!bot || bot.selfId !== session.selfId || !(session.authority >= 5) || !session.userId)
         return '需要当前账号的主人。'

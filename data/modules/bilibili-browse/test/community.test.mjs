@@ -10,7 +10,7 @@ import { sharing } from '../lib/share.js'
 import { pickSite, subscriptions } from '../lib/sources.js'
 import { browse } from '../lib/browse.js'
 import { frames } from '../lib/frames.js'
-import { h } from '@aurabot/plugin-api'
+import { h } from 'aurabot'
 import { apply } from '../lib/index.js'
 
 const bvid = 'BV1234567890'

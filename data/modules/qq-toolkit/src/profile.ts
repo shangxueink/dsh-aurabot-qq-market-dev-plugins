@@ -1,4 +1,4 @@
-import type { Ctx, Element, ToolSpec } from '@aurabot/plugin-api'
+import type { Ctx, Element, ToolSpec } from 'aurabot'
 import { done, fail, permits, resolve, visible, type Where, sendTo, liveBot, supportsAction } from './shared.js'
 
 const NICK_MAX = 36

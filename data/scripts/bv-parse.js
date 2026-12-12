@@ -1,6 +1,6 @@
 // 署名：shangxueink
 // 源文件：https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/blob/main/data/scripts/bv-parse.js
-import { Schema } from '@aurabot/plugin-api'
+import { Schema } from 'aurabot'
 
 export const name = 'BV 号解析'
 export const description =

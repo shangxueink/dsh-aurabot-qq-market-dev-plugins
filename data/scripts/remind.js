@@ -1,6 +1,6 @@
 // 署名：shangxueink
 // 源文件：https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/blob/main/data/scripts/remind.js
-import { Schema } from '@aurabot/plugin-api'
+import { Schema } from 'aurabot'
 
 export const name = '定时提醒'
 export const description =

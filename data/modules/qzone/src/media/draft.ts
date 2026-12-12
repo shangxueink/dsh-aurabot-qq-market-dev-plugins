@@ -1,5 +1,5 @@
 import { dirname } from 'node:path'
-import type { Ctx, ConnectedBot } from '@aurabot/plugin-api'
+import type { Ctx, ConnectedBot } from 'aurabot'
 import type { Picture, CachedPicture } from './types.js'
 import type { Config } from '../config.js'
 import { createAssets } from './assets.js'

@@ -1,4 +1,4 @@
-import { Schema } from '@aurabot/plugin-api'
+import { Schema } from 'aurabot'
 
 const level = (label: string) =>
   Schema.union([

@@ -1,5 +1,5 @@
-import type { Ctx, ToolSpec } from '@aurabot/plugin-api'
-import { Schema } from '@aurabot/plugin-api'
+import type { Ctx, ToolSpec } from 'aurabot'
+import { Schema } from 'aurabot'
 import { legacyBrowsing } from './legacy.js'
 import { Client } from './client.js'
 import { Library } from './video.js'

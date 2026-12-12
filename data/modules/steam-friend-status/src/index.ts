@@ -8,7 +8,7 @@ import {
   type ToolSpec,
   type Target,
   type Session,
-} from '@aurabot/plugin-api'
+} from 'aurabot'
 import { steam, Problem, mentionsGroup, verifyInput, type Player } from './steam.js'
 import { render } from './card.js'
 
