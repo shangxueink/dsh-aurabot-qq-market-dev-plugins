@@ -26,7 +26,7 @@ jobs:
         with:
           node-version: 22
       - name: 校验全部插件清单与市场条目
-        uses: aureth-labs/dsh-aurabot-qq-market-dev@86f0162a470a71069740ed4b571d0637cddccb4a
+        uses: aureth-labs/dsh-aurabot-qq-market-dev@e80c5a4e8d75fbec6c32ed9a8ebbc0167c80ec27
       - name: 构建所有模块并发布新版本
         env:
           GH_TOKEN: ${{ github.token }}
