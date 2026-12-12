@@ -46,10 +46,10 @@
 只用 TypeScript 写，`package.json` 是模块配置的唯一来源：
 
 ```bash
-npm install
-npm run build   # 同步 module.json → 编译 src/ 到 lib/ → 删除 PR.md
-npm test        # 先 build，再跑 node --test
-npm run check   # 只做类型检查
+pnpm install --frozen-lockfile
+pnpm run build   # 同步 module.json → 编译 src/ 到 lib/ → 删除 PR.md
+pnpm test        # 先 build，再跑 node --test
+pnpm run check   # 只做类型检查
 ```
 
 ```
@@ -79,3 +79,7 @@ const data = await (await fetchRace('https://api.example.com/x')).json()
 ## License
 
 MIT © 2026 shangxue
+
+## 聊天工具
+
+默认按需。搜索歌曲、发送音乐。仅展示当前会话有权使用的能力。加载工具本身不会执行操作。

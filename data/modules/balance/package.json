@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/balance",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "在受信任的私聊里查询 DeepSeek 官方和中转站账户余额。",
   "type": "module",
   "private": true,
@@ -26,7 +26,7 @@
     "postinstall": "aurabot-build-sdk",
     "build": "aurabot-build-sdk && tsc -p tsconfig.json",
     "check": "aurabot-build-sdk && tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "pnpm run build && node --test test/*.test.mjs"
   },
   "devDependencies": {
     "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-latest",

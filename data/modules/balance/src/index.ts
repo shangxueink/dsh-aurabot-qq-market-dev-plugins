@@ -1,5 +1,8 @@
 import { Schema, type Ctx } from '@aurabot/plugin-api'
 
+export const toolNames = ['balance_now']
+export const toolSummary = '查询账户当前余额或额度上限。'
+
 export const name = '查余额'
 export const usage =
   '在权限等级 4 以上（含 4）的私聊中查询余额。指令「余额」直接请求账户接口，工具由模型按需调用。中转站填写完整 HTTPS 查询地址与独立密钥。'

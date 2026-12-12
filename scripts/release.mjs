@@ -9,7 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { basename, delimiter, dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
 
@@ -41,18 +41,9 @@ function previewOwner() {
 }
 
 function run(cmd, args, cwd) {
-  const env = { ...process.env }
-  if (args.includes('--ignore-scripts')) delete env.npm_config_allow_scripts
-  if (cmd === 'npm' && process.platform === 'win32') {
-    const cli = [
-      env.npm_execpath,
-      ...[dirname(process.execPath), ...(env.PATH || '').split(delimiter)].map((dir) =>
-        join(dir, 'node_modules/npm/bin/npm-cli.js'),
-      ),
-    ].find((path) => path && basename(path) === 'npm-cli.js' && existsSync(path))
-    if (!cli) throw new Error('找不到 npm-cli.js，请通过 npm 运行构建')
-    execFileSync(process.execPath, [cli, ...args], { cwd, env, stdio: 'inherit' })
-  } else execFileSync(cmd, args, { cwd, env, stdio: 'inherit' })
+  if (cmd === 'pnpm' && process.env.npm_execpath) {
+    execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd, stdio: 'inherit' })
+  } else execFileSync(cmd, args, { cwd, stdio: 'inherit' })
 }
 
 function makeZip(files) {
@@ -150,22 +141,7 @@ function ensureRelease(tag, asset, sha256) {
 }
 
 async function buildAndPackage(dir, pkg) {
-  if (existsSync(join(dir, 'package-lock.json'))) {
-    run(
-      'npm',
-      [
-        'update',
-        '@aurabot/plugin-api',
-        '--package-lock-only',
-        '--prefer-online',
-        '--ignore-scripts',
-        '--no-audit',
-      ],
-      dir,
-    )
-    run('npm', ['ci', '--ignore-scripts'], dir)
-  } else run('npm', ['install', '--ignore-scripts', '--no-package-lock'], dir)
-  run('npm', ['run', 'build'], dir)
+  run('pnpm', ['run', 'build'], dir)
 
   const main = pkg.main || 'lib/index.js'
   const files = collect(dir, main)

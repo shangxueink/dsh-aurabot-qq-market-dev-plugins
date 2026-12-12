@@ -9,6 +9,9 @@ import { profileSchema, type Config } from './config.js'
 import { accountHint, accountProfiles, isOneBotAccount, matchesProfile, qqPlatform } from './profiles.js'
 
 export { config } from './config.js'
+export const toolNames = ['qq_send_qzone']
+export const toolSummary = '按主人明确要求发布 QQ 空间说说。'
+
 export const name = 'QQ 空间'
 export const botScoped = false
 export const usage =

@@ -258,10 +258,4 @@ export function useApi(ctx: Ctx, roles: Roles) {
     const where = ctx.config.api && resolve(ctx, context)
     return where ? tools(ctx, where, roles) : []
   })
-  ctx.prompt((context) => {
-    const where = ctx.config.api && resolve(ctx, context)
-    return where && tools(ctx, where, roles).length
-      ? '没有专用工具时，可用 qq_api_find 查当前可用接口，再用 qq_api_call 调用。'
-      : ''
-  })
 }

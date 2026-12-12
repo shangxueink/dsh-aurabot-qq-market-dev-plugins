@@ -1,0 +1,4 @@
+packages:
+  - 'data/modules/*'
+allowBuilds:
+  esbuild: true

@@ -6,6 +6,8 @@ import { hostname } from 'node:os'
 import { extname, join } from 'node:path'
 import type { Ctx } from '@aurabot/plugin-api'
 
+export const toolNames = [] as const
+
 export const name = 'WebQQ'
 export const botScoped = false
 export const usage =

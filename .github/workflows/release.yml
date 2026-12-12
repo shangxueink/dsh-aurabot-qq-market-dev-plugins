@@ -6,6 +6,9 @@ on:
     paths:
       - 'data/modules/**'
       - 'scripts/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.github/workflows/release.yml'
   workflow_dispatch:
 
@@ -27,7 +30,10 @@ jobs:
           node-version: 22
       - name: 校验全部插件清单与市场条目
         uses: aureth-labs/dsh-aurabot-qq-market-dev@e80c5a4e8d75fbec6c32ed9a8ebbc0167c80ec27
+      - uses: pnpm/action-setup@v4
+      - run: pnpm -r update @aurabot/plugin-api --lockfile-only
+      - run: pnpm install --frozen-lockfile
       - name: 构建所有模块并发布新版本
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/release.mjs --check-unchanged
+        run: pnpm run release --check-unchanged

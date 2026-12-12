@@ -12,6 +12,10 @@ import { browse } from './browse.js'
 import { accountKey, archiveLegacy, adoptLegacy, type Account, type Legacy } from './migration.js'
 
 export { config } from './settings.js'
+export const toolNames = ['bili_recent_shares', 'bili_send_shot']
+export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
+  tools.includes('bili_send_shot') ? '回顾 B 站分享、发送公开视频帧。' : '回顾本会话最近的 B 站分享及来源。'
+
 export const name = '网上冲浪'
 export const botScoped = false
 export const usage =

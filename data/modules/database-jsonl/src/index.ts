@@ -142,6 +142,8 @@ export function jsonlBackend(path: string) {
     },
   }
 }
+export const toolNames = [] as const
+
 export const name = 'JSONL 数据库'
 export const botScoped = false
 export const usage =

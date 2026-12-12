@@ -1,6 +1,8 @@
 import { readResults } from './read-results.js'
 import { Schema, defineTool, type Context, type ManagedBrowser } from '@aurabot/plugin-api'
 
+export const toolNames = ['bing_search', 'bilibili_video_search', 'google_search']
+
 export const name = '网页搜索'
 export const usage =
   '先启用 **浏览器** 服务，再勾选允许模型使用的搜索引擎。可以在聊天里说「用必应搜索 FFmpeg 官方文档，并给我链接」。'
@@ -103,13 +105,12 @@ export function apply(ctx: Context) {
   for (const engine of Object.keys(engines) as Engine[]) {
     if (!(ctx.config[engine] ?? engine === 'bing')) continue
     const source = engines[engine]
-    ctx.tools.define(
-      defineTool({
-        name: source.tool,
-        description: source.name + '。使用浏览器按关键词检索，返回结果标题、网页摘要和来源链接。',
-        args: Schema.object({ query: Schema.string().required().description('搜索关键词') }),
-        run: ({ query }) => run(engine, query),
-      }),
-    )
+    const tool = defineTool({
+      name: source.tool,
+      description: source.name + '。使用浏览器按关键词检索，返回结果标题、网页摘要和来源链接。',
+      args: Schema.object({ query: Schema.string().required().description('搜索关键词') }),
+      run: ({ query }) => run(engine, query),
+    })
+    ctx.tool(() => ctx.puppeteer ? tool : null)
   }
 }

@@ -4,6 +4,7 @@ import { apply } from '../lib/index.js'
 
 function site(config = {}, results = []) {
   const tools = new Map()
+  const factories = []
   const urls = []
   let close = 0
   const browser = {
@@ -24,10 +25,10 @@ function site(config = {}, results = []) {
   }
   const ctx = {
     config,
-    tools: {
-      define(t) {
-        tools.set(t.name.replace(/^aura-tool-/, ''), t)
-      },
+    tool(factory) {
+      factories.push(factory)
+      const t = factory()
+      if (t) tools.set(t.name.replace(/^aura-tool-/, ''), t)
     },
     puppeteer: {
       async launch() {
@@ -38,6 +39,7 @@ function site(config = {}, results = []) {
   apply(ctx)
   return {
     tools,
+    available: () => factories.map(factory => factory()).filter(Boolean),
     urls,
     ctx,
     closed: () => close,
@@ -65,5 +67,6 @@ test('按配置启用搜索工具，浏览器构造安全查询，关闭浏览�
   for (const url of h.urls) assert.deepEqual([...url.searchParams.values()], ['猫 & 狗'])
   assert.equal(h.closed(), 2)
   h.ctx.puppeteer = undefined
+  assert.deepEqual(h.available(), [])
   assert.match((await h.run('google_search')).message, /浏览器服务未启用/)
 })

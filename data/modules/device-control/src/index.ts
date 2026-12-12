@@ -1,6 +1,9 @@
 import { Schema, type Ctx } from '@aurabot/plugin-api'
 import { randomUUID } from 'node:crypto'
 import { driver, keyNames, type Job, type Screen } from './driver.js'
+export const toolNames = ['device_control']
+export const toolSummary = '按主人要求查看并操作设备屏幕。'
+
 export const name = '操作设备'
 export const reloadOnConfig = true
 export const usage =

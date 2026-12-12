@@ -1,4 +1,6 @@
 import type { Ctx } from '@aurabot/plugin-api'
+export const toolNames = [] as const
+
 export const name = '新年配色方案'
 export const botScoped = false
 export const usage = '启用后打开 **外观 → 配色方案**，选择浅色的「朱砂春联」或暗色的「元宵灯市」。'

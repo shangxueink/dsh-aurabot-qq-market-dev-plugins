@@ -14,6 +14,13 @@ import { sniffMedia } from './media/media.js'
 import { dayRange } from './utils/time.js'
 import type { Ticket, TicketMedia } from './tickets/types.js'
 
+export const toolNames = ['shangxue_tell_owner', 'shangxue_tell_owner_tickets_list', 'shangxue_tell_owner_back', 'shangxue_tell_owner_delete']
+export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
+  [
+    tools.includes('shangxue_tell_owner') && '向主人转交反馈和附件',
+    tools.includes('shangxue_tell_owner_tickets_list') && '查看、答复和删除反馈工单',
+  ].filter(Boolean).join('、')
+
 export const name = '转告主人反馈'
 export const usage =
   '先在全局设置中为机器人绑定主人。用户在群聊或私聊请机器人转告主人即可提交工单；主人在同一机器人的私聊中处理，回复会送回原会话。'

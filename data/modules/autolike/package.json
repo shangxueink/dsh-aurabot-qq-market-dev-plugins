@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/autolike",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "description": "定期检查资料点赞并自动回赞，也可在聊天中请求模型点赞。",
   "type": "module",
   "private": true,
@@ -28,7 +28,7 @@
     "postinstall": "aurabot-build-sdk",
     "build": "aurabot-build-sdk && tsc -p tsconfig.json",
     "check": "aurabot-build-sdk && tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "pnpm run build && node --test test/*.test.mjs"
   },
   "devDependencies": {
     "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-latest",

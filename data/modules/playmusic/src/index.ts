@@ -70,6 +70,10 @@ function esc(text: string): string {
     .trim()
 }
 
+export const toolNames = ['shangxue_playmusic_search', 'shangxue_playmusic_sendsong']
+export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
+  tools.includes('shangxue_playmusic_sendsong') ? '搜索歌曲、发送音乐。' : '搜索歌曲并查询候选曲目。'
+
 export const name = '语音点歌'
 export const usage =
   '说「点歌 晴天」会收到语音条，说「我想下载晴天」会收到可保存的 **MP3 文件**。请先确认 **FFmpeg** 服务可用。'

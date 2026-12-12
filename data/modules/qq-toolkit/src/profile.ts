@@ -109,11 +109,6 @@ export function useProfile(ctx: Ctx) {
       return denied ? fail(denied) : run(args)
     }
 
-  ctx.prompt((context) =>
-    context.target?.type === 'private' && resolve(ctx, context)
-      ? '主人谈到你自己的 QQ 昵称、个性签名或头像时，可以主动用 qq_get_profile 查看当前资料；主人明确要你发当前头像时用 qq_send_avatar，只有工具报告 sent=true 才能说发出去了。'
-      : '',
-  )
 
   ctx.tool((context) => {
     const where = resolve(ctx, context)

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = dirname(fileURLToPath(import.meta.url))
 const TSC = join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc')
-if (!existsSync(TSC)) throw new Error('没装依赖：先在模块目录跑 npm install')
+if (!existsSync(TSC)) throw new Error('请先在社区插件仓库根目录运行 pnpm install --frozen-lockfile')
 
 rmSync(join(ROOT, 'lib'), { recursive: true, force: true })
 rmSync(join(ROOT, 'dist'), { recursive: true, force: true })

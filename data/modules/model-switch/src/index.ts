@@ -1,5 +1,7 @@
 import { Schema, type Ctx, type Session } from '@aurabot/plugin-api'
 
+export const toolNames = [] as const
+
 export const name = '指令切换模型'
 export const usage =
   '主人可以在当前会话使用以下指令：\n\n- `/model` 查看可选模型。\n- `/model 序号` 从下一轮对话起使用所选模型。\n- `/model 默认` 恢复面板配置。'

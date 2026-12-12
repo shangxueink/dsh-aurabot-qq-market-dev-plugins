@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/model-switch",
-  "version": "2.0.0-beta.14",
+  "version": "2.0.0-beta.15",
   "description": "主人通过聊天指令查看、切换或恢复当前会话的模型。",
   "type": "module",
   "private": true,
@@ -25,7 +25,7 @@
     "postinstall": "aurabot-build-sdk",
     "build": "aurabot-build-sdk && tsc -p tsconfig.json",
     "check": "aurabot-build-sdk && tsc -p tsconfig.json --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "pnpm run build && node --test test/*.test.mjs"
   },
   "devDependencies": {
     "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-latest",

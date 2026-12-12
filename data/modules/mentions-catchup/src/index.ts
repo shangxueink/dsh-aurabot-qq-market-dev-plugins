@@ -3,6 +3,9 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync, mkdirSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 
+export const toolNames = ['mention_history']
+export const toolSummary = '查询最近谁在群里提到我及相关聊天内容。'
+
 export const name = '谁提到了我'
 export const usage =
   '只在当前群或频道查询最近七天的提及，过期记录在下次访问时清理，每个会话最多记录 500 条。直接问「谁 @ 我了」可唤起本轮聊天，每个群 30 秒一次。'

@@ -1,9 +1,12 @@
+// 署名：shangxueink
+// 源文件：https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/blob/main/data/scripts/remind.js
 import { Schema } from '@aurabot/plugin-api'
 
 export const name = '定时提醒'
 export const description =
   '在当前私聊或群聊中用指令设置几分钟后的定时文字提醒，随插件卸载自动清理。'
-export const version = '1.0.0'
+export const version = '1.0.1'
+export const toolNames = []
 export const author = 'shangxueink'
 export const tags = ['提醒', '效率工具']
 export const usage =

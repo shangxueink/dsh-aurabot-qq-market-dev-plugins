@@ -1,8 +1,11 @@
+// 署名：shangxueink
+// 源文件：https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/blob/main/data/scripts/ping.js
 import { Schema } from '@aurabot/plugin-api'
 
 export const name = 'Ping 检测'
 export const description = '发送 ping 指令快速检测机器人是否在线并能正常回复当前会话。'
-export const version = '1.0.0'
+export const version = '1.0.1'
+export const toolNames = []
 export const author = 'shangxueink'
 export const tags = ['检测', '基础工具']
 export const usage =

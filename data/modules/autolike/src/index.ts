@@ -1,6 +1,8 @@
 import { installReturnLikes } from './return-likes.js'
 import { Schema, type Ctx } from '@aurabot/plugin-api'
 
+export const toolNames = ['qq_profile_like']
+
 export const name = 'QQ 回赞'
 export const usage =
   '可以请机器人给自己的 QQ 资料点赞。自动回赞每 5 分钟检查一次当天的最新点赞，每个账号每天向同一人回赞一次，每次 1 个赞。需要网关支持查询资料点赞。'

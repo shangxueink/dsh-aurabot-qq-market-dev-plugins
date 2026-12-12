@@ -3,6 +3,9 @@
 本仓库开发并发布以下模块。市场以各模块目录下的 package.json 收录发行版本。
 
 - 哔哩哔哩 · bilibili
+- 哔哩哔哩动态订阅 · bilibili-dynamic
+- 洛克王国购买订阅插件 · roco-merchant
+- Steam 好友状态订阅 · steam-friend-status
 - 网上冲浪 · bilibili-browse
 - 操作设备 · device-control
 - 谁提到了我 · mentions-catchup
@@ -31,7 +34,7 @@ data/modules/<name>/
 ├─ package.json      # 唯一清单：name(包名本身) / version / aurabot 段
 ├─ tsconfig.json     # 后台：NodeNext，src → lib
 ├─ tsconfig.client.json  # 面板的 TypeScript 类型检查
-├─ src/index.ts      # 入口，默认导出插件对象
+├─ src/index.ts      # 后端入口，具名导出 apply 等
 ├─ client/tsconfig.json # VS Code 自动发现的面板项目入口
 ├─ client/client.ts  # 自定义面板入口，打包为 dist/panel.js
 ├─ client/Panel.tsx  # React 组件
@@ -47,18 +50,33 @@ data/modules/<name>/
 
 1. 复制 `data/modules/tell-owner` 整个目录，改名
 2. 改 `package.json` 的 `name`、`version`、`description`、`aurabot.*`
-3. push，Actions 会构建并发布
+3. 在本仓库根目录运行 `pnpm dev`，在沙盒验证后再推送。Actions 会构建并发布。
 4. 想进市场：把 `https://raw.githubusercontent.com/<你>/<仓库>/main/data/modules/<模块>/package.json` 提交到插件市场的收录表
 
-## 本地开发
+## 启动开发环境
+
+准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。把当前仓库与 `dsh-aurabot-qq-v2` 放在同一父目录。首次在主框架根目录执行 `pnpm install --frozen-lockfile`。之后在**当前插件仓库根目录**执行：
+
+```sh
+pnpm dev
+```
+
+启动器复用主框架的 Harness Web、配置和热重载，额外加载当前仓库的插件源码。打开终端打印的完整登录链接，在「Aurabot」里用聊天沙盒验证。只运行可信仓库。同一数据目录只启动一个实例，切换入口前用 Ctrl+C 停掉原实例。若主框架放在其他位置，可将环境变量 `AURABOT_FRAMEWORK_DIR` 指向其根目录。自定义 Harness 安装位置可运行 `pnpm dev --configure`。
+
+保存 `src/index.ts` 后插件自动重载，自定义面板从 `client/client.ts` 加载。无需预先构建发行包。若变更没有生效，检查安全模式、插件开关和已安装的同 ID 插件。额外的第三方依赖需在对应插件工程安装。
+
+本仓库的插件在 `data/modules/<名称>/`。例如修改 `data/modules/playmusic/src/index.ts` 后可以直接在沙盒验证。备用数据库驱动默认不抢占当前数据库，需通过数据库管理切换。
+
+## 编辑器与单插件测试
 
 可以在 VS Code 中打开插件目录、整个仓库或仓库的上级目录。编辑面板时，语言服务会从源文件向上找到 `client/tsconfig.json`。各插件通过 `extends` 使用仓库的 `tsconfig.panel.json`，可以在自己的配置里覆盖选项。构建时 React 由宿主提供。要把面板单独复制到另一个仓库，请一并带上共享配置和 `scripts/host-react.js`，或直接使用自带这两部分的 auto-reply 模板。
 
+以下命令只用于单独测试点歌插件，日常联调只需在仓库根目录使用 `pnpm dev`。
+
 ```bash
 cd data/modules/playmusic
-npm install
-npm run build      # tsc → lib/
-npm test
+pnpm install --frozen-lockfile
+pnpm test
 ```
 
 ## 发版
