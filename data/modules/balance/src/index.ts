@@ -10,7 +10,12 @@ export const reloadOnConfig = true
 export const config = Schema.object({
   registerCommand: Schema.boolean().default(false).description('是否注册指令'),
   provideTool: Schema.boolean().default(true).description('是否提供工具'),
-  deepseekKey: Schema.string().role('secret').default('').description('DeepSeek 官方 API Key'),
+  deepseekKey: Schema.string()
+    .role('secret')
+    .default('')
+    .requiredUnless('relayUrl', 'relayKey')
+    .title('DeepSeek 官方 API Key 或完整中转站配置')
+    .description('官方和中转站至少配置一种。下方已填写中转站地址和密钥时，此处可留空。'),
   relayUrl: Schema.string()
     .default('')
     .description('中转站地址，例如 https://example.org/v1 或完整 HTTPS 余额接口'),

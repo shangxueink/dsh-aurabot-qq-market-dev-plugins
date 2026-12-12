@@ -23,7 +23,8 @@ export const usage =
 export const config = Schema.object({
   SteamApiKey: Schema.string()
     .role('secret')
-    .default('')
+    .required()
+    .title('Steam Web API Key')
     .description('Steam Web API Key，仅供后台查询公开玩家信息。'),
   interval: Schema.number()
     .min(10)

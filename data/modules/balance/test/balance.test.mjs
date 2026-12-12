@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { schemaDefaults, schemaToSettings } from 'aurabot'
+import { schemaDefaults, schemaToSettings, validateSchema } from 'aurabot'
 import { apply, config } from '../lib/index.js'
+
+test('启用时至少配置一个可查询的来源，允许单独使用中转站', () => {
+  const valid = (patch) => validateSchema(config, { ...schemaDefaults(config), ...patch }).ok
+  assert.equal(valid({}), false)
+  assert.equal(valid({ relayKey: 'k' }), false)
+  assert.equal(valid({ deepseekKey: ' ', relayUrl: 'https://example.org' }), false)
+  assert.equal(valid({ deepseekKey: 'k' }), true)
+  assert.equal(valid({ relayUrl: 'https://example.org', relayKey: 'k' }), true)
+})
 
 function host(
   options = {},

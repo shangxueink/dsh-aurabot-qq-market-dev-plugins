@@ -1,8 +1,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { database } from './database.mjs'
-import { apply } from '../lib/index.js'
+import { schemaDefaults, schemaToSettings, validateSchema } from 'aurabot'
+import { apply, config } from '../lib/index.js'
 import { identity, verifyInput } from '../lib/steam.js'
+test('Steam API Key 启动必填，未配置或只有空白时不能运行', () => {
+  const key = schemaToSettings(config).find((field) => field.key === 'SteamApiKey')
+  assert.equal(key.required, true)
+  assert.equal(key.type, 'password')
+  const defaults = schemaDefaults(config)
+  for (const value of [undefined, '', '  '])
+    assert.equal(validateSchema(config, { ...defaults, SteamApiKey: value }).ok, false)
+  assert.equal(validateSchema(config, { ...defaults, SteamApiKey: 'test-key' }).ok, true)
+})
+
 const steamId = '76561197960389184'
 const table = 'steam_game_subscription'
 const vanity = 'https://steamcommunity.com/id/Little_Fish-88/'
