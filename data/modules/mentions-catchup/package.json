@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/mentions-catchup",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "记录本群提及历史，按用户查询、引用原消息。",
   "type": "module",
   "private": true,

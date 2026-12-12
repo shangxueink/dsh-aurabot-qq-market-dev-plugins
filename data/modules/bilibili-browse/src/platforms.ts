@@ -5,7 +5,7 @@ export const sites = {
 
 export type Site = keyof typeof sites
 export const subscriptions = ['B站', ...Object.keys(sites)] as const
-// 旧订阅只保留仍支持的平台。显式空列表表示暂停，不回退到默认平台。
+
 export function activeSubscriptions(input: unknown) {
   return subscriptions.filter((s) => (Array.isArray(input) ? input.includes(s) : s === 'B站'))
 }

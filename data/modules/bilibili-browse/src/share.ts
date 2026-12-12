@@ -1,3 +1,4 @@
+import { h } from 'aurabot'
 import type { Ctx, Target, RoomTimeline, RoomMemory, PersonaService } from 'aurabot'
 import { Journal, type Entry } from './journal.js'
 import { link } from './video.js'
@@ -61,7 +62,6 @@ export function recipients(ctx: Ctx, bot: Robot): Target[] {
   return targets
 }
 
-// 只在本地算权重，人物资料不会进入浏览提示词或分享正文。
 export function relevance(item: Entry, interest: string) {
   const words =
     (item.title + ' ' + item.author + ' ' + item.desc)
@@ -103,7 +103,6 @@ export function sharing(
         )
         targets = targets.filter((t) => t.type !== 'group' || joined.has(t.id))
       } catch (error) {
-        // 没有枚举能力的平台仍可使用显式白名单。查询出错时本轮仅考虑私聊。
         if ((error as { code?: string })?.code !== 'UNSUPPORTED_API')
           targets = targets.filter((t) => t.type !== 'group')
       }
@@ -160,10 +159,8 @@ export function sharing(
     const senderId = bot.selfId
     if (journal.hasShared(target, senderId, item)) return false
     if (!journal.take('share', Number(ctx.config.shareLimit ?? 3))) return false
-    const message = [
-      ctx.h('text', { content: [item.thought, item.title, link(item)].filter(Boolean).join('\n') }),
-    ]
-    if (item.cover && bot.supports?.('image', target.type)) message.push(ctx.h.image(item.cover))
+    const message = [h.text([item.thought, item.title, link(item)].filter(Boolean).join('\n'))]
+    if (item.cover && bot.supports?.('image', target.type)) message.push(h.image(item.cover))
     const receipt =
       target.type === 'private'
         ? await bot.sendPrivateMessage(target.id, message)
@@ -203,7 +200,6 @@ export function sharing(
     return chosen ? send(chosen, item, account.selfId) : false
   }
 
-  // 仅处理升级前留下的待审项，送达前仍须符合当前范围。
   const approving = new Set<string>()
   async function decide(id: string, accept: boolean) {
     const entry = journal.pending().find((p) => p.id === id)

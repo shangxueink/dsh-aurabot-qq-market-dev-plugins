@@ -109,7 +109,6 @@ export function useProfile(ctx: Ctx) {
       return denied ? fail(denied) : run(args)
     }
 
-
   ctx.tool((context) => {
     const where = resolve(ctx, context)
     if (!where) return []

@@ -1,0 +1,31 @@
+{
+  "name": "@aurabot-plugin/subscription-router",
+  "version": "1.0.0",
+  "description": "按来源将订阅内容分发到白名单群聊或私聊，支持多目标和随机单选。",
+  "type": "module",
+  "license": "MIT",
+  "main": "lib/index.js",
+  "aurabot": {
+    "api": 3,
+    "kind": "service",
+    "displayName": "订阅推送中心",
+    "platforms": [
+      "*"
+    ],
+    "category": "manage",
+    "minPluginVersion": "2.0.0-beta.32",
+    "capabilities": [
+      "plugin-config",
+      "filesystem"
+    ],
+    "reloadOnConfig": true
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.6.3"
+  },
+  "author": "shangxueink"
+}

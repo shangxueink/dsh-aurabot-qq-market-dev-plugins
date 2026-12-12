@@ -19,8 +19,7 @@ export type Profile = Config & { enabled: boolean; platform?: string }
 export type Settings = Partial<Config> & { profiles?: Profile[] }
 
 export function matchesProfile(row: Profile, bot: { id: string; platform?: string }) {
-  // Older releases only discovered QQ accounts. An offline QQ bot must never
-  // transfer its settings to a bot with the same ID under another platform.
+
   return row.botId === bot.id && (row.platform || 'qq') === bot.platform
 }
 

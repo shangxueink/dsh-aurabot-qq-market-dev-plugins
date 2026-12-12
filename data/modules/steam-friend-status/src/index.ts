@@ -1,4 +1,5 @@
-// 先加载当前项目的 Minato 声明，再扩展与主框架共享的 Tables。
+import { h } from 'aurabot'
+
 import type {} from 'minato'
 import { randomUUID } from 'node:crypto'
 import {
@@ -33,10 +34,7 @@ export const config = Schema.object({
     .default(true)
     .description('播报附带游戏状态卡片。未启用浏览器服务或渲染失败时只发文字。'),
 })
-type Turn = ToolContext & {
-  session?: { platformTurn?: boolean }
-  sourceMessage?: (id: string) => { userId: string; text: string; authority: number } | undefined
-}
+type Turn = ToolContext
 type Room = { scope: string; platform: string; botId: string; selfId: string; groupId: string }
 type Subscription = Room & {
   id: string
@@ -46,6 +44,7 @@ type Subscription = Room & {
   game: string
   gameId: string
   started: number
+  revision?: number
 }
 declare module 'minato' {
   interface Tables {
@@ -72,7 +71,7 @@ function change(row: Subscription, p: Player) {
   if (!p.game) return { headline: '结束了 ' + old + duration, detail: '当前未显示正在玩的游戏' }
   return { headline: '切换到 ' + p.game, detail: '刚刚结束了 ' + old + duration }
 }
-export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }) {
+export function apply(ctx: Ctx) {
   const db = ctx.database!
   const api = steam(ctx)
   db.extend(
@@ -90,6 +89,7 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
       game: 'string',
       gameId: 'string',
       started: 'double',
+      revision: 'double',
     },
     { primary: 'id', unique: [['scope', 'platform', 'botId', 'selfId', 'groupId', 'steamId']] },
   )
@@ -163,18 +163,33 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
             ' ' +
             update.headline +
             (row.game && p.game ? '，' + update.detail : '')
-          const parts = [ctx.h('text', { content })]
+          const parts = [h.text(content)]
           if (card) parts.push(card)
-          const broadcast = ctx.broadcastTo as unknown as (
-            targets: Target[],
-            parts: ReturnType<Ctx['h']>[],
-          ) => Promise<{ ok: boolean }[]>
-          const [receipt] = await broadcast([group(current)], parts)
+          const receipt = ctx.subscriptions
+            ? await ctx.subscriptions.publish({
+                source: group(current),
+                content: parts,
+                key: JSON.stringify([
+                  row.id,
+                  current.revision || 0,
+                  current.started,
+                  current.gameId,
+                  p.gameId,
+                  p.game,
+                ]),
+              })
+            : (await ctx.broadcastTo([group(current)], parts))[0]
           if (!receipt?.ok) throw Error('平台未确认')
           await db.set(
             table,
             { id: row.id },
-            { steamName: p.name, game: p.game, gameId: p.gameId, started: p.game ? Date.now() : 0 },
+            {
+              steamName: p.name,
+              game: p.game,
+              gameId: p.gameId,
+              revision: Date.now(),
+              started: p.game ? Date.now() : 0,
+            },
           )
         }).catch(() => ctx.logger.warn('Steam 群播报未确认，将在下次检查时重新核对。'))
       }
@@ -194,6 +209,7 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
       }
     },
     Math.max(10, Number(ctx.config.interval) || 60) * 1000,
+    '检查 Steam 好友状态',
   )
 
   async function manage(turn: Turn, args: Record<string, unknown>) {
@@ -294,6 +310,7 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
         game: player.game,
         gameId: player.gameId,
         started: 0,
+        revision: Date.now(),
       })
       return (
         '已为' +
@@ -319,8 +336,14 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
       ctx.requestTurn?.(s)
   })
   ctx.tool((turn: Turn): ToolSpec | null => {
-    if (turn.target?.type !== 'group' || !turn.session?.platformTurn ||
-        !(turn.session.authority >= 4) || !turn.selfId || !active()) return null
+    if (
+      turn.target?.type !== 'group' ||
+      !turn.session?.platformTurn ||
+      !(turn.session.authority >= 4) ||
+      !turn.selfId ||
+      !active()
+    )
+      return null
     return {
       name: 'steam_subscription',
       description:

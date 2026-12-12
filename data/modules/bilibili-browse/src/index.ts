@@ -1,3 +1,4 @@
+import { h } from 'aurabot'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Ctx, Target, ToolSpec } from 'aurabot'
@@ -315,7 +316,7 @@ export function apply(ctx: Ctx) {
             .list()
             .find((s) => s.public && (s.title + ' ' + s.bvid).includes(String(query || '')))
           if (!item) return { ok: false, message: '没有匹配的视频帧' }
-          const image = ctx.h.image(
+          const image = h.image(
             'data:image/jpeg;base64,' + readFileSync(item.path).toString('base64'),
           )
           const receipt =

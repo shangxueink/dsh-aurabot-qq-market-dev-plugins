@@ -56,7 +56,6 @@ function parse(body: any, scale: number) {
   return ''
 }
 
-// New API 的账单接口将已用量放大 100 倍。自定义货币还需按站点展示倍率换算。
 function billing(subscription: any, usage: any, status: any) {
   const limit = number(subscription?.hard_limit_usd ?? subscription?.system_hard_limit_usd)
   if (!Number.isFinite(limit) || subscription?.error || subscription?.success === false)

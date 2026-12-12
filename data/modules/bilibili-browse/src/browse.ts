@@ -1,3 +1,4 @@
+import { h } from 'aurabot'
 import type { Ctx } from 'aurabot'
 import type { frames } from './frames.js'
 import type { Journal, Entry } from './journal.js'
@@ -7,7 +8,7 @@ import { Library, link } from './video.js'
 import { feed, pickSite, type Candidate } from './sources.js'
 function backgroundText(ctx: Ctx, response: string) {
   if (!/<message(?:\s|\/?>)/i.test(response)) return response.trim()
-  type Node = ReturnType<Ctx['h']['parse']>[number]
+  type Node = ReturnType<typeof h.parse>[number]
   function visible(node: Node): string {
     if (node.type === 'text') return String(node.attrs.content ?? '')
     if (node.type === 'br') return '\n'
@@ -15,7 +16,7 @@ function backgroundText(ctx: Ctx, response: string) {
       return ''
     return (node.children ?? []).map(visible).join('') + (node.type === 'p' ? '\n' : '')
   }
-  return ctx.h
+  return h
     .parse(response)
     .filter((node) => node.type === 'message')
     .map((node) => visible(node).trim())

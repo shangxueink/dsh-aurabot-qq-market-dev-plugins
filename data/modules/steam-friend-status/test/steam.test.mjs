@@ -336,5 +336,5 @@ test('同一玩家在两个群仅渲染一次，昵称和游戏名称作为纯�
   assert.match(pages[0], /&lt;script&gt;/)
   assert.match(pages[0], /A &amp; B/)
   assert.equal(sent.length, 2)
-  assert.ok(sent.every((s) => s.parts[1].src.startsWith('data:image/png;base64,')))
+  assert.ok(sent.every((s) => s.parts[1].attrs.url.startsWith('data:image/png;base64,')))
 })

@@ -1,3 +1,4 @@
+import { h } from 'aurabot'
 import {
   Schema,
   type Ctx,
@@ -27,12 +28,7 @@ type Service = {
     internal(action: string, params: { uid: string }): Promise<unknown>
   }
 }
-type Turn = Omit<ToolContext, 'sourceMessage'> & {
-  session?: { messageId?: string; platformTurn?: boolean }
-  sourceMessage?: (
-    id: string,
-  ) => { authority: number; text: string; userId: string; replyId?: string } | undefined
-}
+type Turn = ToolContext
 const numeric = (s: string) => /^[1-9]\d{0,19}$/.test(s)
 function contains(text: string, id: string) {
   return text.split(/[^\d]+/).includes(id)
@@ -44,7 +40,7 @@ function receiptIds(value: unknown): string[] {
   const id = obj?.id ?? obj?.message_id
   return id ? [String(id)] : []
 }
-export async function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }) {
+export async function apply(ctx: Ctx) {
   const service = ctx.require<Service>('bilibili')
   const store = await openStore(ctx)
   const monitors = new Map<string, () => void>()
@@ -119,14 +115,29 @@ export async function apply(ctx: Ctx & { requestTurn?: (session: Session) => boo
       ]
         .filter(Boolean)
         .join('\n')
-      const parts = [
-        ctx.h('text', { content: body }),
-        ...item.images.map((url) => ctx.h.image(url)),
-      ]
+      const parts = [h.text(body), ...item.images.map((url) => h.image(url))]
       let receipt
       try {
-        receipt = await bot.sendMessage(r.target.id, parts)
-        if (!ctx.text.sent(receipt)) throw Error('平台未确认')
+        if (ctx.subscriptions) {
+          const result = await ctx.subscriptions.publish({
+            source: r.target,
+            content: parts,
+            key: item.accountUid + ':' + item.dynamicId,
+            expiresAt: job.at + 86400000,
+          })
+          if (!result.ok) throw Error('平台未确认')
+          receipt =
+            result.receipts.find(
+              (d) =>
+                d.target.platform === r.target.platform &&
+                d.target.botId === r.target.botId &&
+                d.target.type === r.target.type &&
+                d.target.id === r.target.id,
+            )?.ids ?? []
+        } else {
+          receipt = await bot.sendMessage(r.target.id, parts)
+          if (!ctx.text.sent(receipt)) throw Error('平台未确认')
+        }
       } catch {
         const attempts = job.attempts + 1
         ctx.logger.warn(
@@ -207,9 +218,13 @@ export async function apply(ctx: Ctx & { requestTurn?: (session: Session) => boo
     return chain
   })
   sync()
-  ctx.setInterval(() => {
-    if (store.state.pending.length && active()) return serial(flush)
-  }, 60000)
+  ctx.setInterval(
+    () => {
+      if (store.state.pending.length && active()) return serial(flush)
+    },
+    60000,
+    '重试待发 B站动态',
+  )
 
   function selected() {
     const accounts = service.accounts()
@@ -328,8 +343,15 @@ export async function apply(ctx: Ctx & { requestTurn?: (session: Session) => boo
     return '已为群 ' + id + ' 订阅 UID ' + uid + ' 的新图文动态。'
   }
   ctx.tool((where: Turn) => {
-    if (!where.target || where.target.type === 'private' || !where.session?.platformTurn ||
-        !(where.session.authority >= 4) || !where.selfId || !active()) return null
+    if (
+      !where.target ||
+      where.target.type === 'private' ||
+      !where.session?.platformTurn ||
+      !(where.session.authority >= 4) ||
+      !where.selfId ||
+      !active()
+    )
+      return null
     const common = {
       messageId: {
         type: 'string',

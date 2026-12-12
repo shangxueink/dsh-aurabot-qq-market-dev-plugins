@@ -12,7 +12,6 @@ export function selectedUid(ctx: Ctx) {
   return uid || ids[0] || ''
 }
 
-// 账号服务持有登录凭据，插件只持有 UID。字幕、公开评论及预览仍使用公共接口。
 export class Client extends PublicClient {
   constructor(private readonly ctx: Ctx) {
     super(

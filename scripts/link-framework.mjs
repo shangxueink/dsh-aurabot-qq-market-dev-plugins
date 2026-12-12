@@ -2,7 +2,6 @@ import { lstatSync, mkdirSync, readdirSync, realpathSync, symlinkSync, unlinkSyn
 import { join } from 'node:path'
 import { findFramework, repo } from './framework.mjs'
 
-// 同一份源码同时提供 .d.ts 和 Node 运行入口。发行包保留裸导入，由宿主加载。
 const source = realpathSync(join(findFramework(), 'packages/sdk'))
 const modules = join(repo, 'node_modules')
 const link = join(modules, 'aurabot')
@@ -23,7 +22,6 @@ if (target !== source) {
   symlinkSync(source, link, process.platform === 'win32' ? 'junction' : 'dir')
 }
 
-// 模块级的同名依赖会优先于仓库根目录的链接被解析。
 for (const root of ['modules', 'data/modules']) {
   const dir = join(repo, root)
   if (!lstatSync(dir, { throwIfNoEntry: false })) continue

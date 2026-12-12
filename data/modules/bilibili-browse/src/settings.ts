@@ -1,7 +1,7 @@
 import { Schema } from 'aurabot'
 import { activeSubscriptions } from './platforms.js'
 export const ranges = ['主人私聊', '其他白名单人的私聊', '白名单群'] as const
-// 使用面板的动态账号选择器和标准草稿。避免宿主再为同一字段显示原始输入框。
+
 const toggle = (label: string, value = false) =>
   Schema.boolean().default(value).description(label).hidden()
 const limit = (label: string, value: number, max: number) =>
@@ -20,7 +20,7 @@ export const config = Schema.object({
     .description('按人格设置话题')
     .hidden(),
   autoBrowse: toggle('自动浏览', true),
-  // 旧配置允许 0～10，加载时归一化，避免升级后无法启用。
+
   perRun: Schema.transform(Schema.natural().max(10), (n) => Math.min(3, Math.max(1, n)))
     .min(1)
     .max(3)

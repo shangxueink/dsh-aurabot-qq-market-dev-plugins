@@ -72,7 +72,7 @@ async function fixture(t) {
         id === 'in1' ? { userId: '1000', text, authority, replyId } : undefined,
     }
     if (authority < 4) assert.equal(builder(where), null)
-    // Even a tool obtained before the permission change must reject the call.
+
     where.session.authority = Math.max(4, authority)
     const tools = builder(where)
     where.session.authority = authority
@@ -132,7 +132,7 @@ test('权限 4 管本群、5 指定群。同一博主一次关注，两群各收
     deliveries[0].parts[0].attrs.content,
     /测试作者.*\n新动态\nhttps:\/\/t.bilibili.com\/987654321098765432/,
   )
-  assert.match(deliveries[0].parts[1].url, /cover.jpg/)
+  assert.match(deliveries[0].parts[1].attrs.url, /cover.jpg/)
   assert.match(quote('m1extra', '100').text, /UID 123456/)
   assert.equal(quote('m1', '200'), undefined)
   assert.equal((await run('unsubscribe', 3, '100', {}, '取关', 'm1')).ok, false)

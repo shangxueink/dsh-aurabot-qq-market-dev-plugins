@@ -1,4 +1,5 @@
-// 先加载当前项目的 Minato 声明，再扩展与主框架共享的 Tables。
+import { h } from 'aurabot'
+
 import type {} from 'minato'
 import { createHash } from 'node:crypto'
 import {
@@ -11,9 +12,16 @@ import {
 } from 'aurabot'
 import { clock, createShop, defaults } from './shop.js'
 
-export const toolNames = ['roco_merchant_current', 'roco_merchant_subscribe', 'roco_merchant_unsubscribe', 'roco_merchant_list']
+export const toolNames = [
+  'roco_merchant_current',
+  'roco_merchant_subscribe',
+  'roco_merchant_unsubscribe',
+  'roco_merchant_list',
+]
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
-  tools.includes('roco_merchant_subscribe') ? '查询洛克王国远行商人商品，查看、添加或取消群播报订阅。' : '查询洛克王国远行商人当前商品、价格与限购。'
+  tools.includes('roco_merchant_subscribe')
+    ? '查询洛克王国远行商人商品，查看、添加或取消群播报订阅。'
+    : '查询洛克王国远行商人当前商品、价格与限购。'
 
 export const name = '洛克王国购买订阅插件'
 export const inject = ['database', 'http']
@@ -32,10 +40,7 @@ export const config = Schema.object({
       '北京时间，每轮最多发送一次。填写 08:00 至 23:59 之间的 HH:mm，清空可暂停定时推送。',
     ),
 })
-type Turn = ToolContext & {
-  session?: { platformTurn?: boolean; messageId?: string }
-  sourceMessage?: (id: string) => { userId: string; authority: number; text: string } | undefined
-}
+type Turn = ToolContext
 type Group = {
   id: string
   scope: string
@@ -54,7 +59,7 @@ declare module 'minato' {
 const table = 'roco_merchant_subscription'
 const refuse = (message: string) => ({ ok: false, message })
 const done = (message: string) => ({ ok: true, message })
-export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }) {
+export function apply(ctx: Ctx) {
   const db = ctx.database!
   db.extend(
     table,
@@ -146,11 +151,15 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
             type: 'group',
             id: row.groupId,
           }
-          const broadcast = ctx.broadcastTo as unknown as (
-            targets: Target[],
-            content: ReturnType<Ctx['h']>[],
-          ) => Promise<{ ok: boolean }[]>
-          const [receipt] = await broadcast([target], [ctx.h('text', { content: result.text })])
+          const content = [h.text(result.text)]
+          const receipt = ctx.subscriptions
+            ? await ctx.subscriptions.publish({
+                source: target,
+                content,
+                key: 'shop:' + round.key,
+                expiresAt: scheduled + 600000,
+              })
+            : (await ctx.broadcastTo([target], content))[0]
           if (!receipt?.ok) throw Error('未收到回执')
           await db.set(table, { id: row.id }, { lastRound: round.key })
         } catch {
@@ -159,17 +168,21 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
       })
   }
   let busy = false
-  ctx.setInterval(async () => {
-    if (busy) return
-    busy = true
-    try {
-      await tick()
-    } catch {
-      ctx.logger.warn('远行商人播报检查失败，将在本次播报窗口内重试。')
-    } finally {
-      busy = false
-    }
-  }, 30000)
+  ctx.setInterval(
+    async () => {
+      if (busy) return
+      busy = true
+      try {
+        await tick()
+      } catch {
+        ctx.logger.warn('远行商人播报检查失败，将在本次播报窗口内重试。')
+      } finally {
+        busy = false
+      }
+    },
+    30000,
+    '检查商店播报窗口',
+  )
   ctx.on('message', (session: Session) => {
     if (!active() || session.type !== 'group' || session.userId === session.bot.selfId) return
     if (

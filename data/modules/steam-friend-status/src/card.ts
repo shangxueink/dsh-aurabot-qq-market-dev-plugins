@@ -1,3 +1,4 @@
+import { h } from 'aurabot'
 import type { Ctx } from 'aurabot'
 import type { Player } from './steam.js'
 
@@ -38,7 +39,7 @@ export async function render(ctx: Ctx, player: Player, headline: string, detail:
       type: 'png',
       clip: { x: 0, y: 0, width: 640, height: 190 },
     })
-    return ctx.h.image('data:image/png;base64,' + Buffer.from(png).toString('base64'))
+    return h.image('data:image/png;base64,' + Buffer.from(png).toString('base64'))
   } finally {
     await browser.close()
   }

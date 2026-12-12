@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/steam-friend-status",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "通过个人主页或好友码订阅 Steam 玩家，向指定群播报开始、切换和结束游戏。",
   "type": "module",
   "private": true,

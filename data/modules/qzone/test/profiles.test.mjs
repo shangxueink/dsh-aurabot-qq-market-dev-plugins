@@ -147,7 +147,7 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   const duplicate = { ...bots[1], platform: 'onebot', internal: async () => ['onebot friend'] }
   bots.push(duplicate)
   profiles.push({ ...profiles[1], platform: 'onebot' })
-  // A third-party plugin may choose the same instance ID as the bundled QQ adapter.
+
   assert.deepEqual((await routes.get('/friends')({ botId: duplicate.id, platform: 'onebot' })).friends, ['onebot friend'])
   assert.ok(factory({ level: 'full', target: { platform: 'onebot', botId: duplicate.id } }))
   await assert.rejects(routes.get('/friends')({ botId: duplicate.id }), /请选择/)

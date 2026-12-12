@@ -1,4 +1,3 @@
-// 先加载当前项目的 Minato 声明，再扩展与主框架共享的 Tables。
 import type {} from 'minato'
 import type { Target } from 'aurabot'
 import type { Ctx } from 'aurabot'
