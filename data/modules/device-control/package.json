@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/device-control",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "供主人在私聊通过截图操作 Windows、Linux 桌面或 ADB 安卓设备。",
   "type": "module",
   "private": true,

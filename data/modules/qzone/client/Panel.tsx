@@ -125,21 +125,21 @@ export default function QzonePanel({
     <div className="ab-grid">
       <ui.Card title="QQ 空间账号">
         {hint && <p role="status">{hint}</p>}
-        <select
+        <ui.Select
           disabled={!options.size}
-          className="ab-input"
-          aria-label="QQ 空间账号"
+          ariaLabel="QQ 空间账号"
           value={selection}
-          onChange={(event) => select(event.target.value)}
-        >
-          <option value="">{options.size ? '选择 OneBot 账号' : '暂无 OneBot QQ 账号'}</option>
-          {[...options.entries()].map(([key, bot]) => (
-            <option key={key} value={key}>
-              {bot.nickname ? bot.nickname + ' · ' : ''}
-              {bot.selfId || bot.id} · {bot.platform}/{bot.id}
-            </option>
-          ))}
-        </select>
+          options={[
+            { value: '', label: options.size ? '选择 OneBot 账号' : '暂无 OneBot QQ 账号' },
+            ...[...options.entries()].map(([key, bot]) => ({
+              value: key,
+              label: [bot.nickname, bot.selfId || bot.id, bot.platform + '/' + bot.id]
+                .filter(Boolean)
+                .join(' · '),
+            })),
+          ]}
+          onChange={select}
+        />
         {id && (
           <ui.Row label="为此账号启用 QQ 空间">
             <ui.Switch

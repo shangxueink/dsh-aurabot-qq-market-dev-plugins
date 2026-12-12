@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/bilibili-dynamic",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "按群订阅哔哩哔哩博主的文字和图片动态，支持引用推送取消订阅。",
   "type": "module",
   "private": true,

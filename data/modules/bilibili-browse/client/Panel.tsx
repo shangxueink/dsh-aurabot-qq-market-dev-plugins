@@ -125,22 +125,20 @@ export default function Panel({
       <style>{styles}</style>
       <ui.Card title="机器人账号">
         <div className="account-actions">
-          <select
-            aria-label="机器人账号"
-            disabled={busy}
+          <ui.Select
+            ariaLabel="机器人账号"
+            disabled={busy || !accounts.length}
             value={selected}
-            onChange={(e) => {
+            placeholder="请先连接机器人"
+            options={accounts.map((a) => ({
+              value: identity(a),
+              label: a.platform + ' · ' + a.selfId,
+            }))}
+            onChange={(value: string) => {
               setState(null)
-              select(e.target.value)
+              select(value)
             }}
-          >
-            {!accounts.length && <option value="">请先连接机器人</option>}
-            {accounts.map((a) => (
-              <option key={identity(a)} value={identity(a)}>
-                {a.platform} · {a.selfId}
-              </option>
-            ))}
-          </select>
+          />
           <ui.Btn small disabled={busy} onClick={refresh}>
             刷新
           </ui.Btn>
