@@ -1,0 +1,34 @@
+{
+  "name": "@aurabot-plugin/autolike",
+  "version": "1.0.0",
+  "description": "群友或私聊用户请求 QQ 资料回赞时，由模型调用 OneBot 点赞工具。",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "author": "shangxueink",
+  "main": "lib/index.js",
+  "aurabot": {
+    "displayName": "QQ 回赞",
+    "category": "social",
+    "capabilities": [
+      "network"
+    ],
+    "minPluginVersion": "2.0.0-beta.26",
+    "api": 3,
+    "platforms": [
+      "qq"
+    ],
+    "requires": []
+  },
+  "scripts": {
+    "postinstall": "aurabot-build-sdk",
+    "build": "aurabot-build-sdk && tsc -p tsconfig.json",
+    "check": "aurabot-build-sdk && tsc -p tsconfig.json --noEmit",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-latest",
+    "@types/node": "^22.20.5",
+    "typescript": "^5.6.3"
+  }
+}

@@ -5,6 +5,7 @@
 - 哔哩哔哩 · bilibili
 - QQ 空间 · qzone
 - QQ 工具箱 · qq-toolkit
+- QQ 回赞 · autolike
 - WebQQ · webqq
 - 语音点歌 · playmusic
 - 转告主人反馈 · tell-owner
