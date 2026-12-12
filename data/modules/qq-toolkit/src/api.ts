@@ -1,7 +1,15 @@
 import type { Ctx } from '@aurabot/plugin-api'
 import { QQ_API, paramsOf } from './actions.js'
 import { canManage, type Roles } from './admin.js'
-import { clip, destinationAllowed, fail, resolve, supportsAction, textBlocks, type Where } from './shared.js'
+import {
+  clip,
+  destinationAllowed,
+  fail,
+  resolve,
+  supportsAction,
+  textBlocks,
+  type Where,
+} from './shared.js'
 
 const RESULT_CHARS = 3000
 const USER_TARGET = new Set([
@@ -49,8 +57,16 @@ type Global = { enabled?: boolean; allow?: { private?: unknown[]; groups?: unkno
 const present = (value: unknown) => value !== undefined && value !== null && value !== ''
 
 type CheckDestination = (type: 'private' | 'group', id: string) => boolean
-export function outboundRefusal(action: string, params: Params, cfg: Global, check?: CheckDestination) {
-  const allowed = check ?? ((type, id) => (cfg.allow?.[type === 'private' ? 'private' : 'groups'] || []).map(String).includes(id))
+export function outboundRefusal(
+  action: string,
+  params: Params,
+  cfg: Global,
+  check?: CheckDestination,
+) {
+  const allowed =
+    check ??
+    ((type, id) =>
+      (cfg.allow?.[type === 'private' ? 'private' : 'groups'] || []).map(String).includes(id))
   const user = params.user_id ?? params.target_id
   if (USER_TARGET.has(action) && present(user) && !allowed('private', String(user)))
     return '只能发给白名单里的好友'
@@ -129,21 +145,31 @@ export function pickParams(action: string, params: Params) {
 }
 
 const management = new Set([
-  'set_group_admin', 'set_group_whole_ban', 'set_group_kick_members', 'set_group_name',
-  'set_group_card', '_del_group_notice', 'set_essence_msg', 'delete_essence_msg',
-  'set_group_new_member_history_visibility', 'set_group_robot_add_option', 'set_group_search',
-  'set_group_add_option', 'set_group_member_invite_policy', 'set_group_member_permissions',
+  'set_group_admin',
+  'set_group_whole_ban',
+  'set_group_kick_members',
+  'set_group_name',
+  'set_group_card',
+  '_del_group_notice',
+  'set_essence_msg',
+  'delete_essence_msg',
+  'set_group_new_member_history_visibility',
+  'set_group_robot_add_option',
+  'set_group_search',
+  'set_group_add_option',
+  'set_group_member_invite_policy',
+  'set_group_member_permissions',
 ])
 
 function tools(ctx: Ctx, where: Where, roles: Roles) {
   const { bot, target } = where
   const groupId = target.type === 'group' ? target.id : undefined
   function available(name: string) {
-    if (!supportsAction(bot, name)) return false
-    if ((where.session?.authority ?? 0) < 4)
-      return QQ_API[name]?.[0] === 'open' && (Boolean(groupId) || name === 'translate_en2zh')
+    if (!where.current() || !supportsAction(bot, name) || name === 'set_group_add_request')
+      return false
     if (!management.has(name)) return true
-    if (!ctx.config.groupAdmin || !groupId || !destinationAllowed(ctx, bot, 'group', groupId)) return false
+    if (!ctx.config.groupAdmin || !groupId || !destinationAllowed(ctx, bot, 'group', groupId))
+      return false
     const role = roles.peek(bot, groupId)
     return name === 'set_group_admin' ? role === 'owner' : canManage(role)
   }
@@ -157,12 +183,11 @@ function tools(ctx: Ctx, where: Where, roles: Roles) {
       required: ['keyword'],
       render: textBlocks,
       execute: async ({ keyword }: { keyword?: string }) => {
+        if (!where.current()) return fail('机器人连接或权限已经变化')
         const key = String(keyword || '').trim()
         const hits = Object.entries(QQ_API)
           .filter(
-            ([name, entry]) =>
-              available(name) &&
-              (name.includes(key) || entry[2].includes(key)),
+            ([name, entry]) => available(name) && (name.includes(key) || entry[2].includes(key)),
           )
           .slice(0, 12)
         if (!hits.length)

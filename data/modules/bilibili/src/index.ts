@@ -6,7 +6,7 @@ import { Library } from './video.js'
 
 export const name = '哔哩哔哩'
 export const usage =
-  '告诉机器人关键词即可搜索 B 站视频，也可以发送 BV 号或视频链接查看分 P、简介、字幕和热评。自动浏览和主动分享由「刷 B 站」插件提供。'
+  '告诉机器人关键词即可搜索 B 站视频，也可以发送 BV 号或视频链接查看分 P、简介、字幕和热评。自动浏览和主动分享由「网上冲浪」插件提供。'
 export const config = Schema.object({
   cookie: Schema.string().role('secret').default('').description('B 站账号 Cookie，匿名浏览可留空'),
 })

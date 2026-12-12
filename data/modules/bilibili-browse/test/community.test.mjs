@@ -7,6 +7,7 @@ import { Client } from '../lib/client.js'
 import { Library } from '../lib/video.js'
 import { Journal } from '../lib/journal.js'
 import { sharing } from '../lib/share.js'
+import { pickSite, subscriptions } from '../lib/sources.js'
 import { browse } from '../lib/browse.js'
 import { frames } from '../lib/frames.js'
 import { h } from '@aurabot/plugin-api'
@@ -319,7 +320,10 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
   apply(ctx)
   const shot = tools({ target }).find((tool) => tool.name === 'bili_send_shot')
   images = false
-  assert.deepEqual(tools({ target }).map((tool) => tool.name), ['bili_recent_shares'])
+  assert.deepEqual(
+    tools({ target }).map((tool) => tool.name),
+    ['bili_recent_shares'],
+  )
   assert.equal((await shot.execute({ query: bvid })).ok, false)
   assert.equal(delivered.length, 0)
   images = true
@@ -349,4 +353,156 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
     }),
     undefined,
   )
+})
+
+test('每轮只开一个订阅，四个站点按来源保留链接，未订阅不消耗额度', async () => {
+  for (const [site, href] of [
+    ['抖音', 'https://www.douyin.com/video/1234'],
+    ['小黑盒', 'https://www.xiaoheihe.cn/app/bbs/link/abcd'],
+    ['红果短剧', 'https://hongguoduanju.com/player/1234'],
+    ['小红书', 'https://www.xiaohongshu.com/explore/1234567890123456'],
+  ]) {
+    const state = journal()
+    let launches = 0,
+      closed = 0,
+      offered = 0
+    const ctx = {
+      config: { subscriptions: [], perRun: 3, maxRunsPerDay: 3 },
+      bots: [{}],
+      text: { isSilence: (s) => s === '[SILENT]', clean: (s) => s },
+      dataDir: (...p) => p.join('/'),
+      puppeteer: {
+        launch: async () => {
+          launches++
+          return {
+            newPage: async () => ({
+              goto: async (url) => assert.equal(new URL(url).origin, new URL(href).origin),
+              waitForSelector: async () => {},
+              evaluate: async () => [
+                { title: '假地址', href: 'https://malformed.test/video/1234' },
+                {
+                  title: '新游戏',
+                  desc: '今日发布',
+                  href:
+                    site === '红果短剧'
+                      ? 'https://hongguoduanju.com/detail?series_id=1234'
+                      : site === '抖音'
+                        ? 'https://www.douyin.com/jingxuan?modal_id=1234'
+                        : href,
+                },
+                {
+                  title: '另一张卡片',
+                  href:
+                    site === '红果短剧' ? 'https://hongguoduanju.com/detail?series_id=1234' : href,
+                },
+              ],
+            }),
+            close: async () => {
+              closed++
+            },
+          }
+        },
+      },
+    }
+    const account = {
+      profile: 'abc',
+      interests: () => [],
+      think: async () => (site === '抖音' ? '[SILENT]' : '好看'),
+    }
+    const task = browse(
+      ctx,
+      null,
+      state,
+      null,
+      {
+        offer: async () => {
+          offered++
+        },
+      },
+      () => true,
+      account,
+    )
+    assert.equal((await task.run(true)).count, 0)
+    assert.equal(state.data.counts.browse, undefined)
+    ctx.config.subscriptions = [site]
+    const result = await task.run(true)
+    assert.equal(result.count, 1)
+    assert.equal(result.items[0].url, href)
+    assert.equal(launches, 1)
+    assert.equal(closed, 1)
+    assert.equal(offered, site === '抖音' ? 0 : 1)
+  }
+})
+
+test('同账号私聊，按群印象选择一处群聊，尊重开关、白名单和权限', async () => {
+  const sent = []
+  const bot = {
+    status: 'online',
+    platform: 'qq',
+    selfId: '100',
+    id: 'adapter-onebot',
+    getChannelList: async () => ['1', '2', '3'].map((id) => ({ type: 'text', id, guildId: id })),
+    sendPrivateMessage: async (id) => {
+      sent.push('私聊' + id)
+      return ['p' + id]
+    },
+    sendMessage: async (id) => {
+      sent.push('群' + id)
+      return ['g' + id]
+    },
+  }
+  const ctx = {
+    h,
+    config: { shareLimit: 16, shareToGroups: true, groupWhitelist: '1，2,3' },
+    text: { sent: (x) => !!x },
+    root: {
+      config: {
+        owners: [
+          { platform: 'qq', botId: bot.id, userId: '91' },
+          { platform: 'qq', botId: 'other', userId: '92' },
+        ],
+      },
+    },
+    bots: { get: () => bot, list: () => [bot] },
+    services: { get: () => ({ level: () => 5 }) },
+    accessOf: ({ channelId }) => (channelId === '3' ? 'blacklisted' : 'whitelisted'),
+    get: (name) =>
+      name === 'group-interests'
+        ? {
+            list: (key) => {
+              assert.equal(key.selfId, '100')
+              return ['新闻', '游戏', '游戏 动漫 休闲'].map((topics, i) => ({
+                id: String(i + 1),
+                type: 'group',
+                topics,
+              }))
+            },
+          }
+        : undefined,
+  }
+  const share = sharing(ctx, journal(), () => true, bot)
+  const entry = { title: '游戏 动漫 休闲', thought: '好', part: 1, at: Date.now(), bvid: 'BV1' }
+  await share.offer(entry)
+  await share.offer({ ...entry, bvid: 'BV2' }, false)
+  ctx.config.groupWhitelist = '1'
+  await share.offer({ ...entry, bvid: 'BV3' })
+  ctx.config.shareToGroups = false
+  await share.offer({ ...entry, bvid: 'BV4' })
+  ctx.config.shareToGroups = true
+  ctx.config.groupWhitelist = ''
+  await share.offer({ ...entry, bvid: 'BV5' })
+  assert.deepEqual(sent, ['私聊91', '群2', '私聊91', '私聊91', '群1', '私聊91', '私聊91', '群2'])
+})
+
+test('默认只开启 B 站，每轮在去重的有效订阅中取一个', (t) => {
+  assert.equal(pickSite(), 'B站')
+  assert.equal(pickSite(['无效']), undefined)
+  const roll = t.mock.method(Math, 'random', () => 0)
+  assert.equal(pickSite(['抖音', '抖音', '小红书']), '抖音')
+  roll.mock.mockImplementation(() => 0.55)
+  assert.equal(pickSite(['抖音', '抖音', '小红书']), '小红书')
+  for (let i = 0; i < subscriptions.length; i++) {
+    roll.mock.mockImplementation(() => (i + 0.5) / subscriptions.length)
+    assert.equal(pickSite(subscriptions), subscriptions[i])
+  }
 })

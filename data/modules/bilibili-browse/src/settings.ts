@@ -1,10 +1,19 @@
+import { subscriptions } from './sources.js'
 import { Schema } from '@aurabot/plugin-api'
 const toggle = (label: string, value = false) => Schema.boolean().default(value).description(label)
 const limit = (label: string, value: number, max = 100) =>
   Schema.natural().max(max).default(value).description(label)
 export const config = Schema.object({
   cookie: Schema.string().role('secret').default('').description('B 站账号 Cookie，匿名浏览可留空'),
-  autoBrowse: toggle('自动浏览视频', true),
+  subscriptions: Schema.array(Schema.union([...subscriptions]))
+    .default(['B站'])
+    .role('checkbox')
+    .description('订阅平台'),
+  shareToGroups: toggle('是否推送到群聊'),
+  groupWhitelist: Schema.string()
+    .default('')
+    .description('群或频道白名单，多个 ID 用逗号分隔，留空时从全部可用群聊中选择'),
+  autoBrowse: toggle('自动浏览', true),
   intervalHours: limit('浏览间隔（小时）', 4, 168),
   maxRunsPerDay: limit('每天浏览轮数', 3),
   perRun: limit('每轮最多看几个视频', 3, 10),
@@ -23,10 +32,10 @@ export const config = Schema.object({
     }),
   )
     .default([])
-    .description('分享目的地，每行绑定平台和 Bot 实例；群和频道需要主人审批'),
+    .description('指定私聊主人或补充群与频道，每行绑定平台和 Bot 实例'),
   shareLimit: limit('每天分享的目的地总数', 3),
   pendingHours: limit('审批有效期（小时）', 24, 168),
   queueLimit: limit('最多待批分享条数', 3, 30),
-  autoContext: toggle('将本会话最近的 B 站活动加入模型上下文', true),
+  autoContext: toggle('将本会话最近的冲浪分享加入模型上下文', true),
   shareHistory: toggle('允许日记等插件读取本插件的自主浏览记录和视频帧'),
 })

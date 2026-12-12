@@ -69,7 +69,7 @@ function start(directory, actors, config = {}) {
     text: { sent },
   }
   apply(ctx)
-  return { callbacks, routes, services }
+  return { callbacks, routes, services, ctx }
 }
 
 test('最近五条、主动上下文与引用按平台、账号、实例、私群及目标隔离；重启后可查', async () => {
@@ -196,4 +196,77 @@ test('旧分享按真实账号迁移，缺少归属的旧浏览仅用于去重�
   adoptLegacy(accountB, old, other, [], archive, frames)
   assert.equal(accountB.data.history.length, 0)
   assert.deepEqual(accountB.recent(room, other.selfId), [])
+})
+
+test('新版 B 站账号服务不阻断网上冲浪，旧浏览服务仍防止重复调度', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'browse-active-'))
+  const { routes, services } = start(dir, [actor])
+  services.bilibili = { accounts: () => [] }
+  assert.equal(routes['/accounts']().legacyActive, false)
+  services.bilibili = {}
+  assert.equal(routes['/accounts']().legacyActive, true)
+})
+
+test('可见登录和只读预览使用同一资料；群推送限同一主人、白名单和时效', async (t) => {
+  let now = Date.now()
+  t.mock.method(Date, 'now', () => now)
+  const sent = [],
+    launches = []
+  const bot = {
+    ...actor,
+    sendMessage(id, msg) {
+      sent.push([id, msg])
+      return { id: 'ok' }
+    },
+  }
+  const { ctx, services } = start(mkdtempSync(join(tmpdir(), 'surf-probe-')), [bot], {
+    shareToGroups: true,
+    groupWhitelist: '12345',
+    shareLimit: 10,
+  })
+  ctx.h = (type, attrs) => ({ type, attrs })
+  ctx.accessOf = () => 'whitelisted'
+  ctx.setTimeout = () => {}
+  ctx.puppeteer = {
+    launch: async (opts) => {
+      launches.push(opts)
+      return {
+        close: async () => {},
+        newPage: async () => ({
+          goto: async () => {},
+          waitForSelector: async () => {},
+          evaluate: async () => [
+            { href: 'https://www.douyin.com/video/11111', title: '小猫', desc: '猫' },
+          ],
+        }),
+      }
+    },
+  }
+  const service = services['bilibili-browse']
+  const s = {
+    target: room,
+    platform: actor.platform,
+    bot,
+    selfId: actor.selfId,
+    type: 'private',
+    userId: 'owner',
+    authority: 5,
+  }
+  await service.check(s, 'login', '抖音')
+  assert.match(await service.check(s, 'feed', '抖音'), /小猫/)
+  assert.deepEqual(
+    launches.map((l) => l.headless),
+    [false, true],
+  )
+  assert.equal(launches[0].userDataDir, launches[1].userDataDir)
+  assert.match(await service.check({ ...s, userId: 'other' }, 'share', '12345'), /先读取/)
+  assert.match(await service.check(s, 'share', '67890'), /白名单/)
+  await service.check(s, 'feed', '抖音')
+  now += 301000
+  assert.match(await service.check(s, 'share', '12345'), /先读取/)
+  assert.equal(sent.length, 0)
+  await service.check(s, 'feed', '抖音')
+  assert.match(await service.check(s, 'share', '12345'), /已向群/)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0][0], '12345')
 })

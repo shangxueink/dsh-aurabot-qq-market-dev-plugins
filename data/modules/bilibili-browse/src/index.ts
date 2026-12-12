@@ -6,19 +6,21 @@ import { Library } from './video.js'
 import { Journal } from './journal.js'
 import { frames } from './frames.js'
 import { sharing } from './share.js'
+import { feed, openLogin, subscriptions, type Site, type Candidate } from './sources.js'
+import type { Session } from '@aurabot/plugin-api'
 import { browse } from './browse.js'
 import { accountKey, archiveLegacy, adoptLegacy, type Account, type Legacy } from './migration.js'
 
 export { config } from './settings.js'
-export const name = '刷 B 站'
+export const name = '网上冲浪'
 export const botScoped = false
 export const usage =
-  '为每个机器人单独设置兴趣，选择分享目的地后即可自动推送。引用一条分享，或询问最近分享的视频，机器人可以查到该会话里的 BV 号、简介和热评。群和频道分享须经主人审批。'
+  '每轮从订阅中随机选一个平台。默认只浏览 B 站，其他平台需浏览器服务。值得分享才私聊主人。开启群推送后，每轮最多自动分享给一个匹配的群或频道。'
 export const configSections = [
   { title: '账号', fields: ['cookie'] },
   {
     title: '浏览节奏',
-    fields: ['autoBrowse', 'intervalHours', 'maxRunsPerDay', 'perRun', 'offpeak'],
+    fields: ['subscriptions', 'autoBrowse', 'intervalHours', 'maxRunsPerDay', 'perRun', 'offpeak'],
   },
   {
     title: '选片与画面',
@@ -27,6 +29,8 @@ export const configSections = [
   {
     title: '分享与审批',
     fields: [
+      'shareToGroups',
+      'groupWhitelist',
       'destinations',
       'shareLimit',
       'pendingHours',
@@ -51,8 +55,11 @@ export function apply(ctx: Ctx) {
     const bot = ctx.bots.get(t.botId, t.platform)
     return bot?.status === 'online' ? bot.selfId : undefined
   }
-  const active = () =>
-    ctx.scope.isActive && ctx.root.config.enabled !== false && !ctx.get('bilibili')
+  const legacyActive = () => {
+    const service = ctx.get<{ accounts?: unknown }>('bilibili')
+    return !!service && !service.accounts
+  }
+  const active = () => ctx.scope.isActive && ctx.root.config.enabled !== false && !legacyActive()
   const dirs = (...parts: string[]) => ctx.dataDir(...parts)
   const archive = dirs('legacy')
   const known = new Map<string, ReturnType<typeof open>>()
@@ -74,12 +81,13 @@ export function apply(ctx: Ctx) {
       return { bot, target: target || { type: 'private' as const, id: bot.selfId } }
     }
     const duty = browse(ctx, videos, journal, shots, share, () => active() && !!findBot(account), {
+      profile: key,
       interests: () => journal.data.interests || [],
       think(prompt) {
         const { bot, target } = scope()
         return ctx.think(bot, target, prompt, {
           key: 'bilibili-browse',
-          title: '刷 B 站',
+          title: '网上冲浪',
           noTools: true,
           timeoutMs: 120000,
         })
@@ -146,11 +154,72 @@ export function apply(ctx: Ctx) {
     marker.save()
   })
   const sharingEnabled = (a: Account) => !!ctx.config.shareHistory && !!a?.selfId && !!a.platform
+  const previews = new Map<string, { item: Candidate; at: number }>()
+  const windows = new Set<Awaited<ReturnType<typeof openLogin>>>()
+  ctx.on('dispose', () => Promise.all([...windows].map((b) => b.close().catch(() => {}))))
   ctx.provide('bilibili-browse', {
+    async check(session: Session, action: string, value: string) {
+      const account = { platform: session.platform, selfId: session.selfId }
+      const key = accountKey(account)
+      const scope = JSON.stringify([key, session.bot.id, session.userId])
+      const valid = () =>
+        !!account.selfId &&
+        session.type === 'private' &&
+        session.authority >= 5 &&
+        active() &&
+        !ctx.root.config.debug &&
+        findBot(account)?.id === session.bot.id
+      if (!valid()) return '仅支持当前在线账号的主人私聊，请关闭调试模式。'
+      if (action === 'share') {
+        const preview = previews.get(scope)
+        if (!preview || Date.now() - preview.at > 300000)
+          return '请先读取一个站点，5 分钟内可推送预览的第一条。'
+        if (!/^[1-9]\d{4,11}$/.test(value)) return '请指定测试群号。'
+        previews.delete(scope)
+        return profile(account).share.previewShare(
+          { ...session.target, type: 'group', id: value },
+          { ...preview.item, part: 1, at: preview.at, thought: '【群推送测试】' },
+        )
+      }
+      if (!subscriptions.includes(value)) return '不支持该站点。'
+      if (action === 'login') {
+        if (value === 'B站') {
+          const status = await api.account()
+          return status.loggedIn
+            ? 'B站已登录。'
+            : 'B站未登录，请在网上冲浪配置中设置 Cookie，勿发到聊天。'
+        }
+        const browser = await openLogin(ctx, value as Site, key)
+        if (!valid()) {
+          await browser.close()
+          return '会话已变更。'
+        }
+        windows.add(browser)
+        ctx.setTimeout(() => {
+          windows.delete(browser)
+          return browser.close().catch(() => {})
+        }, 180000)
+        return '已在宿主打开' + value + '，请自行登录并关闭窗口后再读取。3 分钟后自动关闭。'
+      }
+      previews.delete(scope)
+      const rows: Candidate[] =
+        value === 'B站' ? await videos.list() : await feed(ctx, value as Site, key)
+      if (!rows.length || !valid()) return '未读到内容或机器人已切换。'
+      if (previews.size >= 64) previews.delete(previews.keys().next().value!)
+      previews.set(scope, { item: rows[0], at: Date.now() })
+      return (
+        value +
+        ' · 读到 ' +
+        rows.length +
+        ' 条。待分享第一条《' +
+        rows[0].title +
+        '》。5 分钟内可用「验收 群推送 群号 确认」。'
+      )
+    },
     state: (a: Account) => ({
       history: sharingEnabled(a)
         ? profile(a)
-            .journal.data.history.filter((v) => v.public !== false)
+            .journal.data.history.filter((v) => v.public !== false && !v.site)
             .map((v) => ({
               kind: 'watch',
               at: v.at,
@@ -227,7 +296,8 @@ export function apply(ctx: Ctx) {
     const tools: ToolSpec[] = [
       {
         name: 'bili_recent_shares',
-        description: '查询此账号向当前会话最近分享的五条 B 站视频和截图的来源、时间、简介及热评。',
+        description:
+          '查询此账号向当前会话最近分享的五条网上冲浪内容和截图的来源、时间、简介及热评。',
         properties: {},
         execute: () =>
           ctx.scope.isActive && findSelf(target) === selfId
@@ -236,7 +306,9 @@ export function apply(ctx: Ctx) {
       },
     ]
     const canSendShot = () =>
-      active() && ctx.config.shareHistory && ctx.config.vision &&
+      active() &&
+      ctx.config.shareHistory &&
+      ctx.config.vision &&
       ctx.bots.get(target.botId, target.platform)?.supports('image', target.type)
     if (canSendShot())
       tools.push({
@@ -289,12 +361,12 @@ export function apply(ctx: Ctx) {
         try {
           await profile(account).duty.run()
         } catch (error) {
-          ctx.logger.warn('刷 B 站失败', account.platform, account.selfId, error)
+          ctx.logger.warn('网上冲浪失败', account.platform, account.selfId, error)
         }
       }
     },
     60000,
-    '刷 B 站',
+    '网上冲浪',
   )
   async function selected(req: any) {
     const body = await ctx.server.body(req)
@@ -302,7 +374,7 @@ export function apply(ctx: Ctx) {
     if (!a) throw Error('请选择已有机器人账号')
     return { body, a, ...profile(a) }
   }
-  ctx.server.get('/accounts', () => ({ accounts: accounts(), legacyActive: !!ctx.get('bilibili') }))
+  ctx.server.get('/accounts', () => ({ accounts: accounts(), legacyActive: legacyActive() }))
   ctx.server.post('/state', async (req) => {
     const { journal, shots } = await selected(req)
     return {

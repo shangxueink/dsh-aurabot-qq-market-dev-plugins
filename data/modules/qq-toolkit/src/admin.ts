@@ -1,5 +1,14 @@
 import type { ConnectedBot as Bot, Ctx } from '@aurabot/plugin-api'
-import { destinationAllowed, done, fail, isOneBot, liveBot, resolve, supportsAction, type Where } from './shared.js'
+import {
+  destinationAllowed,
+  done,
+  fail,
+  isOneBot,
+  liveBot,
+  resolve,
+  supportsAction,
+  type Where,
+} from './shared.js'
 
 type Role = 'owner' | 'admin' | 'member' | ''
 const ROLE_TTL = 10 * 60_000
@@ -9,7 +18,8 @@ export const canManage = (role: Role) => role === 'owner' || role === 'admin'
 export function createRoles(ctx: Ctx) {
   const cache = new Map<string, { role: Role; at: number }>()
   const pending = new Map<string, Promise<Role>>()
-  const key = (bot: Bot, groupId: string) => JSON.stringify([bot.platform, bot.id, bot.selfId, groupId])
+  const key = (bot: Bot, groupId: string) =>
+    JSON.stringify([bot.platform, bot.id, bot.selfId, groupId])
 
   async function fetch(bot: Bot, groupId: string): Promise<Role> {
     if (!supportsAction(bot, 'get_group_member_info')) return ''
@@ -57,12 +67,21 @@ export type Roles = ReturnType<typeof createRoles>
 const ACTIONS = ['ban', 'unban', 'whole_ban', 'whole_unban', 'kick', 'title', 'notice'] as const
 type Action = (typeof ACTIONS)[number]
 const actionLabels: Record<Action, string> = {
-  ban: '禁言', unban: '解除禁言', whole_ban: '全体禁言', whole_unban: '解除全体禁言',
-  kick: '踢出', title: '改专属头衔', notice: '发公告',
+  ban: '禁言',
+  unban: '解除禁言',
+  whole_ban: '全体禁言',
+  whole_unban: '解除全体禁言',
+  kick: '踢出',
+  title: '改专属头衔',
+  notice: '发公告',
 }
 const methods: Record<Action, string> = {
-  ban: 'set_group_ban', unban: 'set_group_ban', whole_ban: 'set_group_whole_ban',
-  whole_unban: 'set_group_whole_ban', kick: 'set_group_kick', title: 'set_group_special_title',
+  ban: 'set_group_ban',
+  unban: 'set_group_ban',
+  whole_ban: 'set_group_whole_ban',
+  whole_unban: 'set_group_whole_ban',
+  kick: 'set_group_kick',
+  title: 'set_group_special_title',
   notice: '_send_group_notice',
 }
 interface Args {
@@ -121,7 +140,6 @@ export async function runAdmin(ctx: Ctx, roles: Roles, where: Where, args: Args)
 
 export function useAdmin(ctx: Ctx) {
   const roles = createRoles(ctx)
-  // Resolve the role before the synchronous tool factory runs on the first privileged turn.
   ctx.middleware(async (session, next) => {
     if (ctx.config.groupAdmin && session.type === 'group' && session.authority >= 4) {
       const bot = liveBot(ctx, session.bot, session.platform)
@@ -132,8 +150,13 @@ export function useAdmin(ctx: Ctx) {
   })
   ctx.prompt((context) => {
     const where = ctx.config.groupAdmin && resolve(ctx, context)
-    if (!where || where.target.type !== 'group' || (where.session?.authority ?? 0) < 4 ||
-        !destinationAllowed(ctx, where.bot, 'group', where.target.id)) return ''
+    if (
+      !where ||
+      where.target.type !== 'group' ||
+      (where.session?.authority ?? 0) < 4 ||
+      !destinationAllowed(ctx, where.bot, 'group', where.target.id)
+    )
+      return ''
     const role = roles.peek(where.bot, where.target.id)
     if (!role) return ''
     return canManage(role)
@@ -142,18 +165,26 @@ export function useAdmin(ctx: Ctx) {
   })
   ctx.tool((context) => {
     const where = ctx.config.groupAdmin && resolve(ctx, context)
-    if (!where || where.target.type !== 'group' || (where.session?.authority ?? 0) < 4 ||
-        !destinationAllowed(ctx, where.bot, 'group', where.target.id)) return []
+    if (
+      !where ||
+      where.target.type !== 'group' ||
+      (where.session?.authority ?? 0) < 4 ||
+      !destinationAllowed(ctx, where.bot, 'group', where.target.id)
+    )
+      return []
     const role = roles.peek(where.bot, where.target.id)
-    if (!canManage(role)) return []
-    const actions = ACTIONS.filter((action) =>
-      (action !== 'title' || role === 'owner') && supportsAction(where.bot, methods[action]))
+    const direct = 'viaCommand' in context && context.viaCommand === true
+    if (!direct && !canManage(role)) return []
+    const actions = ACTIONS.filter(
+      (action) =>
+        (direct || action !== 'title' || role === 'owner') &&
+        supportsAction(where.bot, methods[action]),
+    )
     if (!actions.length || !supportsAction(where.bot, 'get_group_member_info')) return []
     return [
       {
         name: 'qq_group_admin',
-        description:
-          '按管理者的明确要求执行群管理，默认当前群。只支持 action 所列操作。',
+        description: '按管理者的明确要求执行群管理，默认当前群。只支持 action 所列操作。',
         properties: {
           action: {
             type: 'string',
@@ -181,31 +212,40 @@ export function useAdmin(ctx: Ctx) {
     const gate = cfg.inboundAccess
     if (!gate) return (cfg.allow?.groups || []).map(String)
     const applies = (row: { platform: string; botId?: string }) =>
-      (row.platform === '*' || row.platform === bot.platform) && (!row.botId || row.botId === bot.id)
+      (row.platform === '*' || row.platform === bot.platform) &&
+      (!row.botId || row.botId === bot.id)
     const ids: string[] = gate.groups.filter(applies).map((row: { id: string }) => row.id)
     const groups = new Set(ids.filter((id) => !id.includes('*')))
-    if ((gate.allBots?.some(applies) || ids.some((id) => id.endsWith('*'))) &&
-        supportsAction(bot, 'get_group_list')) {
+    if (
+      (gate.allBots?.some(applies) || ids.some((id) => id.endsWith('*'))) &&
+      supportsAction(bot, 'get_group_list')
+    ) {
       for (const group of await bot.getGuildList()) groups.add(group.id)
     }
     return [...groups].filter((id) => destinationAllowed(ctx, bot, 'group', id))
   }
   ctx.server.get('/roles', async () => {
-    const bots = ctx.bots.list().filter((bot) =>
-      isOneBot(bot) && bot.status === 'online' && supportsAction(bot, 'get_group_member_info'))
+    const bots = ctx.bots
+      .list()
+      .filter(
+        (bot) =>
+          isOneBot(bot) && bot.status === 'online' && supportsAction(bot, 'get_group_member_info'),
+      )
     const byBot = await Promise.all(
       bots.map(async (bot) =>
-        Promise.all((await allowedGroups(bot)).map(async (groupId) => {
-          const role = await roles.get(bot, groupId, true)
-          return {
-            botId: bot.id,
-            platform: bot.platform,
-            groupId,
-            role,
-            label: role ? roles.label(role) : '查不到',
-            canManage: canManage(role),
-          }
-        })),
+        Promise.all(
+          (await allowedGroups(bot)).map(async (groupId) => {
+            const role = await roles.get(bot, groupId, true)
+            return {
+              botId: bot.id,
+              platform: bot.platform,
+              groupId,
+              role,
+              label: role ? roles.label(role) : '查不到',
+              canManage: canManage(role),
+            }
+          }),
+        ),
       ),
     )
     return { ok: true, list: byBot.flat() }

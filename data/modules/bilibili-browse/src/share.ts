@@ -18,13 +18,34 @@ function destination(value: unknown): value is Target {
     ['private', 'group', 'channel'].includes(String(target.type))
   )
 }
+
+interface Group {
+  id: string
+  type: 'group' | 'channel'
+  topics?: string
+  vibe?: string
+}
+type Interests = {
+  list(account: { platform: string; botId: string; selfId: string }): Group[]
+}
+function relevance(item: Entry, group: Group) {
+  const text = (item.title + ' ' + item.desc).toLowerCase()
+  const words = (group.topics || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)
+  return words.reduce((score, word) => {
+    if (word.length < 2) return score
+    if (text.includes(word)) return score + word.length
+    for (let i = 0; i < word.length - 1; i++) if (text.includes(word.slice(i, i + 2))) score++
+    return score
+  }, 0)
+}
+
 export function sharing(
   ctx: Ctx,
   journal: Journal,
   active: () => boolean,
   account?: { platform: string; selfId: string },
 ) {
-  const targets = (): Target[] =>
+  const configured = (): Target[] =>
     Array.isArray(ctx.config.destinations)
       ? ctx.config.destinations
           .filter(destination)
@@ -35,8 +56,90 @@ export function sharing(
                 ctx.bots.get(t.botId, t.platform)?.selfId === account.selfId),
           )
       : []
-  async function send(target: Target, item: Entry, selfId?: string) {
-    if (!active() || !targets().some((t) => same(t, target))) throw Error('分享目标已变更')
+
+  const onlineBot = () =>
+    account &&
+    ctx.bots
+      .list()
+      .find(
+        (b) =>
+          b.platform === account.platform && b.selfId === account.selfId && b.status === 'online',
+      )
+  const targets = (): Target[] => {
+    const result = configured()
+    if (result.some((t) => t.type === 'private')) return result
+    const bot = onlineBot()
+    if (bot) {
+      const owners = ctx.root.config.owners
+      for (const owner of Array.isArray(owners) ? owners : []) {
+        if (
+          owner.platform === bot.platform &&
+          (!owner.botId || owner.botId === bot.id) &&
+          owner.userId
+        )
+          result.push({
+            platform: bot.platform,
+            botId: bot.id,
+            type: 'private',
+            id: String(owner.userId),
+          })
+      }
+    }
+    return result
+  }
+  const allowed = (target: Target) => {
+    const bot = onlineBot()
+    if (!bot) return false
+    const ids = String(ctx.config.groupWhitelist || '')
+      .split(/[,，]/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+    return (
+      ctx.config.shareToGroups === true &&
+      (!ids.length || ids.includes(target.id)) &&
+      ctx.accessOf({
+        bot,
+        authority: 1,
+        type: 'group',
+        channelId: target.id,
+        userId: '',
+      } as Parameters<Ctx['accessOf']>[0]) === 'whitelisted'
+    )
+  }
+  async function selectGroup(item: Entry) {
+    const bot = onlineBot()
+    if (!bot) return
+    const key = { platform: bot.platform, botId: bot.id, selfId: bot.selfId }
+    const groups = new Map<string, Group>()
+    for (const t of configured())
+      if (t.type !== 'private' && t.botId === bot.id) groups.set(t.id, { type: t.type, id: t.id })
+    if (typeof bot.getChannelList === 'function') {
+      const channels = await bot.getChannelList('').catch(() => [])
+      for (const channel of channels)
+        if (channel.id && channel.type === 'text')
+          groups.set(channel.id, {
+            id: channel.id,
+            type: channel.guildId === channel.id ? 'group' : 'channel',
+          })
+    }
+    const requireKnown = groups.size > 0
+    for (const group of ctx.get<Interests>('group-interests')?.list(key) || [])
+      if (!requireKnown || groups.has(group.id)) groups.set(group.id, group)
+    return Array.from(groups.values(), (g) => ({
+      target: { platform: bot.platform, botId: bot.id, id: g.id, type: g.type },
+      score: relevance(item, g) + Math.random(),
+    }))
+      .filter((x) => allowed(x.target))
+      .sort((a, b) => b.score - a.score)[0]?.target
+  }
+  async function send(target: Target, item: Entry, selfId?: string, automatic = false) {
+    if (
+      !active() ||
+      (automatic
+        ? !allowed(target) || onlineBot()?.id !== target.botId
+        : !targets().some((t) => same(t, target)))
+    )
+      throw Error('分享目标已变更')
     const bot = ctx.bots
       .list()
       .find((b) => b.id === target.botId && b.platform === target.platform && b.status === 'online')
@@ -81,7 +184,7 @@ export function sharing(
       ctx.logger.warn('分享已送达，记录记忆失败', error)
     }
   }
-  async function offer(item: Entry) {
+  async function offer(item: Entry, allowGroup = true) {
     for (const target of targets()) {
       if (!active()) return
       if (target.type === 'private') {
@@ -96,6 +199,7 @@ export function sharing(
           await send(target, item)
         continue
       }
+      if (ctx.config.shareToGroups !== undefined) continue
       const queue = journal.pending()
       if (
         queue.length >= Number(ctx.config.queueLimit) ||
@@ -140,6 +244,14 @@ export function sharing(
         )
       }
     }
+    if (allowGroup && active() && ctx.config.shareToGroups === true && item.thought) {
+      const chosen = await selectGroup(item)
+      if (chosen) {
+        await send(chosen, item, account?.selfId, true)
+        return true
+      }
+    }
+    return false
   }
   const approving = new Set<string>()
   async function decide(id: string, accept: boolean) {
@@ -166,5 +278,12 @@ export function sharing(
         await session.send(e instanceof Error ? e.message : '处理失败')
       }
     })
-  return { offer, decide }
+  async function previewShare(target: Target, item: Entry) {
+    if (!account || target.type !== 'group' || !allowed(target) || onlineBot()?.id !== target.botId)
+      return '请先打开群分享，并核对群白名单和框架会话权限。'
+    if (journal.hasShared(target, account.selfId, item)) return '这条内容已向该群分享过。'
+    await send(target, item, account.selfId, true)
+    return '已向群 ' + target.id + ' 发送《' + item.title + '》。'
+  }
+  return { offer, decide, previewShare }
 }

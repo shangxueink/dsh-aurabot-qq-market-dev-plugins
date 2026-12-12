@@ -1,12 +1,12 @@
 {
   "name": "@aurabot-plugin/bilibili-browse",
-  "version": "1.0.1",
-  "description": "按机器人兴趣浏览并分享 B 站视频，可回顾当前会话的分享来源",
+  "version": "1.1.1",
+  "description": "按机器人兴趣轮换浏览五个平台，分享给主人或合适的群聊",
   "type": "module",
   "license": "MIT",
   "main": "lib/index.js",
   "aurabot": {
-    "displayName": "刷 B 站",
+    "displayName": "网上冲浪",
     "category": "social",
     "capabilities": [
       "network",

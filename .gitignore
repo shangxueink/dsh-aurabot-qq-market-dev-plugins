@@ -5,3 +5,7 @@ dist/
 .future/
 
 /vendor/aurabot-plugin-api-*.tgz
+
+/data/scripts/*-test.js
+/test/interaction-test.test.mjs
+/INTERACTION-TEST.md

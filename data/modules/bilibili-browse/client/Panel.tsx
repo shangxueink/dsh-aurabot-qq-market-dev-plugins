@@ -6,6 +6,8 @@ interface Account {
   selfId: string
 }
 interface Watched {
+  site?: string
+  url?: string
   bvid: string
   part: number
   title: string
@@ -37,10 +39,11 @@ async function request<T>(path: string, body?: object) {
 }
 const identity = (a: Account) => JSON.stringify([a.platform, a.selfId])
 const date = (at: number) => new Date(at).toLocaleString()
-const url = (v: { bvid: string; part?: number }) =>
+const url = (v: { bvid: string; part?: number; url?: string }) =>
+  v.url ||
   'https://www.bilibili.com/video/' +
-  encodeURIComponent(v.bvid) +
-  (v.part && v.part > 1 ? '?p=' + v.part : '')
+    encodeURIComponent(v.bvid) +
+    (v.part && v.part > 1 ? '?p=' + v.part : '')
 export default function Panel({
   running = true,
   toast,
@@ -105,7 +108,7 @@ export default function Panel({
         path,
         path === '/account' ? undefined : { ...account, ...body },
       )
-      if (path === '/browse') toast(`本轮浏览 ${r.count || 0} 个视频`)
+      if (path === '/browse') toast(`本轮浏览 ${r.count || 0} 条内容`)
       else if (path === '/account') toast(r.loggedIn ? `${r.name} · ${r.uid}` : '匿名浏览')
       else toast('已保存')
       refresh()
@@ -116,7 +119,7 @@ export default function Panel({
     }
   }
   if (!running)
-    return <ui.Card title="刷 B 站">启用后可管理机器人兴趣、查看历史和审批分享。</ui.Card>
+    return <ui.Card title="网上冲浪">启用后可管理机器人兴趣、查看历史和审批分享。</ui.Card>
   return (
     <div className="ab-grid bilibili-panel">
       <style>{styles}</style>
@@ -188,7 +191,7 @@ export default function Panel({
                     <pre>{s.source}</pre>
                     {s.video && (
                       <a href={url(s.video)} target="_blank" rel="noreferrer">
-                        打开视频
+                        打开来源
                       </a>
                     )}
                   </details>
@@ -204,7 +207,7 @@ export default function Panel({
                     hint={[date(v.at), v.author, v.thought].filter(Boolean).join(' · ')}
                   >
                     <a href={url(v)} target="_blank" rel="noreferrer">
-                      {v.bvid}
+                      {v.site || v.bvid}
                     </a>
                   </ui.Row>
                 ))

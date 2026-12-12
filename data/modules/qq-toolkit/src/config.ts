@@ -4,7 +4,7 @@ const level = (label: string) =>
   Schema.union([
     Schema.const('off').description('关闭'),
     Schema.const('owner').description('仅主人'),
-    Schema.const('all').description('所有人'),
+    Schema.const('all').description('权限等级 4 及以上'),
   ])
     .default('owner')
     .description(label)

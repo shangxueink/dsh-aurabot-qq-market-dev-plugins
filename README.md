@@ -3,9 +3,14 @@
 本仓库开发并发布以下模块。市场以各模块目录下的 package.json 收录发行版本。
 
 - 哔哩哔哩 · bilibili
+- 网上冲浪 · bilibili-browse
+- 操作设备 · device-control
+- 谁提到了我 · mentions-catchup
 - QQ 空间 · qzone
 - QQ 工具箱 · qq-toolkit
 - QQ 回赞 · autolike
+- 消息表情回应 · emoji-react
+- 查余额 · balance
 - WebQQ · webqq
 - 语音点歌 · playmusic
 - 转告主人反馈 · tell-owner
@@ -13,17 +18,6 @@
 - 指令切换模型 · model-switch
 - 网页搜索 · web-search
 - GIF 图片倒放 · reverse-gif
-
-## QQ 互动测试脚本
-
-将 [interaction-test.js](data/scripts/interaction-test.js) 装入 V2 的 `data/modules/` 目录并启用后，使用控制台配置的指令前缀。四条指令都作用于发起者所在的当前会话。
-
-| 指令 | 成功时可观察到的效果 |
-| --- | --- |
-| 戳一戳我 | 当前账号戳发指令的人 |
-| 回应我表情 | 在指令消息上贴一个 QQ 表情，Lagrange 请在群里测试 |
-| 纯表情回应 | 单发一张原图，空库时用脚本内置的笑脸图 |
-| 为我点赞、给我点赞 | 为请求者的 QQ 资料点一次赞并返回确认 |
 
 ## 目录约定
 

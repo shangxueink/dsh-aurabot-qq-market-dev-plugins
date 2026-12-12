@@ -5,6 +5,8 @@ import { link, type Video } from './video.js'
 
 export type Quota = 'browse' | 'share'
 export interface Evidence {
+  site?: string
+  url?: string
   visual?: string
   subtitle?: string
   frames?: { second: number; preview?: boolean }[]
@@ -127,7 +129,7 @@ export class Journal {
     const frames = video.frames?.slice(0, 6).map(({ second, preview }) => ({ second, preview }))
     const source = [
       '视频标题：' + video.title.slice(0, 160),
-      'BV 号：' + video.bvid,
+      video.site ? '平台：' + video.site : 'BV 号：' + video.bvid,
       video.author && 'UP 主：' + video.author.slice(0, 100),
       '视频链接：' + link(video),
       video.second != null &&
@@ -152,6 +154,7 @@ export class Journal {
       source,
       video: {
         bvid: video.bvid,
+        site: video.site,
         title: video.title,
         author: video.author,
         part: video.part,

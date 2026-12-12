@@ -4,18 +4,35 @@ import { apply } from '../lib/index.js'
 
 function setup({ type = 'group', senders = ['123456'], internal } = {}) {
   const calls = []
-  const bot = { id: 'bot-a', selfId: '987654', status: 'online', nativeActions: ['send_like'],
+  const bot = {
+    id: 'bot-a',
+    selfId: '987654',
+    status: 'online',
+    nativeActions: ['send_like'],
     async internal(...args) {
       calls.push(args)
       return internal?.(...args)
     },
   }
   const bots = new Map([[bot.id, bot]])
-  const turn = { target: { platform: 'qq', botId: bot.id, type, id: type === 'private' ? '123456' : '777777' },
-    sessionId: 's', session: { messageId: 'm1' }, selfId: bot.selfId }
+  const turn = {
+    target: { platform: 'qq', botId: bot.id, type, id: type === 'private' ? '123456' : '777777' },
+    sessionId: 's',
+    session: { messageId: 'm1' },
+    selfId: bot.selfId,
+  }
   let build
-  apply({ tool(fn) { build = fn }, scope: { isActive: true },
-    bots: { get(id, platform) { return platform === 'qq' ? bots.get(id) : undefined } },
+  apply({
+    setInterval() {},
+    tool(fn) {
+      build = fn
+    },
+    scope: { isActive: true },
+    bots: {
+      get(id, platform) {
+        return platform === 'qq' ? bots.get(id) : undefined
+      },
+    },
     chat: { turnSenders: () => senders },
   })
   return { calls, bot, bots, turn, tool: () => build(turn) }
@@ -24,7 +41,9 @@ function setup({ type = 'group', senders = ['123456'], internal } = {}) {
 test('私聊默认给对方点十次，使用当前账号的 send_like', async () => {
   const h = setup({ type: 'private', senders: [] })
   assert.equal((await h.tool().execute({})).confirmed, 10)
-  assert.deepEqual(h.calls, [['send_like', { user_id: 123456, times: 10 }, { timeoutMs: 10000, retries: 0 }]])
+  assert.deepEqual(h.calls, [
+    ['send_like', { user_id: 123456, times: 10 }, { timeoutMs: 10000, retries: 0 }],
+  ])
 })
 
 test('多人求赞按请求者分别执行，群号、非发言人和猜测的收件人均不投递', async () => {
@@ -32,8 +51,12 @@ test('多人求赞按请求者分别执行，群号、非发言人和猜测的�
   const tool = h.tool()
   for (const args of [{}, { userId: h.turn.target.id }, { userId: '345678' }])
     assert.equal((await tool.execute(args)).ok, false)
-  for (const uid of ['234567', '123456']) assert.equal((await tool.execute({ userId: uid })).ok, true)
-  assert.deepEqual(h.calls.map(([, params]) => params.user_id), [234567, 123456])
+  for (const uid of ['234567', '123456'])
+    assert.equal((await tool.execute({ userId: uid })).ok, true)
+  assert.deepEqual(
+    h.calls.map(([, params]) => params.user_id),
+    [234567, 123456],
+  )
 })
 
 test('仅在当前支持点赞的在线账号提供工具，断线、换号均不误发', async () => {
@@ -69,12 +92,19 @@ test('一条请求重复调用只点一次，下一条请求仍可执行', async
   await h.tool().execute({ times: 50 })
   h.turn.session.messageId = 'm2'
   await tool.execute({ times: 1 })
-  assert.deepEqual(h.calls.map(([, p]) => p.times), [20, 20, 10, 1])
+  assert.deepEqual(
+    h.calls.map(([, p]) => p.times),
+    [20, 20, 10, 1],
+  )
 })
 
 test('部分成功只报已确认数，超时批次不重发', async () => {
   let n = 0
-  const h = setup({ internal: () => { if (++n === 2) throw Error('网关超时') } })
+  const h = setup({
+    internal: () => {
+      if (++n === 2) throw Error('网关超时')
+    },
+  })
   const result = await h.tool().execute({ times: 50 })
   assert.equal(result.ok, false)
   assert.equal(result.confirmed, 20)
@@ -88,7 +118,85 @@ test('拒绝无效次数、无效 QQ 号和机器人自身', async () => {
   const tool = h.tool()
   for (const times of [0, -1, 51, 1.5, '10'])
     assert.equal((await tool.execute({ userId: '123456', times })).ok, false)
-  for (const userId of ['987654', '1e6'])
-    assert.equal((await tool.execute({ userId })).ok, false)
+  for (const userId of ['987654', '1e6']) assert.equal((await tool.execute({ userId })).ok, false)
   assert.equal(h.calls.length, 0)
+})
+
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { config } from '../lib/index.js'
+import { schemaDefaults } from '@aurabot/plugin-api'
+
+test('默认开启，今日回赞按账号持久去重、忽略旧赞；无时间记录看增量', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'auto-likes-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const now = new Date(2026, 11, 12, 11).getTime()
+  t.mock.method(Date, 'now', () => now)
+  const rows = [
+    { uin: 55555, latestTime: now / 1000 },
+    { uin: 55555, latestTime: now },
+    { uin: 23456, latestTime: now - 86400000 },
+    { uin: 77777, count: 4 },
+    { uin: 99999, latestTime: now },
+  ]
+  const likes = []
+  let scan, service
+  const bot = {
+    platform: 'qq',
+    protocol: 'onebot',
+    status: 'online',
+    selfId: '99999',
+    id: 'onebot',
+    async internal(a, p) {
+      if (a === 'get_profile_like') return { favoriteInfo: { userInfos: rows } }
+      likes.push([this.id, a, p])
+    },
+  }
+  const bots = [
+    bot,
+    { ...bot, id: 'b', selfId: '33333', nativeActions: ['send_like'] },
+    { ...bot, id: 'telegram', platform: 'telegram' },
+  ]
+  const ctx = {
+    config: schemaDefaults(config),
+    provide(name, s) {
+      service = s
+    },
+    dataDir: (file) => join(dir, 'nested', file),
+    root: { config: { enabled: true } },
+    scope: { isActive: true },
+    tool() {},
+    logger: {
+      warn() {
+        assert.fail('unexpected warning')
+      },
+    },
+    setInterval(f, ms) {
+      scan = f
+      assert.equal(ms, 300000)
+    },
+    bots: { get: (id) => bots.find((b) => b.id === id), list: () => bots },
+  }
+  assert.equal(ctx.config.autoReturn, true)
+  apply(ctx)
+  const session = { bot, userId: '55555', selfId: bot.selfId, authority: 5 }
+  rows.push({ uin: 88888, latestTime: now })
+  assert.match(await service.scanSelf(session), /已为你回赞/)
+  assert.match(await service.scanSelf(session), /不重复/)
+  rows.pop()
+  await Promise.all([scan(), scan()])
+  assert.deepEqual(likes, [['onebot', 'send_like', { user_id: 55555, times: 1 }]])
+  apply(ctx)
+  rows[3].count++
+  await scan()
+  assert.deepEqual(likes.at(-1), ['onebot', 'send_like', { user_id: 77777, times: 1 }])
+  assert.equal(likes.length, 2)
+  ctx.config.autoReturn = false
+  rows[0].uin = 88888
+  await scan()
+  assert.equal(likes.length, 2)
+  scan = undefined
+  apply(ctx)
+  assert.equal(scan, undefined)
 })
