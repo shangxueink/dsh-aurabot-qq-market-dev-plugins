@@ -88,11 +88,11 @@
     }
   },
   "@aurabot-plugin/bilibili-browse": {
-    "version": "1.1.3",
+    "version": "1.2.0",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.1.3/aurabot-plugin-bilibili-browse-v1.1.3.zip",
-      "sha256": "3395aa1669677b7d4fa85e66d7f6b6e3eed3a77b64b29c0b7cf875ac84fc5483",
-      "size": 47440
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.2.0/aurabot-plugin-bilibili-browse-v1.2.0.zip",
+      "sha256": "123c56b1fd512a95c842215fde828c03c6c3b2f3f8ca9de070cf84634d17f8d0",
+      "size": 54524
     }
   },
   "@aurabot-plugin/autolike": {
@@ -104,11 +104,11 @@
     }
   },
   "@aurabot-plugin/balance": {
-    "version": "1.0.3",
+    "version": "1.0.4",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-balance-v1.0.3/aurabot-plugin-balance-v1.0.3.zip",
-      "sha256": "ae8748dd407df3913e9c5d0955045b813f85d8d1e79ae5200fa4fa9de897bc08",
-      "size": 4853
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-balance-v1.0.4/aurabot-plugin-balance-v1.0.4.zip",
+      "sha256": "548cb8de320627592deec1740f014c4ad9febe386ba329ee5b3526dd3f04b8c8",
+      "size": 6544
     }
   },
   "@aurabot-plugin/device-control": {
