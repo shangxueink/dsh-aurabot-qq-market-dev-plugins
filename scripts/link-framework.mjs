@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs'
+import { lstatSync, mkdirSync, readdirSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { findFramework, repo } from './framework.mjs'
 
@@ -21,5 +21,18 @@ if (current) {
 if (target !== source) {
   if (current) unlinkSync(link)
   symlinkSync(source, link, process.platform === 'win32' ? 'junction' : 'dir')
+}
+
+// 旧项目曾在每个模块下单独安装依赖，Node 和 TypeScript 会优先解析这些副本。
+for (const root of ['modules', 'data/modules']) {
+  const dir = join(repo, root)
+  if (!lstatSync(dir, { throwIfNoEntry: false })) continue
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const local = join(dir, entry.name, 'node_modules', '@aurabot', 'plugin-api')
+    if (!lstatSync(local, { throwIfNoEntry: false })) continue
+    if (realpathSync(local) !== source)
+      throw Error('模块中的旧依赖会覆盖主框架接口。请移走旧副本，再运行 pnpm run link:framework：' + local)
+  }
 }
 console.log('@aurabot/plugin-api → ' + source)
