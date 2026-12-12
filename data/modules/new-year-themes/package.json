@@ -20,7 +20,7 @@
     "build": "aurabot-build-sdk && tsc -p tsconfig.json"
   },
   "devDependencies": {
-    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq-v2#plugin-api-latest",
+    "@aurabot/plugin-api": "github:aureth-labs/dsh-aurabot-qq#plugin-api-latest",
     "typescript": "^5.6.3"
   }
 }

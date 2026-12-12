@@ -55,7 +55,7 @@ data/modules/<name>/
 
 ## 启动开发环境
 
-准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。把当前仓库与 `dsh-aurabot-qq-v2` 放在同一父目录。首次在主框架根目录执行 `pnpm install --frozen-lockfile`。之后在**当前插件仓库根目录**执行：
+准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。把当前仓库与 `dsh-aurabot-qq` 放在同一父目录。首次在主框架根目录执行 `pnpm install --frozen-lockfile`。之后在**当前插件仓库根目录**执行：
 
 ```sh
 pnpm dev

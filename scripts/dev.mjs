@@ -6,18 +6,19 @@ const repo = resolve(import.meta.dirname, '..')
 const override = process.env.AURABOT_FRAMEWORK_DIR
 const candidates = override
   ? [resolve(override)]
-  : [resolve(repo, '../dsh-aurabot-qq-v2'), resolve(repo, '../../..')]
+  : [resolve(repo, '../dsh-aurabot-qq'), resolve(repo, '../dsh-aurabot-qq-v2'), resolve(repo, '../../..')]
 const framework = candidates.find((dir) => {
   if (!existsSync(join(dir, 'scripts/dsh.mjs'))) return false
   try {
-    return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name === 'dsh-aurabot-qq'
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    return pkg.name === 'dsh-aurabot-qq' && /^2\./.test(pkg.version) && pkg.aurabot?.api >= 3
   } catch {
     return false
   }
 })
 if (!framework) {
   console.error(
-    '未找到 AuraBot V2。请将 dsh-aurabot-qq-v2 放在插件仓库旁，或设置 AURABOT_FRAMEWORK_DIR 指向主框架根目录。',
+    '未找到 AuraBot V2。请将 dsh-aurabot-qq 放在插件仓库旁，或设置 AURABOT_FRAMEWORK_DIR 指向主框架根目录。',
   )
   process.exitCode = 1
 } else if (!existsSync(join(framework, 'node_modules/esbuild/package.json'))) {
