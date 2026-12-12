@@ -1,6 +1,7 @@
 import type { Ctx } from '@aurabot/plugin-api'
 import { QQ_API, paramsOf } from './actions.js'
-import { clip, fail, resolve, textBlocks, type Where } from './shared.js'
+import { canManage, type Roles } from './admin.js'
+import { clip, destinationAllowed, fail, resolve, supportsAction, textBlocks, type Where } from './shared.js'
 
 const RESULT_CHARS = 3000
 const USER_TARGET = new Set([
@@ -47,16 +48,16 @@ type Params = Record<string, unknown>
 type Global = { enabled?: boolean; allow?: { private?: unknown[]; groups?: unknown[] } }
 const present = (value: unknown) => value !== undefined && value !== null && value !== ''
 
-export function outboundRefusal(action: string, params: Params, cfg: Global) {
-  const people = (cfg.allow?.private || []).map(String)
-  const groups = (cfg.allow?.groups || []).map(String)
+type CheckDestination = (type: 'private' | 'group', id: string) => boolean
+export function outboundRefusal(action: string, params: Params, cfg: Global, check?: CheckDestination) {
+  const allowed = check ?? ((type, id) => (cfg.allow?.[type === 'private' ? 'private' : 'groups'] || []).map(String).includes(id))
   const user = params.user_id ?? params.target_id
-  if (USER_TARGET.has(action) && present(user) && !people.includes(String(user)))
+  if (USER_TARGET.has(action) && present(user) && !allowed('private', String(user)))
     return '只能发给白名单里的好友'
   if (
     GROUP_TARGET.has(action) &&
     present(params.group_id) &&
-    !groups.includes(String(params.group_id))
+    !allowed('group', String(params.group_id))
   )
     return '只能发给白名单里的群'
   return ''
@@ -68,6 +69,7 @@ export function refusal(
   cfg: Global,
   owner: boolean,
   groupId?: string,
+  check?: CheckDestination,
 ) {
   const entry = QQ_API[action]
   if (!entry) return '这个接口不开放'
@@ -76,7 +78,7 @@ export function refusal(
   if (owner)
     return entry[0] === 'owner' && !cfg.enabled
       ? '总开关关着，不真的执行'
-      : outboundRefusal(action, params, cfg)
+      : outboundRefusal(action, params, cfg, check)
   if (entry[0] !== 'open') return '这个只有主人开口才能用'
   if (action !== 'translate_en2zh' && (!groupId || String(params.group_id) !== groupId))
     return '只能查当前这个群'
@@ -126,9 +128,26 @@ export function pickParams(action: string, params: Params) {
   )
 }
 
-function tools(ctx: Ctx, where: Where) {
+const management = new Set([
+  'set_group_admin', 'set_group_whole_ban', 'set_group_kick_members', 'set_group_name',
+  'set_group_card', '_del_group_notice', 'set_essence_msg', 'delete_essence_msg',
+  'set_group_new_member_history_visibility', 'set_group_robot_add_option', 'set_group_search',
+  'set_group_add_option', 'set_group_member_invite_policy', 'set_group_member_permissions',
+])
+
+function tools(ctx: Ctx, where: Where, roles: Roles) {
   const { bot, target } = where
   const groupId = target.type === 'group' ? target.id : undefined
+  function available(name: string) {
+    if (!supportsAction(bot, name)) return false
+    if ((where.session?.authority ?? 0) < 4)
+      return QQ_API[name]?.[0] === 'open' && (Boolean(groupId) || name === 'translate_en2zh')
+    if (!management.has(name)) return true
+    if (!ctx.config.groupAdmin || !groupId || !destinationAllowed(ctx, bot, 'group', groupId)) return false
+    const role = roles.peek(bot, groupId)
+    return name === 'set_group_admin' ? role === 'owner' : canManage(role)
+  }
+  if (!Object.keys(QQ_API).some(available)) return []
   return [
     {
       name: 'qq_api_find',
@@ -142,7 +161,7 @@ function tools(ctx: Ctx, where: Where) {
         const hits = Object.entries(QQ_API)
           .filter(
             ([name, entry]) =>
-              ((where.session?.authority ?? 0) >= 4 || entry[0] === 'open') &&
+              available(name) &&
               (name.includes(key) || entry[2].includes(key)),
           )
           .slice(0, 12)
@@ -185,13 +204,22 @@ function tools(ctx: Ctx, where: Where) {
           ctx.root.config,
           (where.session?.authority ?? 0) >= 4,
           groupId,
+          (type, id) => destinationAllowed(ctx, bot, type, id),
         )
         if (denied) return fail(denied)
+        if (!available(name)) return fail('当前会话没有开放这个接口')
+        if (management.has(name)) {
+          const id = String((params as Params).group_id ?? groupId)
+          if (!destinationAllowed(ctx, bot, 'group', id)) return fail('这个群不在白名单里')
+          const role = await roles.get(bot, id, true)
+          if (!canManage(role) || (name === 'set_group_admin' && role !== 'owner'))
+            return fail('机器人缺少群管理权限')
+        }
         const cleaned = cleanParams(name, pickParams(name, params as Params), (text) =>
           ctx.text.clean(text, 'qq_api'),
         )
         if (!cleaned.ok) return fail(cleaned.message!)
-        if (ctx.bots.get(bot.id, 'qq') !== bot) return fail('机器人连接已经变化')
+        if (!where.current()) return fail('机器人连接已经变化')
         ctx.logger.info(`qq_api：${target.type}:${target.id} 调用 ${name}`)
         const data = await bot.internal(name, cleaned.params, { timeoutMs: 15000 })
         return { ok: true, message: clip(JSON.stringify(data ?? null), RESULT_CHARS) }
@@ -200,16 +228,15 @@ function tools(ctx: Ctx, where: Where) {
   ]
 }
 
-export function useApi(ctx: Ctx) {
+export function useApi(ctx: Ctx, roles: Roles) {
   ctx.tool((context) => {
     const where = ctx.config.api && resolve(ctx, context)
-    return where ? tools(ctx, where) : []
+    return where ? tools(ctx, where, roles) : []
   })
-  ctx.rule((kind) =>
-    ctx.config.api
-      ? kind === 'social'
-        ? '- 群公告、精华、荣誉、群文件这些，用 qq_api_find 查接口再用 qq_api_call 调；别人只能查当前这个群。'
-        : '- QQ 上想做的事（撤回、设精华、改群名片、点赞、表情回应、查群公告等）没有专门工具时，用 qq_api_find 查接口再用 qq_api_call 调。'
-      : '',
-  )
+  ctx.prompt((context) => {
+    const where = ctx.config.api && resolve(ctx, context)
+    return where && tools(ctx, where, roles).length
+      ? '没有专用工具时，可用 qq_api_find 查当前可用接口，再用 qq_api_call 调用。'
+      : ''
+  })
 }

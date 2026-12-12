@@ -3,7 +3,8 @@ import { Schema } from '@aurabot/plugin-api'
 export const name = 'BV 号解析'
 export const description =
   '自动识别消息中的 BV 号、哔哩哔哩视频链接或 b23.tv 短链并输出播放链接，支持保留分享标题与防循环解析。'
-export const version = '1.1.0'
+export const version = '1.1.1'
+export const reloadOnConfig = true
 export const author = 'shangxueink'
 export const tags = ['哔哩哔哩', '链接解析', '实用工具']
 export const usage =

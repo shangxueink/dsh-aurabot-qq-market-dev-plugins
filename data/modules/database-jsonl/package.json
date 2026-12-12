@@ -1,12 +1,13 @@
 {
   "name": "@aurabot-plugin/database-jsonl",
-  "version": "3.0.4",
+  "version": "3.0.5",
   "description": "以 JSONL 事务日志保存 AuraBot 插件数据。支持与 SQLite 校验迁移。",
   "type": "module",
   "license": "MIT",
   "main": "lib/index.js",
   "aurabot": {
     "api": 3,
+    "kind": "service",
     "displayName": "JSONL 数据库",
     "platforms": [
       "*"

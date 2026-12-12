@@ -5,6 +5,8 @@ import {
   accountProfiles,
   sections,
   isOneBotAccount,
+  matchesProfile,
+  qqPlatform,
   type Profile,
   type Settings,
 } from '../src/profiles.js'
@@ -38,7 +40,7 @@ interface State extends Result {
   }
 }
 declare const call: <T extends Result = Result>(path: string, body?: object) => Promise<T>
-type BotOption = { platform?: string; id: string; selfId?: string; nickname?: string }
+type BotOption = { platform?: string; protocol?: string; id: string; selfId?: string; nickname?: string; nativeActions?: readonly string[] }
 declare const PROFILE_FIELDS: Array<{ key: string; label: string; default?: unknown }>
 declare const PROFILE_DEFAULTS: Omit<Config, 'botId'>
 interface Props {
@@ -86,32 +88,36 @@ export default function QzonePanel({
       active = false
     }
   }, [running, hasHostAccounts])
-  const configured = (accounts ?? []).filter((bot) => bot.platform === 'qq')
+  const configured = (accounts ?? []).filter((bot) => qqPlatform(bot.platform))
   const fallback = !hasHostAccounts && running ? discovery : null
   const ids = fallback?.qqIds ?? configured.map((bot) => bot.id)
   const rows = accountProfiles(draftSettings, ids, PROFILE_DEFAULTS)
   const candidates = hasHostAccounts
     ? configured.filter(isOneBotAccount)
     : (fallback?.accounts ?? [])
-  const options = new Map(candidates.map((bot) => [bot.id, bot]))
-  const id = options.has(selected) ? selected : options.size === 1 ? [...options.keys()][0] : ''
+  const options = new Map(candidates.map((bot) => [JSON.stringify([bot.platform, bot.id]), bot]))
+  const chosen = options.get(selected) ?? (options.size === 1 ? candidates[0] : undefined)
+  const id = chosen?.id
+  const selection = chosen ? JSON.stringify([chosen.platform, chosen.id]) : ''
+  const matches = (row: Profile) => !!chosen && matchesProfile(row, chosen)
   const hint = fallback?.error || accountHint(draftSettings, ids.length, candidates)
 
   const legacy =
     !rows.length && id && !draftSettings?.profiles?.length && !draftSettings?.botId
       ? accountProfiles(draftSettings || {}, [id], PROFILE_DEFAULTS)[0]
       : undefined
-  const values = rows.find((row) => row.botId === id) ?? {
+  const values = rows.find(matches) ?? {
     ...(legacy || PROFILE_DEFAULTS),
     enabled: false,
-    botId: id,
+    botId: id || '',
   }
-  const saved = accountProfiles(settings, ids, PROFILE_DEFAULTS).find((row) => row.botId === id)
+  const saved = accountProfiles(settings, ids, PROFILE_DEFAULTS).find(matches)
   const change = (patch: Partial<Profile>) => {
-    const next = { ...values, ...patch }
+    if (!chosen) return
+    const next = { ...values, ...patch, platform: chosen.platform, botId: chosen.id }
     setSettings({
-      profiles: rows.some((row) => row.botId === id)
-        ? rows.map((row) => (row.botId === id ? next : row))
+      profiles: rows.some(matches)
+        ? rows.map((row) => (matches(row) ? next : row))
         : [...rows, next],
     })
   }
@@ -123,14 +129,14 @@ export default function QzonePanel({
           disabled={!options.size}
           className="ab-input"
           aria-label="QQ 空间账号"
-          value={id}
+          value={selection}
           onChange={(event) => select(event.target.value)}
         >
           <option value="">{options.size ? '选择 OneBot 账号' : '暂无 OneBot QQ 账号'}</option>
-          {[...options.values()].map((bot) => (
-            <option key={bot.id} value={bot.id}>
+          {[...options.entries()].map(([key, bot]) => (
+            <option key={key} value={key}>
               {bot.nickname ? bot.nickname + ' · ' : ''}
-              {bot.selfId || bot.id}
+              {bot.selfId || bot.id} · {bot.platform}/{bot.id}
             </option>
           ))}
         </select>
@@ -162,7 +168,7 @@ export default function QzonePanel({
           </ui.Card>
         ))}
       {id && saved?.enabled && (
-        <AccountActivity key={id} botId={id} running={running} toast={toast} />
+        <AccountActivity key={selection} botId={id} platform={chosen?.platform || 'qq'} running={running} toast={toast} />
       )}
     </div>
   )
@@ -170,14 +176,16 @@ export default function QzonePanel({
 
 function AccountActivity({
   botId,
+  platform,
   running,
   toast,
 }: {
   botId: string
+  platform: string
   running: boolean
   toast: Props['toast']
 }) {
-  const scoped = (path: string) => path + '?botId=' + encodeURIComponent(botId)
+  const scoped = (path: string) => path + '?' + new URLSearchParams({ platform, botId })
   const [state, setState] = React.useState<State | null>(null)
   const [draft, setDraft] = React.useState<Result | null>(null)
   const [busy, setBusy] = React.useState(false)

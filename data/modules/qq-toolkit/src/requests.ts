@@ -1,7 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import type { ConnectedBot as Bot, Ctx, PlatformNotice, ToolSpec } from '@aurabot/plugin-api'
 import type { Config } from './config.js'
-import { done, fail, permits, resolve, visible, type Where } from './shared.js'
+import { done, fail, liveBot, permits, resolve, supportsAction, visible, type Where } from './shared.js'
 
 const KEEP = 50
 const UNKNOWN = '未知QQ（由QQ过滤）'
@@ -62,7 +63,11 @@ function store<T>(file: () => string, valid: (item: T) => boolean) {
 
 export function useRequests(ctx: Ctx) {
   const settings = () => ctx.config as Config
-  const scoped = (bot: Bot, name: string) => () => ctx.dataDir(`${bot.id}-${name}.json`)
+  const scoped = (bot: Bot, name: string) => {
+    const id = bot.platform === 'qq' ? bot.id :
+      createHash('sha256').update(JSON.stringify([bot.platform, bot.id, bot.selfId])).digest('hex')
+    return () => ctx.dataDir(`${id}-${name}.json`)
+  }
   const friends = (bot: Bot) =>
     store<FriendRequest>(scoped(bot, 'friend-requests'), (item) => Boolean(item?.flag))
   const groups = (bot: Bot) =>
@@ -77,7 +82,7 @@ export function useRequests(ctx: Ctx) {
       botId?: string
     }>
     const owner = owners.find(
-      (item) => item.platform === 'qq' && (!item.botId || item.botId === bot.id),
+      (item) => item.platform === bot.platform && (!item.botId || item.botId === bot.id),
     )
     if (owner?.userId)
       bot
@@ -90,8 +95,9 @@ export function useRequests(ctx: Ctx) {
   const flag = (notice: PlatformNotice) => String(notice.messageId ?? '')
 
   ctx.on('friend-request', (notice: PlatformNotice) => {
-    if (notice.platform !== 'qq' || !flag(notice)) return
-    const box = friends(notice.bot)
+    const bot = liveBot(ctx, notice.bot, notice.platform)
+    if (!bot || !flag(notice)) return
+    const box = friends(bot)
     const list = box.load()
     if (list.some((item) => item.flag === flag(notice))) return
     const request = {
@@ -105,12 +111,13 @@ export function useRequests(ctx: Ctx) {
     const how = isUnknown(request.userId)
       ? `它是第 ${list.length + 1} 个待处理申请，跟我说「通过第 ${list.length + 1} 个」或「拒绝」就行。`
       : `要通过就跟我说「通过 ${request.userId}」。`
-    notify(notice.bot, `有人想加我好友：${label(request.userId)}${note}。${how}`)
+    notify(bot, `有人想加我好友：${label(request.userId)}${note}。${how}`)
   })
 
   const onGroup = (kind: GroupRequest['kind']) => (notice: PlatformNotice) => {
-    if (notice.platform !== 'qq' || !flag(notice)) return
-    const box = groups(notice.bot)
+    const bot = liveBot(ctx, notice.bot, notice.platform)
+    if (!bot || !flag(notice)) return
+    const box = groups(bot)
     const list = box.load()
     if (list.some((item) => item.flag === flag(notice))) return
     const request = {
@@ -123,7 +130,7 @@ export function useRequests(ctx: Ctx) {
     }
     box.save([...list, request])
     notify(
-      notice.bot,
+      bot,
       `${groupText(request)}${request.comment ? `，验证消息：「${request.comment}」` : ''}。可以让我列出待处理的加群申请再处理。`,
     )
   }
@@ -131,6 +138,7 @@ export function useRequests(ctx: Ctx) {
   ctx.on('guild-request', onGroup('invite'))
 
   async function doubtful(bot: Bot, known: FriendRequest[]) {
+    if (!supportsAction(bot, 'get_doubt_friends_add_request')) return []
     let rows: unknown
     try {
       rows = await bot.internal(
@@ -238,11 +246,12 @@ export function useRequests(ctx: Ctx) {
                   : '没找到这条好友申请',
               )
             const verb = approve ? '通过' : '拒绝'
+            if (!where.current()) return fail('机器人连接已经变化')
             try {
+              const action = request.via === 'doubt' ? 'set_doubt_friends_add_request' : 'set_friend_add_request'
+              if (!supportsAction(bot, action)) return fail('当前网关不支持处理此类好友申请')
               await bot.internal(
-                request.via === 'doubt'
-                  ? 'set_doubt_friends_add_request'
-                  : 'set_friend_add_request',
+                action,
                 { flag: request.flag, approve },
                 { timeoutMs: 15000 },
               )
@@ -307,8 +316,9 @@ export function useRequests(ctx: Ctx) {
                 return fail('有多条待处理的加群申请，请先列出并指定 flag')
               const request = flag ? list.find((item) => item.flag === String(flag)) : list[0]
               if (!request) return fail('没找到这条待处理的加群申请或邀请')
-              if (busy.has(request.flag)) return fail('这条申请正在处理')
-              busy.add(request.flag)
+              const key = JSON.stringify([bot.platform, bot.id, bot.selfId, request.flag])
+              if (busy.has(key)) return fail('这条申请正在处理')
+              busy.add(key)
               const verb = approve ? '通过' : '拒绝'
               try {
                 await bot.internal(
@@ -326,12 +336,17 @@ export function useRequests(ctx: Ctx) {
               } catch (error) {
                 return fail(`${verb}「${groupText(request)}」没成功：${(error as Error).message}`)
               } finally {
-                busy.delete(request.flag)
+                busy.delete(key)
               }
             },
           ),
         },
       )
-    return tools
+    return tools.filter((tool) => {
+      if (tool.name === 'qq_handle_friend_request')
+        return supportsAction(bot, 'set_friend_add_request', 'set_doubt_friends_add_request')
+      if (tool.name === 'qq_handle_group_request') return supportsAction(bot, 'set_group_add_request')
+      return true
+    })
   })
 }

@@ -277,6 +277,7 @@ function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
     server: { get: (path, fn) => routes.set(path, fn) },
     bots: {
       get: (botId, platform) => ({
+        status: 'online',
         supports: (cap) => capabilities.includes(cap),
         async sendPrivateMessage(id, voice) {
           sentVoices.push({ target: { type: 'private', botId, platform, id }, voice })
@@ -433,6 +434,14 @@ test('search 工具：仅哔哩时不搜网易云', async () => {
     assert.equal(r.netease, '', '仅哔哩时网易云表格为空')
   } finally {
     globalThis.fetch = realFetch
+  }
+})
+
+test('点歌只公开当前会话支持的投递方式', () => {
+  for (const modes of [[], ['voice'], ['file'], ['voice', 'file']]) {
+    const env = makeEnv({}, modes)
+    const send = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
+    assert.deepEqual(send?.properties.delivery.enum, modes.length ? modes : undefined)
   }
 })
 

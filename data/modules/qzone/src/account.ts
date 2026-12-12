@@ -24,7 +24,7 @@ export function account(
 ): Account {
   const selfId = bot.selfId
   const key = createHash('sha256')
-    .update(JSON.stringify([bot.id, selfId]))
+    .update(JSON.stringify(bot.platform === 'qq' ? [bot.id, selfId] : [bot.platform, bot.id, selfId]))
     .digest('hex')
   const file = (name: string) => ctx.dataDir(key + '-' + name + '.json')
   function checkActive() {
@@ -33,11 +33,19 @@ export function account(
       ctx.root.config.enabled === false ||
       bot.status !== 'online' ||
       bot.selfId !== selfId ||
-      ctx.bots.get(bot.id, 'qq') !== bot
+      ctx.bots.get(bot.id, bot.platform) !== bot
     )
       throw Error('QQ 账号或插件状态已变化')
   }
-  const session = () => bot.internal<{ cookies: string }>('get_cookies', { domain: 'qzone.qq.com' })
+  function checkAction(action: string) {
+    checkActive()
+    if (bot.nativeActions && !bot.nativeActions.includes(action))
+      throw Error('当前网关没有公布空间所需接口 ' + action)
+  }
+  const session = () => {
+    checkAction('get_cookies')
+    return bot.internal<{ cookies: string }>('get_cookies', { domain: 'qzone.qq.com' })
+  }
   return {
     bot,
     space: spaceApi(selfId, session, checkActive, ctx.signal),
@@ -46,7 +54,7 @@ export function account(
       return publishQzone(selfId, post, session, checkActive, ctx.signal)
     },
     call(action, params, timeoutMs = 20_000) {
-      checkActive()
+      checkAction(action)
       return bot.internal(action, params, { timeoutMs })
     },
     load<T>(name: string, initial: () => T) {

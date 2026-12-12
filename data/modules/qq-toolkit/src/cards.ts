@@ -1,5 +1,5 @@
 import type { Ctx } from '@aurabot/plugin-api'
-import { done, fail, resolve, sendTo } from './shared.js'
+import { done, fail, resolve, sendTo, supportsAction } from './shared.js'
 
 const TYPES = ['share', 'music', 'location', 'contact', 'dice', 'rps']
 type Args = Record<string, unknown>
@@ -57,6 +57,8 @@ export function useCards(ctx: Ctx) {
   ctx.tool((context) => {
     const where = resolve(ctx, context)
     if (!where) return []
+    const sendAction = where.target.type === 'private' ? 'send_private_msg' : 'send_group_msg'
+    if (!supportsAction(where.bot, sendAction, 'send_msg')) return []
     return [
       {
         name: 'qq_send_card',
@@ -77,6 +79,7 @@ export function useCards(ctx: Ctx) {
         },
         required: ['type'],
         execute: async (args: Args) => {
+          if (!where.current() || !supportsAction(where.bot, sendAction, 'send_msg')) return fail('机器人连接或能力已经变化')
           const card = cardSegment(args)
           if ('error' in card) return fail(card.error)
           if (!ctx.root.config.enabled) return fail('总开关关着，没发')

@@ -92,7 +92,7 @@ export async function compose(ctx: Ctx, cfg: Config, used: Set<string>, bot: Con
       ' 个候选编号的数组。可留空。',
   ].join('\n')
   const output = await ctx.background.think(prompt, {
-    key: 'qzone-media/' + bot.id,
+    key: 'qzone-media/' + JSON.stringify([bot.platform, bot.id, bot.selfId]),
     title: '空间图文日记',
     noTools: true,
   })

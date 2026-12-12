@@ -258,6 +258,10 @@ export function apply(ctx: Ctx) {
 
   ctx.tool(({ target }) => {
     if (!toolAllowed(target)) return []
+    const account = ctx.bots.get(target.botId, target.platform)
+    if (!account || account.status !== 'online') return []
+    const modes = (['voice', 'file'] as const).filter((mode) => account.supports(mode, target.type))
+    if (!modes.length) return []
     return ctx.defineTool({
       name: 'shangxue_playmusic_sendsong',
       description:
@@ -274,8 +278,8 @@ export function apply(ctx: Ctx) {
         title: { type: 'string', description: '可选，展示用歌名（不传就用解析出来的标题）' },
         delivery: {
           type: 'string',
-          enum: ['voice', 'file'],
-          description: '普通点歌、想听歌选 voice（默认）；要下载、保存或索要 MP3 文件选 file。',
+          enum: modes,
+          description: modes.map((mode) => mode + ' 发送' + deliveryLabel[mode]).join('，'),
         },
       },
       required: ['platform', 'id'],
@@ -286,9 +290,11 @@ export function apply(ctx: Ctx) {
           return { ok: false, message: 'platform 只能是 bilibili 或 netease' }
         }
         if (!key) return { ok: false, message: '没给 id（BV 号 / 网易云歌曲 id）' }
-        const delivery = args.delivery === undefined ? 'voice' : args.delivery
+        const delivery = args.delivery === undefined ? modes[0] : args.delivery
         if (delivery !== 'voice' && delivery !== 'file')
           return { ok: false, message: 'delivery 只能是 voice 或 file' }
+        if (!toolAllowed(target) || !modes.includes(delivery) || !account.supports(delivery, target.type))
+          return { ok: false, message: '当前会话无法以这种方式发送歌曲' }
         if (platform === 'bilibili') {
           const m = key.match(/BV[0-9A-Za-z]{10}/)
           if (m) key = m[0]

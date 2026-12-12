@@ -235,14 +235,17 @@ export function apply(ctx: Ctx) {
             : { ok: false, message: '原机器人已离线或已切换账号' },
       },
     ]
-    if (ctx.config.shareHistory && ctx.config.vision)
+    const canSendShot = () =>
+      active() && ctx.config.shareHistory && ctx.config.vision &&
+      ctx.bots.get(target.botId, target.platform)?.supports('image', target.type)
+    if (canSendShot())
       tools.push({
         name: 'bili_send_shot',
         description: '发送这个机器人看过的公开视频帧到当前会话',
         properties: { query: { type: 'string', description: '视频标题或 BV 号' } },
         async execute({ query }) {
           const bot = ctx.bots.get(target.botId, target.platform)
-          if (!active() || !bot || bot.selfId !== selfId || bot.status !== 'online')
+          if (!canSendShot() || !bot || bot.selfId !== selfId || bot.status !== 'online')
             return { ok: false, message: '原机器人已离线或已切换账号' }
           const item = shots
             .list()

@@ -42,6 +42,7 @@ export const config = Schema.object({
   profiles: Schema.array(
     Schema.object({
       botId: Schema.string().required(),
+      platform: Schema.string(),
       enabled: Schema.boolean().default(false),
       ...fields(),
     }),

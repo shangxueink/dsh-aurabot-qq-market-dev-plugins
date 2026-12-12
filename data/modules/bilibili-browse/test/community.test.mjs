@@ -254,6 +254,7 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
   const dir = mkdtempSync(join(tmpdir(), 'bili-sources-'))
   const target = { platform: 'sandbox', botId: 'sandbox-bot', type: 'private', id: 'admin' }
   let tools, lookup, receipt
+  let images = true
   const delivered = []
   const ctx = {
     config: { vision: true, shareHistory: true },
@@ -265,6 +266,7 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
       get: () => ({
         selfId: 'sandbox-self',
         status: 'online',
+        supports: (kind) => images && kind === 'image',
         sendPrivateMessage: async (_, media) => {
           delivered.push(media)
           return receipt
@@ -316,6 +318,11 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
   )
   apply(ctx)
   const shot = tools({ target }).find((tool) => tool.name === 'bili_send_shot')
+  images = false
+  assert.deepEqual(tools({ target }).map((tool) => tool.name), ['bili_recent_shares'])
+  assert.equal((await shot.execute({ query: bvid })).ok, false)
+  assert.equal(delivered.length, 0)
+  images = true
   const query = (messageId) => lookup({ target, selfId: 'sandbox-self', messageId })
   receipt = { skipped: true, id: 'ignored' }
   assert.deepEqual(await shot.execute({ query: bvid }), { ok: false })

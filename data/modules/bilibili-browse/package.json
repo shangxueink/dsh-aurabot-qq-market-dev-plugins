@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/bilibili-browse",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "按机器人兴趣浏览并分享 B 站视频，可回顾当前会话的分享来源",
   "type": "module",
   "license": "MIT",

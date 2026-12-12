@@ -6,7 +6,7 @@ import { audience, createDiary } from './diary.js'
 import { createSocial } from './social.js'
 
 import { profileSchema, type Config } from './config.js'
-import { accountHint, accountProfiles, isOneBotAccount } from './profiles.js'
+import { accountHint, accountProfiles, isOneBotAccount, matchesProfile, qqPlatform } from './profiles.js'
 
 export { config } from './config.js'
 export const name = 'QQ 空间'
@@ -16,25 +16,26 @@ export const usage =
 
 export function apply(ctx: Ctx) {
   const defaults = schemaDefaults(profileSchema) as Omit<Config, 'botId'>
-  const qqBots = () => ctx.bots.list().filter((bot) => bot.platform === 'qq')
-  const profiles = () =>
+  const qqBots = () => ctx.bots.list().filter((bot) => qqPlatform(bot.platform))
+  const profiles = (bots = qqBots()) =>
     accountProfiles(
       ctx.config,
-      qqBots().map((bot) => bot.id),
+      bots.map((bot) => bot.id),
       defaults,
     )
-  const enabledProfiles = () =>
-    profiles().filter((row) => {
-      const bot = ctx.bots.get(row.botId, 'qq')
-      return row.enabled && bot && isOneBotAccount(bot)
-    })
-  const profile = (id: string) => enabledProfiles().find((row) => row.botId === id)
+  const profile = (bot: Bot) => profiles().find((row) => matchesProfile(row, bot))
+  const enabledBots = () => {
+    const bots = qqBots()
+    const rows = profiles(bots).filter((row) => row.enabled)
+    return bots.filter((bot) => isOneBotAccount(bot) && rows.some((row) => matchesProfile(row, bot)))
+  }
+  const key = (bot: Bot) => JSON.stringify([bot.platform, bot.id])
   const connections = new Map<string, ReturnType<typeof connect>>()
   function connect(bot: Bot) {
     const selfId = bot.selfId
     const settings = () => {
-      const selected = profile(bot.id)
-      if (!selected) throw Error('此账号的 QQ 空间已停用')
+      const selected = profile(bot)
+      if (!selected?.enabled) throw Error('此账号的 QQ 空间已停用')
       return selected
     }
     const selected: ReturnType<typeof account> = account(
@@ -42,11 +43,11 @@ export function apply(ctx: Ctx) {
       bot,
       settings,
       (): boolean =>
-        connections.get(bot.id)?.selected === selected &&
+        connections.get(key(bot))?.selected === selected &&
         bot.status === 'online' &&
         bot.selfId === selfId &&
-        ctx.bots.get(bot.id, 'qq') === bot &&
-        !!profile(bot.id),
+        ctx.bots.get(bot.id, bot.platform) === bot &&
+        !!profile(bot)?.enabled,
     )
     return {
       bot,
@@ -61,24 +62,35 @@ export function apply(ctx: Ctx) {
     for (const acct of connections.values()) acct.archive.dispose()
     connections.clear()
   })
-  function online(id: string) {
-    const bot = ctx.bots.get(id, 'qq')
-    const old = connections.get(id)
+  function online(id: string, platform: string) {
+    if (!qqPlatform(platform)) return
+    const bot = ctx.bots.get(id, platform)
+    const connectionKey = JSON.stringify([platform, id])
+    const old = connections.get(connectionKey)
     if (
       old &&
-      (old.bot !== bot || old.selfId !== bot?.selfId || bot.status !== 'online' || !profile(id))
+      (old.bot !== bot || old.selfId !== bot?.selfId || bot.status !== 'online' || !profile(bot)?.enabled)
     ) {
       old.archive.dispose()
-      connections.delete(id)
+      connections.delete(connectionKey)
     }
-    if (!bot?.selfId || bot.status !== 'online' || !profile(id)) return
-    if (!connections.has(id)) connections.set(id, connect(bot))
-    return connections.get(id)
+    if (!bot?.selfId || bot.platform !== platform || !isOneBotAccount(bot) || bot.status !== 'online' || !profile(bot)?.enabled) return
+    if (!connections.has(connectionKey)) connections.set(connectionKey, connect(bot))
+    return connections.get(connectionKey)
+  }
+  function requestedAccount(req: Parameters<typeof ctx.server.query>[0]) {
+    const { botId, platform } = ctx.server.query(req)
+    const choices = enabledBots().filter((bot) =>
+      (!botId || bot.id === botId) && (!platform || bot.platform === platform))
+    if (choices.length === 1) return online(choices[0].id, choices[0].platform)
+  }
+  function sessionAccount(bot: Bot, platform: string) {
+    const acct = online(bot.id, platform)
+    if (acct && acct.bot.platform === bot.platform && acct.selfId === bot.selfId &&
+      (acct.bot === bot || acct.bot.internal === bot.internal)) return acct
   }
   function requireAccount(req: Parameters<typeof ctx.server.query>[0]) {
-    const id = ctx.server.query(req).botId
-    const enabled = enabledProfiles()
-    const acct = online(id || (enabled.length === 1 ? enabled[0].botId : ''))
+    const acct = requestedAccount(req)
     if (!acct) throw Error('请选择已启用 QQ 空间的在线机器人')
     return acct
   }
@@ -89,26 +101,26 @@ export function apply(ctx: Ctx) {
   let lastHint = ''
   async function eachAccount(run: (acct: ReturnType<typeof connect>) => Promise<unknown>) {
     if (ctx.root.config.enabled === false) return
-    const rows = enabledProfiles()
     const hint = selectionHint()
     if (hint && hint !== lastHint) ctx.logger.warn(hint)
     lastHint = hint
-    for (const id of new Set([...connections.keys(), ...rows.map((row) => row.botId)])) {
-      const acct = online(id)
+    const accounts = new Map([...connections].map(([id, acct]) => [id, acct.bot]))
+    for (const bot of enabledBots()) accounts.set(key(bot), bot)
+    for (const bot of accounts.values()) {
+      const acct = online(bot.id, bot.platform)
       if (acct) {
         try {
           await run(acct)
         } catch (error) {
-          ctx.logger.warn('QQ 空间任务失败', id, String(error))
+          ctx.logger.warn('QQ 空间任务失败', bot.platform, bot.id, String(error))
         }
       }
     }
   }
   ctx.middleware(async (session, next) => {
-    const acct = session.platform === 'qq' && online(session.bot.id)
+    const acct = sessionAccount(session.bot, session.platform)
     if (
       acct &&
-      acct.bot === session.bot &&
       acct.selected.settings().middlewareEnabled &&
       session.content.trim()
     )
@@ -128,12 +140,10 @@ export function apply(ctx: Ctx) {
       .command('diary')
       .alias('日记')
       .action(async ({ session }) => {
-        const acct = online(session.bot.id)
+        const acct = sessionAccount(session.bot, session.platform)
         if (
           !acct ||
           !acct.selected.settings().commands ||
-          session.platform !== 'qq' ||
-          session.bot.id !== acct.bot.id ||
           !(session.authority >= 4)
         )
           return
@@ -141,8 +151,8 @@ export function apply(ctx: Ctx) {
         await session.send('空间日记已发布')
       })
   ctx.tool(({ target, level, sessionId }) => {
-    if (target?.platform !== 'qq' || level !== 'full') return null
-    const acct = online(target.botId)
+    if (!target || level !== 'full' || !ctx.turnFromOwner(sessionId)) return null
+    const acct = online(target.botId, target.platform)
     if (!acct) return null
     return {
       name: 'qq_send_qzone',
@@ -171,7 +181,7 @@ export function apply(ctx: Ctx) {
 
   ctx.server.get('/accounts', () => {
     const bots = qqBots()
-    const accounts = bots.filter(isOneBotAccount).map((bot) => ({ id: bot.id, selfId: bot.selfId }))
+    const accounts = bots.filter(isOneBotAccount).map((bot) => ({ platform: bot.platform, id: bot.id, selfId: bot.selfId }))
     return {
       ok: true,
       accounts,
@@ -180,9 +190,7 @@ export function apply(ctx: Ctx) {
     }
   })
   ctx.server.get('/state', (req) => {
-    const id = ctx.server.query(req).botId
-    const rows = enabledProfiles()
-    const acct = online(id || (rows.length === 1 ? rows[0].botId : ''))
+    const acct = requestedAccount(req)
     if (!acct)
       return {
         ok: true,
@@ -193,6 +201,7 @@ export function apply(ctx: Ctx) {
       ok: true,
       online: true,
       botId: acct.bot.id,
+      platform: acct.bot.platform,
       history: acct.diary.history(),
       plan: acct.diary.plan(),
       social: acct.social.state(),

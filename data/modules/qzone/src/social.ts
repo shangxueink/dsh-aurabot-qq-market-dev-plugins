@@ -103,7 +103,7 @@ export function createSocial(ctx: Ctx, account: Account) {
   const ownerId = (id: number | string) =>
     ctx.services
       .get('identity-directory')
-      ?.level({ kind: 'user', id: String(id), platform: 'qq', botId: bot.id }) >= 4
+      ?.level({ kind: 'user', id: String(id), platform: bot.platform, botId: bot.id }) >= 4
   const remember = async (who: string, uid: string | number, text: string) => {
     const saved = await ctx.chatLog.append(
       { platform: bot.platform, botId: bot.id, type: 'channel', id: 'qzone/' + bot.selfId },
@@ -129,7 +129,7 @@ export function createSocial(ctx: Ctx, account: Account) {
     const out = await ctx.background.think(
       prompt + '\n只输出一两句评论正文，不想评论就只回 [沉默]。',
       {
-        key: 'qzone-social/' + bot.id,
+        key: 'qzone-social/' + JSON.stringify([bot.platform, bot.id, bot.selfId]),
         title: '空间互动',
         timeoutMs: 120000,
         noTools: true,

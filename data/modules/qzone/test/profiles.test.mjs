@@ -23,11 +23,19 @@ test('仅接纳 OneBot 主账号和实例，兼容旧 ID，未启用的新账号
     'adapter-onebot@a',
     'adapter-qq-onebot-v11',
     'adapter-qq-onebot-v11@b',
+    'adapter-onebot-notrainmeow',
+    'adapter-onebot-notrainmeow@secondary',
+    'any-renamed-instance',
   ])
-    assert.ok(isOneBotAccount({ id, platform: 'qq' }))
+    assert.ok(isOneBotAccount({ id, platform: 'qq', protocol: 'onebot' }))
   for (const id of ['adapter-qq-official', 'adapter-satori@qq', 'adapter-onebot-other'])
     assert.equal(isOneBotAccount({ id, platform: 'qq', nativeActions: ['send_qzone_msg'] }), false)
   assert.equal(isOneBotAccount({ id: 'adapter-onebot', platform: 'sandbox' }), false)
+  assert.ok(isOneBotAccount({ id: 'gateway-a', platform: 'onebot' }))
+  assert.ok(isOneBotAccount({ id: 'gateway-b', platform: 'qq', nativeActions: ['get_cookies'] }))
+  assert.ok(isOneBotAccount({ id: 'legacy', platform: 'qq', replyElements: { 'onebot:poke': {} } }))
+  assert.equal(isOneBotAccount({ platform: 'onebot', nativeActions: [] }), false)
+  assert.equal(isOneBotAccount({ platform: 'qq', protocol: 'onebot', nativeActions: ['get_login_info'] }), false)
   assert.deepEqual(accountProfiles({ ...defaults, profiles: [] }, ['adapter-onebot'], defaults), [])
 })
 
@@ -39,6 +47,7 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
     (id, i) => ({
       id,
       platform: 'qq',
+      protocol: i === 2 ? 'qq-official' : 'onebot',
       selfId: String(12000 + i),
       status: 'online',
       internal: async (action) => {
@@ -65,7 +74,7 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   apply({
     config: { profiles },
     root: { config: { enabled: true } },
-    bots: { list: () => bots, get: (id) => bots.find((bot) => bot.id === id) },
+    bots: { list: () => bots, get: (id, platform) => bots.find((bot) => bot.id === id && bot.platform === platform) },
     on(event, fn) {
       if (event === 'dispose') dispose = fn
     },
@@ -88,6 +97,7 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   const tool = (id) =>
     factory({ target: { platform: 'qq', botId: id }, level: 'full', sessionId: id })
   assert.equal(tool('adapter-qq-official'), null)
+  assert.equal(factory({ level: 'full', target: { platform: 'onebot', botId: bots[0].id } }), null)
   assert.deepEqual(
     routes
       .get('/accounts')()
@@ -134,6 +144,13 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   assert.equal(routes.get('/state')({ botId: bots[1].id }).history.length, 1)
   bots[1].internal = original
   const savedTool = tool('adapter-qq-onebot-v11@second')
+  const duplicate = { ...bots[1], platform: 'onebot', internal: async () => ['onebot friend'] }
+  bots.push(duplicate)
+  profiles.push({ ...profiles[1], platform: 'onebot' })
+  // A third-party plugin may choose the same instance ID as the bundled QQ adapter.
+  assert.deepEqual((await routes.get('/friends')({ botId: duplicate.id, platform: 'onebot' })).friends, ['onebot friend'])
+  assert.ok(factory({ level: 'full', target: { platform: 'onebot', botId: duplicate.id } }))
+  await assert.rejects(routes.get('/friends')({ botId: duplicate.id }), /请选择/)
   dispose()
   await assert.rejects(savedTool.execute({ content: '插件已停用' }), /已变化/)
   assert.deepEqual(
@@ -144,18 +161,21 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
 
 test('旧配置同时遇到空间账号和官方 QQ 时提示确认，保存前不注册发布工具', async () => {
   const config = { visibility: 'self', botId: '' }
-  const bots = ['adapter-onebot@first', 'adapter-qq-official'].map((id) => ({
+  const bots = ['adapter-onebot@first', 'adapter-qq-official'].map((id, i) => ({
     id,
     selfId: id,
     status: 'online',
     platform: 'qq',
+    protocol: i ? 'qq-official' : 'onebot',
   }))
   const routes = new Map()
   const timers = []
   const warnings = []
+  let fromOwner = true
   let factory
   apply({
     config,
+    turnFromOwner: () => fromOwner,
     root: { config: { enabled: true } },
     signal: new AbortController().signal,
     bots: { list: () => bots, get: (id) => bots.find((bot) => bot.id === id) },
@@ -190,4 +210,6 @@ test('旧配置同时遇到空间账号和官方 QQ 时提示确认，保存前�
   ]
   assert.equal(routes.get('/accounts')().hint, '')
   assert.equal(tool().name, 'qq_send_qzone')
+  fromOwner = false
+  assert.equal(tool(), null)
 })

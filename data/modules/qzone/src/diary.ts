@@ -161,7 +161,7 @@ export function createDiary(ctx: Ctx, account: Account) {
         '当天此账号的聊天片段\n' + excerpt,
       ].join('\n\n')
       const output = await ctx.background.think(prompt, {
-        key: 'qzone-diary/' + account.bot.id,
+        key: 'qzone-diary/' + JSON.stringify([account.bot.platform, account.bot.id, account.bot.selfId]),
         title: '空间日记',
         noTools: true,
       })

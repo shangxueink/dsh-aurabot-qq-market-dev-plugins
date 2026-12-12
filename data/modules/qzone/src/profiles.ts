@@ -1,14 +1,28 @@
 import type { Config } from './config.js'
 
-export function isOneBotAccount(bot: { platform?: string; id: string }): boolean {
-  const adapter = bot.id.split('@', 1)[0]
-  return (
-    bot.platform === 'qq' && (adapter === 'adapter-onebot' || adapter === 'adapter-qq-onebot-v11')
-  )
+export function qqPlatform(platform?: string) {
+  return platform === 'qq' || platform === 'onebot'
 }
 
-export type Profile = Config & { enabled: boolean }
+export function isOneBotAccount(bot: {
+  platform?: string
+  protocol?: string
+  nativeActions?: readonly string[]
+  replyElements?: Readonly<Record<string, unknown>>
+}): boolean {
+  if (!qqPlatform(bot.platform) || (bot.protocol && bot.protocol !== 'onebot')) return false
+  if (bot.nativeActions) return bot.nativeActions.includes('get_cookies')
+  return bot.platform === 'onebot' || bot.protocol === 'onebot' || Boolean(bot.replyElements?.['onebot:poke'])
+}
+
+export type Profile = Config & { enabled: boolean; platform?: string }
 export type Settings = Partial<Config> & { profiles?: Profile[] }
+
+export function matchesProfile(row: Profile, bot: { id: string; platform?: string }) {
+  // Older releases only discovered QQ accounts. An offline QQ bot must never
+  // transfer its settings to a bot with the same ID under another platform.
+  return row.botId === bot.id && (row.platform || 'qq') === bot.platform
+}
 
 export const sections = [
   { title: '指令与消息', fields: ['commands', 'middlewareEnabled'] },

@@ -42,6 +42,8 @@ test('仅在当前支持点赞的在线账号提供工具，断线、换号均�
   h.bot.nativeActions = []
   assert.deepEqual(h.tool(), [])
   h.bot.replyElements = { 'onebot:poke': {} }
+  assert.deepEqual(h.tool(), [])
+  h.bot.nativeActions = undefined
   assert.equal(h.tool().name, 'qq_profile_like')
   h.bot.status = 'offline'
   assert.deepEqual(h.tool(), [])

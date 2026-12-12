@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/autolike",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "群友或私聊用户请求 QQ 资料回赞时，由模型调用 OneBot 点赞工具。",
   "type": "module",
   "private": true,
@@ -16,7 +16,8 @@
     "minPluginVersion": "2.0.0-beta.26",
     "api": 3,
     "platforms": [
-      "qq"
+      "qq",
+      "onebot"
     ],
     "requires": []
   },

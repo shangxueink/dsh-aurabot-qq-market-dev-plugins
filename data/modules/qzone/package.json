@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/qzone",
-  "version": "2.0.0-beta.23",
+  "version": "2.0.0-beta.24",
   "description": "按 QQ 机器人账号写空间日记、回复评论并浏览好友动态",
   "type": "module",
   "license": "MIT",
@@ -16,7 +16,8 @@
     "minPluginVersion": "2.0.0-beta.26",
     "api": 3,
     "platforms": [
-      "qq"
+      "qq",
+      "onebot"
     ],
     "reloadOnConfig": true,
     "panel": "./dist/panel.js"

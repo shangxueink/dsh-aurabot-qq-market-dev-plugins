@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/playmusic",
-  "version": "2.0.0-beta.18",
+  "version": "2.0.0-beta.19",
   "description": "搜索哔哩哔哩或网易云的歌曲，在当前会话发送语音条或可下载的 MP3 文件。",
   "type": "module",
   "private": true,

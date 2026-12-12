@@ -1,5 +1,5 @@
 import type { Ctx, Element, ToolSpec } from '@aurabot/plugin-api'
-import { done, fail, permits, resolve, visible, type Where, sendTo } from './shared.js'
+import { done, fail, permits, resolve, visible, type Where, sendTo, liveBot, supportsAction } from './shared.js'
 
 const NICK_MAX = 36
 const SIGN_MAX = 80
@@ -18,14 +18,14 @@ export function avatarUrl(selfId: string) {
 export function useProfile(ctx: Ctx) {
   const recent = new Map<string, { url: string; at: number }>()
   const room = (where: Pick<Where, 'bot' | 'target'>) =>
-    `${where.bot.id}:${where.target.type}:${where.target.id}`
+    JSON.stringify([where.bot.platform, where.bot.id, where.bot.selfId, where.target.type, where.target.id])
 
   ctx.middleware((session, next) => {
-    if (session.platform === 'qq') {
+    if (liveBot(ctx, session.bot, session.platform)) {
       const image = h.select(session.elements, 'image').at(-1) as Element | undefined
       const url = String(image?.attrs.src ?? image?.attrs.url ?? '')
       if (/^https?:\/\//i.test(url))
-        recent.set(`${session.bot.id}:${session.target.type}:${session.target.id}`, {
+        recent.set(room(session), {
           url,
           at: Date.now(),
         })
@@ -38,7 +38,7 @@ export function useProfile(ctx: Ctx) {
     let nickname: string | null = null
     let signature: string | null = null
     try {
-      const info = await bot.internal(
+      const info = supportsAction(bot, 'get_stranger_info') && await bot.internal(
         'get_stranger_info',
         { user_id: Number(bot.selfId), no_cache: true },
         { timeoutMs: 8000 },
@@ -48,7 +48,7 @@ export function useProfile(ctx: Ctx) {
       nickname = field(info, ['nickname'])
       signature = field(info, ['long_nick', 'longNick'])?.trim() ?? null
     } catch {}
-    if (nickname === null)
+    if (nickname === null && supportsAction(bot, 'get_login_info'))
       try {
         nickname = field(await bot.internal('get_login_info', {}, { timeoutMs: 8000 }), [
           'nickname',
@@ -85,6 +85,7 @@ export function useProfile(ctx: Ctx) {
       return fail('这张图我拿不到：' + (error as Error).message)
     }
     if (!ctx.media.inspect(bytes).mime.startsWith('image/')) return fail('这不是图片')
+    if (!where.current()) return fail('机器人连接已经变化')
     try {
       await where.bot.internal(
         'set_qq_avatar',
@@ -108,8 +109,8 @@ export function useProfile(ctx: Ctx) {
       return denied ? fail(denied) : run(args)
     }
 
-  ctx.rule((kind) =>
-    kind === 'private'
+  ctx.prompt((context) =>
+    context.target?.type === 'private' && resolve(ctx, context)
       ? '主人谈到你自己的 QQ 昵称、个性签名或头像时，可以主动用 qq_get_profile 查看当前资料；主人明确要你发当前头像时用 qq_send_avatar，只有工具报告 sent=true 才能说发出去了。'
       : '',
   )
@@ -118,7 +119,8 @@ export function useProfile(ctx: Ctx) {
     const where = resolve(ctx, context)
     if (!where) return []
     const { bot, target } = where
-    const ownerChat = target.type === 'private' && (where.session?.authority ?? 0) >= 4
+    const ownerChat = target.type === 'private' && (where.session?.authority ?? 0) >= 4 &&
+      ctx.turnFromOwner(where.sessionId)
     const tools: ToolSpec[] = []
     if (ownerChat)
       tools.push(
@@ -126,7 +128,7 @@ export function useProfile(ctx: Ctx) {
           name: 'qq_get_profile',
           description: '查看你自己的当前 QQ 昵称、个性签名和头像地址。只读，不发送图片或修改资料。',
           execute: () =>
-            ctx.turnFromOwner(where.sessionId)
+            where.current() && ctx.turnFromOwner(where.sessionId)
               ? read(where)
               : fail('只有主人私聊时才能查看我的 QQ 资料'),
         },
@@ -139,6 +141,7 @@ export function useProfile(ctx: Ctx) {
               return { ok: false, sent: false, message: '只有主人私聊时才能发送我的头像' }
             try {
               const bytes = await ctx.media.download(avatarUrl(bot.selfId), AVATAR_BYTES)
+              if (!where.current()) return fail('机器人连接已经变化')
               const receipt = await sendTo(
                 where.bot,
                 target,
@@ -200,6 +203,13 @@ export function useProfile(ctx: Ctx) {
           setAvatar(where, String(image || '')),
         ),
       })
-    return tools
+    const methods: Record<string, string[]> = {
+      qq_get_profile: ['get_stranger_info', 'get_login_info'],
+      qq_send_avatar: ['send_msg', 'send_private_msg'],
+      qq_set_nickname: ['set_qq_profile'],
+      qq_set_signature: ['set_self_longnick'],
+      qq_set_avatar: ['set_qq_avatar'],
+    }
+    return tools.filter((tool) => supportsAction(bot, ...methods[tool.name]))
   })
 }
