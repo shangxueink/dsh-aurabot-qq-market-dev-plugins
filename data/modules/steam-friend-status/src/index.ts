@@ -94,9 +94,11 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
     { primary: 'id', unique: [['scope', 'platform', 'botId', 'selfId', 'groupId', 'steamId']] },
   )
   const scope = ctx.instanceId
+  let chain = Promise.resolve()
   let stopped = false
   ctx.on('dispose', () => {
     stopped = true
+    return chain
   })
   const active = () => !stopped && ctx.root.config.enabled && !ctx.root.config.debug
   function allowed(r: Room) {
@@ -114,7 +116,6 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
       } as Parameters<Ctx['accessOf']>[0]) === 'whitelisted'
     )
   }
-  let chain = Promise.resolve()
   function serial<T>(fn: () => Promise<T>) {
     const task = chain.then(fn)
     chain = task.then(

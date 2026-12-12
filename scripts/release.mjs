@@ -150,7 +150,9 @@ async function buildAndPackage(dir, pkg) {
   const config = entry.config ?? entry.Config
   const settings = isSchema(config) ? schemaToSettings(config) : undefined
   const metadata = { ...pkg.aurabot }
-  if (settings?.length) metadata.settings = settings
+  if (settings) metadata.settings = settings
+  if (typeof entry.usage === 'string') metadata.usage = entry.usage
+  if (typeof entry.panel === 'string') metadata.panel = entry.panel
   if (entry.configSections?.length) metadata.configSections = entry.configSections
   files.set(
     'package.json',

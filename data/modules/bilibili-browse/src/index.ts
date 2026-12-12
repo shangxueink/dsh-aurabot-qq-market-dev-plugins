@@ -1,8 +1,9 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Ctx, Target, ToolSpec } from 'aurabot'
-import { Client } from './client.js'
-import { Library } from './video.js'
+import { schedule, robotKey, online, home, currentCard, topics } from './schedule.js'
+import { Client, biliAccounts } from './client.js'
+import { Library, link } from './video.js'
 import { Journal } from './journal.js'
 import { frames } from './frames.js'
 import { sharing } from './share.js'
@@ -14,47 +15,35 @@ import { accountKey, archiveLegacy, adoptLegacy, type Account, type Legacy } fro
 export { config } from './settings.js'
 export const toolNames = ['bili_recent_shares', 'bili_send_shot']
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
-  tools.includes('bili_send_shot') ? '回顾 B 站分享、发送公开视频帧。' : '回顾本会话最近的 B 站分享及来源。'
+  tools.includes('bili_send_shot')
+    ? '回顾 B 站分享、发送公开视频帧。'
+    : '回顾本会话最近的 B 站分享及来源。'
 
 export const name = '网上冲浪'
 export const botScoped = false
+export const filter = false
 export const usage =
-  '每轮从订阅中随机选一个平台。默认只浏览 B 站，其他平台需浏览器服务。值得分享才私聊主人。开启群推送后，每轮最多自动分享给一个匹配的群或频道。'
-export const configSections = [
-  { title: '账号', fields: ['cookie'] },
-  {
-    title: '浏览节奏',
-    fields: ['subscriptions', 'autoBrowse', 'intervalHours', 'maxRunsPerDay', 'perRun', 'offpeak'],
-  },
-  {
-    title: '选片与画面',
-    fields: ['minViews', 'maxAgeDays', 'vision', 'visionFrames', 'shotLibrary'],
-  },
-  {
-    title: '分享与审批',
-    fields: [
-      'shareToGroups',
-      'groupWhitelist',
-      'destinations',
-      'shareLimit',
-      'pendingHours',
-      'queueLimit',
-      'shareHistory',
-      'autoContext',
-    ],
-  },
+  '一个在线机器人每天在北京时间 11:15、16:45 各浏览一轮。每轮随机选一个已订阅平台，最多浏览 3 条，值得分享才按关系和兴趣选一处推送。'
+const settings = [
+  'autoBrowse',
+  'perRun',
+  'minViews',
+  'maxAgeDays',
+  'vision',
+  'visionFrames',
+  'shotLibrary',
+  'shareLimit',
+  'autoContext',
+  'shareHistory',
 ]
-const settings = configSections.flatMap((section) => section.fields)
 export function apply(ctx: Ctx) {
-  const api = new Client(
-    () => String(ctx.config.cookie || ''),
-    (url, init) =>
-      ctx.scope.run((signal) => fetch(url, { ...init, signal }), init?.signal ?? undefined),
-  )
+  const api = new Client(ctx)
   const videos = new Library(api)
-  const online = () => ctx.bots.list().filter((b) => b.status === 'online' && b.selfId)
-  const findBot = (a: Account) =>
-    online().find((b) => b.platform === a.platform && b.selfId === a.selfId)
+  const scheduler = schedule(ctx)
+  const findBot = (a: Account) => {
+    const b = scheduler.selected()
+    return b && b.platform === a.platform && b.selfId === a.selfId ? b : undefined
+  }
   const findSelf = (t: Target) => {
     const bot = ctx.bots.get(t.botId, t.platform)
     return bot?.status === 'online' ? bot.selfId : undefined
@@ -75,18 +64,19 @@ export function apply(ctx: Ctx) {
       journal.save()
     }
     const shots = frames(ctx, api, key)
-    const share = sharing(ctx, journal, active, account)
+    const share = sharing(ctx, journal, active, account, scheduler.selected)
     const scope = () => {
-      const target = ((ctx.config.destinations as Target[]) || []).find(
-        (t) => t.platform === account.platform && findSelf(t) === account.selfId,
-      )
-      const bot = target ? ctx.bots.get(target.botId, target.platform) : findBot(account)
-      if (!bot) throw Error('该机器人未在线')
-      return { bot, target: target || { type: 'private' as const, id: bot.selfId } }
+      const bot = findBot(account)
+      if (!bot) throw Error('请先选择在线的冲浪机器人并保存')
+      return { bot, target: home(bot) }
     }
+    const card = () => currentCard(ctx, scope().bot)
     const duty = browse(ctx, videos, journal, shots, share, () => active() && !!findBot(account), {
       profile: key,
-      interests: () => journal.data.interests || [],
+      card,
+      interests: () => topics(ctx, card().id, journal.data.interests),
+      due: scheduler.due,
+      claim: (now) => scheduler.claim(now, scope().bot),
       think(prompt) {
         const { bot, target } = scope()
         return ctx.think(bot, target, prompt, {
@@ -129,7 +119,7 @@ export function apply(ctx: Ctx) {
   }
   function accounts() {
     const list = new Map<string, Account>()
-    for (const bot of online())
+    for (const bot of online(ctx))
       list.set(accountKey(bot), { platform: bot.platform, selfId: bot.selfId })
     for (const name of readdirSync(dirs())) {
       if (!/^account-[a-f0-9]{64}\.json$/.test(name)) continue
@@ -147,8 +137,8 @@ export function apply(ctx: Ctx) {
     const saved = ctx.root.config.ext?.[ctx.id] || {}
     const patch = Object.fromEntries(
       settings
-        .filter((key) => key !== 'cookie' && key in prior && !(key in saved))
-        .map((key) => [key, prior[key]]),
+        .filter((key) => key in prior && !(key in saved))
+        .map((key) => [key, key === 'perRun' ? Math.min(3, Number(prior[key]) || 3) : prior[key]]),
     )
     marker.data.interests = Array.isArray(prior.keywords)
       ? prior.keywords.filter((k) => typeof k === 'string')
@@ -188,10 +178,8 @@ export function apply(ctx: Ctx) {
       if (!subscriptions.includes(value)) return '不支持该站点。'
       if (action === 'login') {
         if (value === 'B站') {
-          const status = await api.account()
-          return status.loggedIn
-            ? 'B站已登录。'
-            : 'B站未登录，请在网上冲浪配置中设置 Cookie，勿发到聊天。'
+          const status = await api.status()
+          return status.loggedIn ? 'B站已登录。' : 'B站未登录，请前往「哔哩哔哩账号」服务扫码登录。'
         }
         const browser = await openLogin(ctx, value as Site, key)
         if (!valid()) {
@@ -360,13 +348,12 @@ export function apply(ctx: Ctx) {
   ctx.setInterval(
     async () => {
       if (!active() || !ctx.config.autoBrowse) return
-      const accounts = new Map(online().map((bot) => [accountKey(bot), bot]))
-      for (const account of accounts.values()) {
-        try {
-          await profile(account).duty.run()
-        } catch (error) {
-          ctx.logger.warn('网上冲浪失败', account.platform, account.selfId, error)
-        }
+      const bot = scheduler.selected()
+      if (!bot || !scheduler.due(Date.now()) || ctx.root.config.debug) return
+      try {
+        await profile(bot).duty.run()
+      } catch (error) {
+        ctx.logger.warn('网上冲浪失败', bot.platform, bot.selfId, error)
       }
     },
     60000,
@@ -378,7 +365,22 @@ export function apply(ctx: Ctx) {
     if (!a) throw Error('请选择已有机器人账号')
     return { body, a, ...profile(a) }
   }
-  ctx.server.get('/accounts', () => ({ accounts: accounts(), legacyActive: legacyActive() }))
+  ctx.server.get('/accounts', () => {
+    const selected = scheduler.selected()
+    return {
+      accounts: accounts(),
+      legacyActive: legacyActive(),
+      selected: selected ? robotKey(selected) : '',
+      robots: online(ctx).map((b) => ({
+        platform: b.platform,
+        selfId: b.selfId,
+        id: b.id,
+        key: robotKey(b),
+        card: currentCard(ctx, b),
+      })),
+      uids: biliAccounts(ctx)?.accounts?.() || [],
+    }
+  })
   ctx.server.post('/state', async (req) => {
     const { journal, shots } = await selected(req)
     return {
@@ -393,25 +395,43 @@ export function apply(ctx: Ctx) {
         .map(({ md5, bvid, title, second, preview }) => ({ md5, bvid, title, second, preview })),
     }
   })
-  ctx.server.post('/interests', async (req) => {
-    const { body, journal } = await selected(req)
-    if (
-      !Array.isArray(body.interests) ||
-      body.interests.length > 50 ||
-      body.interests.some((v) => typeof v !== 'string' || v.length > 80)
-    )
-      throw Error('最多 50 个兴趣，每个不超过 80 字')
-    journal.data.interests = [
-      ...new Set<string>(body.interests.map((v) => v.trim()).filter(Boolean)),
-    ]
-    journal.save()
-    return { ok: true }
-  })
-  ctx.server.get('/account', () => api.account())
+  ctx.server.get('/account', () => api.status())
+  function requireRobot(body: any) {
+    const bot = scheduler.selected()
+    if (!bot || body.robot !== robotKey(bot) || !active())
+      throw Error('请先选择在线的冲浪机器人并保存')
+    return bot
+  }
   ctx.server.post('/browse', async (req) => {
-    const { duty } = await selected(req)
-    if (!active()) throw Error('请更新或停用旧版哔哩哔哩插件后再浏览')
-    return duty.run(true)
+    const body = await ctx.server.body(req)
+    const bot = requireRobot(body)
+    return profile(bot).duty.run(true, true)
+  })
+  ctx.server.post('/preview', async (req) => {
+    const body = await ctx.server.body(req)
+    const bot = requireRobot(body)
+    const site = String(body.site)
+    if (!subscriptions.includes(site)) throw Error('不支持该站点')
+    const key = accountKey(bot)
+    if (body.login === true && site !== 'B站') {
+      const browser = await openLogin(ctx, site as Site, key)
+      if (!active()) {
+        await browser.close()
+        throw Error('冲浪插件已停用')
+      }
+      windows.add(browser)
+      ctx.setTimeout(() => {
+        windows.delete(browser)
+        return browser.close().catch(() => {})
+      }, 180000)
+      return { ok: true, opened: true }
+    }
+    const term = topics(ctx, currentCard(ctx, bot).id, profile(bot).journal.data.interests)[0] || ''
+    const rows: Candidate[] =
+      site === 'B站' ? await videos.list(term) : await feed(ctx, site as Site, key, term)
+    requireRobot(body)
+    if (!rows.length) throw Error(site + ' 没有可读取的内容')
+    return { ok: true, items: rows.slice(0, 3).map((v) => ({ title: v.title, url: link(v) })) }
   })
   ctx.server.post('/decide', async (req) => {
     const { body, share } = await selected(req)

@@ -136,11 +136,12 @@ test('最近五条、主动上下文与引用按平台、账号、实例、私�
   actors[0].selfId = 'replacement'
   assert.equal(bound.execute().ok, false)
   actors[0].selfId = actor.selfId
-  await routes['/interests']({ ...actor, interests: ['天文', '天文'] })
-  await routes['/interests']({ ...other, interests: ['美食'] })
+  const legacy = new Journal(join(dir, 'account-' + accountKey(actor) + '.json'))
+  legacy.data.interests = ['天文']
+  legacy.save()
   const reboot = start(dir, actors, config)
   assert.deepEqual((await reboot.routes['/state'](actor)).interests, ['天文'])
-  assert.deepEqual((await reboot.routes['/state'](other)).interests, ['美食'])
+  assert.deepEqual((await reboot.routes['/state'](other)).interests, [])
   assert.equal(reboot.callbacks.tool({ target: room })[0].execute().shares.length, 5)
   assert.equal(services['bilibili-browse'].state(other).history.length, 0)
 })
@@ -220,11 +221,13 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
     },
   }
   const { ctx, services } = start(mkdtempSync(join(tmpdir(), 'surf-probe-')), [bot], {
-    shareToGroups: true,
-    groupWhitelist: '12345',
+    pushTo: ['白名单群'],
     shareLimit: 10,
   })
   ctx.h = (type, attrs) => ({ type, attrs })
+  ctx.root.config.inboundAccess = {
+    groups: [{ platform: actor.platform, botId: actor.id, id: '12345' }],
+  }
   ctx.accessOf = () => 'whitelisted'
   ctx.setTimeout = () => {}
   ctx.puppeteer = {
@@ -236,7 +239,7 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
           goto: async () => {},
           waitForSelector: async () => {},
           evaluate: async () => [
-            { href: 'https://www.douyin.com/video/11111', title: '小猫', desc: '猫' },
+            { href: 'https://www.xiaoheihe.cn/app/bbs/link/11111', title: '小猫', desc: '猫' },
           ],
         }),
       }
@@ -252,8 +255,8 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
     userId: 'owner',
     authority: 5,
   }
-  await service.check(s, 'login', '抖音')
-  assert.match(await service.check(s, 'feed', '抖音'), /小猫/)
+  await service.check(s, 'login', '小黑盒')
+  assert.match(await service.check(s, 'feed', '小黑盒'), /小猫/)
   assert.deepEqual(
     launches.map((l) => l.headless),
     [false, true],
@@ -261,11 +264,11 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
   assert.equal(launches[0].userDataDir, launches[1].userDataDir)
   assert.match(await service.check({ ...s, userId: 'other' }, 'share', '12345'), /先读取/)
   assert.match(await service.check(s, 'share', '67890'), /白名单/)
-  await service.check(s, 'feed', '抖音')
+  await service.check(s, 'feed', '小黑盒')
   now += 301000
   assert.match(await service.check(s, 'share', '12345'), /先读取/)
   assert.equal(sent.length, 0)
-  await service.check(s, 'feed', '抖音')
+  await service.check(s, 'feed', '小黑盒')
   assert.match(await service.check(s, 'share', '12345'), /已向群/)
   assert.equal(sent.length, 1)
   assert.equal(sent[0][0], '12345')

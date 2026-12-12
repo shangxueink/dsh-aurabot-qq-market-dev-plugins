@@ -204,6 +204,7 @@ export async function apply(ctx: Ctx & { requestTurn?: (session: Session) => boo
     stopped = true
     for (const stop of monitors.values()) stop()
     monitors.clear()
+    return chain
   })
   sync()
   ctx.setInterval(() => {

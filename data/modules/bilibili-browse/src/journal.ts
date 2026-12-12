@@ -5,6 +5,9 @@ import { link, type Video } from './video.js'
 
 export type Quota = 'browse' | 'share'
 export interface Evidence {
+  personaId?: string
+  personaName?: string
+  topic?: string
   site?: string
   url?: string
   visual?: string
@@ -93,7 +96,7 @@ export class Journal {
     renameSync(tmp, this.file)
   }
   take(key: Quota, limit: number) {
-    const day = new Date().toLocaleDateString('sv-SE')
+    const day = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
     if (this.data.day !== day) {
       this.data.day = day
       this.data.counts = {}

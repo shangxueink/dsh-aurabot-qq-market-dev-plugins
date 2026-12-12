@@ -154,13 +154,12 @@ test('原片不能直接读取时按分 P 进度条时间裁切公开预览，�
 })
 
 test('同号跨平台投递与审批重放', async () => {
-  const target = { platform: 'discord', botId: 'same', type: 'channel', id: '42' }
+  const target = { platform: 'discord', botId: 'same', type: 'group', id: '42' }
   const owner = { platform: 'telegram', botId: 'same', type: 'private', id: '42' }
   const facts = [],
     lines = []
   const log = [],
     state = journal()
-  let middleware
   const ctx = {
     logger: { warn: assert.fail },
     get: (service) =>
@@ -173,7 +172,14 @@ test('同号跨平台投递与审批重放', async () => {
         },
         'room-memory': { remember: (...args) => facts.push(args) },
       })[service],
-    config: { destinations: [target, owner], shareLimit: 4, queueLimit: 2, pendingHours: 24 },
+    config: { pushTo: ['主人私聊', '白名单群'], shareLimit: 4 },
+    root: {
+      config: {
+        owners: [{ platform: 'telegram', botId: 'same', userId: '42' }],
+        inboundAccess: { groups: [target] },
+      },
+    },
+    accessOf: () => 'whitelisted',
     bots: {
       list: () =>
         [target, owner].map((t) => ({
@@ -196,13 +202,18 @@ test('同号跨平台投递与审批重放', async () => {
     },
     text: { sent: Boolean },
     services: { get: () => ({ level: ({ platform }) => (platform === owner.platform ? 4 : 1) }) },
-    middleware: (fn) => {
-      middleware = fn
-    },
     h: (type, attrs) => ({ type, attrs }),
   }
-  const share = sharing(ctx, state, () => true)
-  await share.offer({
+  let selected = ctx.bots.list()[1]
+  const share = sharing(
+    ctx,
+    state,
+    () => true,
+    selected,
+    () => selected,
+  )
+  const item = {
+    thought: '喜欢',
     bvid,
     title: '春',
     author: '春山',
@@ -211,29 +222,27 @@ test('同号跨平台投递与审批重放', async () => {
     comments: ['很好看'],
     cover: '',
     at: Date.now(),
-  })
+  }
+  await share.offer(item)
   assert.equal(facts.length, 1)
   assert.deepEqual(facts[0][0], { room: 'telegram:42', persona: 'card-telegram', user: '42' })
   assert(facts[0][1].includes(bvid))
   assert(lines[0][3].text.includes(bvid))
   assert(log.every(([to]) => to.platform === 'telegram'))
-  const [{ id }] = state.pending()
-  let passed = false
-  await middleware({ platform: 'discord', type: 'private', content: '分享 ' + id }, () => {
-    passed = true
-  })
-  assert(passed)
-  assert.equal(state.pending().length, 1)
-  await middleware(
-    {
-      authority: 4,
-      platform: 'telegram',
-      type: 'private',
-      content: '分享 ' + id,
-      send: async () => {},
-    },
-    () => {},
+  assert.equal(state.pending().length, 0)
+  const id = 'abcd1234'
+  state.data.pending.push({ id, target, item, selfId: 'bot-user', expires: Date.now() + 30000 })
+  await assert.rejects(() => share.decide(id, true), /变更/)
+  assert.equal(log.length, 1)
+  selected = ctx.bots.list()[0]
+  const groupShare = sharing(
+    ctx,
+    state,
+    () => true,
+    selected,
+    () => selected,
   )
+  await groupShare.decide(id, true)
   assert.deepEqual(log.at(-1)[0], target)
   await assert.rejects(() => share.decide(id, true), /过期/)
   assert.equal(log.filter(([to]) => to.platform === 'discord').length, 1)
@@ -355,12 +364,10 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
   )
 })
 
-test('每轮只开一个订阅，四个站点按来源保留链接，未订阅不消耗额度', async () => {
+test('每轮只开一个订阅，两个浏览器站点按来源保留链接，未订阅不消耗额度', async () => {
   for (const [site, href] of [
-    ['抖音', 'https://www.douyin.com/video/1234'],
     ['小黑盒', 'https://www.xiaoheihe.cn/app/bbs/link/abcd'],
     ['红果短剧', 'https://hongguoduanju.com/player/1234'],
-    ['小红书', 'https://www.xiaohongshu.com/explore/1234567890123456'],
   ]) {
     const state = journal()
     let launches = 0,
@@ -379,16 +386,12 @@ test('每轮只开一个订阅，四个站点按来源保留链接，未订阅�
               goto: async (url) => assert.equal(new URL(url).origin, new URL(href).origin),
               waitForSelector: async () => {},
               evaluate: async () => [
-                { title: '假地址', href: 'https://malformed.test/video/1234' },
+                { title: '假地址', href: 'https://malformed.test/app/bbs/link/1234' },
                 {
                   title: '新游戏',
                   desc: '今日发布',
                   href:
-                    site === '红果短剧'
-                      ? 'https://hongguoduanju.com/detail?series_id=1234'
-                      : site === '抖音'
-                        ? 'https://www.douyin.com/jingxuan?modal_id=1234'
-                        : href,
+                    site === '红果短剧' ? 'https://hongguoduanju.com/detail?series_id=1234' : href,
                 },
                 {
                   title: '另一张卡片',
@@ -407,7 +410,7 @@ test('每轮只开一个订阅，四个站点按来源保留链接，未订阅�
     const account = {
       profile: 'abc',
       interests: () => [],
-      think: async () => (site === '抖音' ? '[SILENT]' : '好看'),
+      think: async () => (site === '小黑盒' ? '[SILENT]' : '好看'),
     }
     const task = browse(
       ctx,
@@ -430,11 +433,12 @@ test('每轮只开一个订阅，四个站点按来源保留链接，未订阅�
     assert.equal(result.items[0].url, href)
     assert.equal(launches, 1)
     assert.equal(closed, 1)
-    assert.equal(offered, site === '抖音' ? 0 : 1)
+    assert.equal(offered, site === '小黑盒' ? 0 : 1)
   }
 })
 
-test('同账号私聊，按群印象选择一处群聊，尊重开关、白名单和权限', async () => {
+test('每次只选一个收件人，按群印象加权，尊重开关、白名单和权限', async (t) => {
+  t.mock.method(Math, 'random', () => 0.6)
   const sent = []
   const bot = {
     status: 'online',
@@ -453,10 +457,11 @@ test('同账号私聊，按群印象选择一处群聊，尊重开关、白名�
   }
   const ctx = {
     h,
-    config: { shareLimit: 16, shareToGroups: true, groupWhitelist: '1，2,3' },
+    config: { shareLimit: 16, pushTo: ['白名单群'] },
     text: { sent: (x) => !!x },
     root: {
       config: {
+        inboundAccess: { groups: ['1', '2', '3'].map((id) => ({ platform: 'qq', id })) },
         owners: [
           { platform: 'qq', botId: bot.id, userId: '91' },
           { platform: 'qq', botId: 'other', userId: '92' },
@@ -480,27 +485,34 @@ test('同账号私聊，按群印象选择一处群聊，尊重开关、白名�
           }
         : undefined,
   }
-  const share = sharing(ctx, journal(), () => true, bot)
+  const share = sharing(
+    ctx,
+    journal(),
+    () => true,
+    bot,
+    () => bot,
+  )
   const entry = { title: '游戏 动漫 休闲', thought: '好', part: 1, at: Date.now(), bvid: 'BV1' }
   await share.offer(entry)
-  await share.offer({ ...entry, bvid: 'BV2' }, false)
-  ctx.config.groupWhitelist = '1'
+  ctx.root.config.inboundAccess.groups = [{ platform: 'qq', id: '1' }]
+  await share.offer({ ...entry, bvid: 'BV2' })
+  bot.getChannelList = async () => []
+  assert.equal(await share.offer({ ...entry, bvid: 'BV5' }), false)
+  ctx.config.pushTo = ['主人私聊']
   await share.offer({ ...entry, bvid: 'BV3' })
-  ctx.config.shareToGroups = false
-  await share.offer({ ...entry, bvid: 'BV4' })
-  ctx.config.shareToGroups = true
-  ctx.config.groupWhitelist = ''
-  await share.offer({ ...entry, bvid: 'BV5' })
-  assert.deepEqual(sent, ['私聊91', '群2', '私聊91', '私聊91', '群1', '私聊91', '私聊91', '群2'])
+  ctx.config.pushTo = []
+  assert.equal(await share.offer({ ...entry, bvid: 'BV4' }), false)
+  assert.deepEqual(sent, ['群2', '群1', '私聊91'])
 })
 
 test('默认只开启 B 站，每轮在去重的有效订阅中取一个', (t) => {
+  assert.deepEqual(subscriptions, ['B站', '小黑盒', '红果短剧'])
   assert.equal(pickSite(), 'B站')
   assert.equal(pickSite(['无效']), undefined)
   const roll = t.mock.method(Math, 'random', () => 0)
-  assert.equal(pickSite(['抖音', '抖音', '小红书']), '抖音')
+  assert.equal(pickSite(['小黑盒', '小黑盒', '红果短剧']), '小黑盒')
   roll.mock.mockImplementation(() => 0.55)
-  assert.equal(pickSite(['抖音', '抖音', '小红书']), '小红书')
+  assert.equal(pickSite(['小黑盒', '小黑盒', '红果短剧']), '红果短剧')
   for (let i = 0; i < subscriptions.length; i++) {
     roll.mock.mockImplementation(() => (i + 0.5) / subscriptions.length)
     assert.equal(pickSite(subscriptions), subscriptions[i])

@@ -67,6 +67,10 @@ data/modules/<name>/
 
 启动器复用主框架的 Harness Web、配置和热重载，额外加载当前仓库的插件源码。打开终端打印的完整登录链接，在「Aurabot」里用聊天沙盒验证。只运行可信仓库。同一数据目录只启动一个实例，切换入口前用 Ctrl+C 停掉原实例。自定义 Harness 安装位置可运行 `pnpm dev --configure`。
 
+保存 `src/` 下的源码后，在终端查看带有 `hmr` 的文件名和耗时。改 `client/client.ts` 或它引用的面板组件时，已打开的面板自动更新，后台订阅保持运行。检查配置时，在 WebUI 按 Ctrl+S，再触发一次指令。重复保存相同设置应只收到一条回复。
+
+在 `apply` 内通过 `ctx` 注册指令、监听和定时器。异步任务要返回 Promise，并在收到 `ctx.signal` 的取消信号后停止发送。自行创建的资源通过 `ctx.on('dispose', ...)` 关闭，异步关闭也要返回 Promise。配置决定指令名或定时间隔时，在 `package.json` 的 `aurabot` 中设置 `reloadOnConfig: true`。
+
 保存 `src/index.ts` 后插件自动重载，自定义面板从 `client/client.ts` 加载。无需预先构建发行包。若变更没有生效，检查安全模式、插件开关和已安装的同 ID 插件。额外的第三方依赖需在对应插件工程安装。
 
 本仓库的插件在 `data/modules/<名称>/`。例如修改 `data/modules/playmusic/src/index.ts` 后可以直接在沙盒验证。备用数据库驱动默认不抢占当前数据库，需通过数据库管理切换。

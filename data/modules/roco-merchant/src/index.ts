@@ -72,10 +72,12 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
   )
   const scope = ctx.instanceId
   const shop = createShop(ctx)
+  let chain = Promise.resolve()
   let stopped = false
   const active = () => !stopped && ctx.root.config.enabled && !ctx.root.config.debug
   ctx.on('dispose', () => {
     stopped = true
+    return chain
   })
   function allowed(row: Group) {
     const bot = ctx.bots.get(row.botId, row.platform)
@@ -100,7 +102,6 @@ export function apply(ctx: Ctx & { requestTurn?: (session: Session) => boolean }
     const [hour, minute] = value.split(':').map(Number)
     times.add(hour * 60 + minute)
   }
-  let chain = Promise.resolve()
   function serial<T>(fn: () => Promise<T>) {
     const result = chain.then(fn)
     chain = result.then(

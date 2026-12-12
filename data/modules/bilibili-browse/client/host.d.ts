@@ -11,6 +11,7 @@ declare global {
       placeholder?: string
       onChange(value: string): void
     }>
+    Switch: ComponentType<{ on: boolean; onChange(value: boolean): void }>
     Btn: ComponentType<{
       disabled?: boolean
       small?: boolean
