@@ -42,9 +42,10 @@ function previewOwner() {
 }
 
 function run(cmd, args, cwd) {
-  if (cmd === 'pnpm' && process.env.npm_execpath) {
-    execFileSync(process.execPath, [process.env.npm_execpath, ...args], { cwd, stdio: 'inherit' })
-  } else execFileSync(cmd, args, { cwd, stdio: 'inherit' })
+  const pnpm = cmd === 'pnpm' && process.env.npm_execpath
+  if (pnpm && /\.[cm]?js$/i.test(pnpm)) {
+    execFileSync(process.execPath, [pnpm, ...args], { cwd, stdio: 'inherit' })
+  } else execFileSync(pnpm || cmd, args, { cwd, stdio: 'inherit' })
 }
 
 function makeZip(files) {
