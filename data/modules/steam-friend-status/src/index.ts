@@ -21,7 +21,7 @@ export const toolSummary =
 export const name = 'Steam 好友状态订阅'
 export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。'
+  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   SteamApiKey: Schema.string()
     .role('secret')
@@ -113,6 +113,30 @@ export function apply(ctx: Ctx) {
   router.register({
     name: 'Steam 好友状态',
     emptyHint: '先在群里说「订阅 Steam 好友码 123456 的游戏状态」，再刷新查看玩家。',
+    cancel({ feature, target, binding, valid }) {
+      return serial(async () => {
+        const [row] = await db.get(table, { scope, id: binding })
+        const dest = row && recipient(row)
+        if (
+          !row ||
+          !dest ||
+          playerId(row.steamId) !== feature ||
+          row.selfId !== target.selfId ||
+          dest.type !== target.type ||
+          dest.id !== target.id ||
+          dest.botId !== target.botId ||
+          dest.platform !== target.platform ||
+          !allowed(row) ||
+          !valid()
+        )
+          return { ok: false, message: '该玩家的原订阅已失效，未修改。' }
+        await db.remove(table, { scope, id: binding })
+        return {
+          ok: true,
+          message: '已取消本会话对 ' + row.steamName + '（' + row.steamId + '）的游戏状态播报。',
+        }
+      })
+    },
     async features(id) {
       const entries = new Map<string, SubscriptionSubject>()
       const rows = await db.get(
@@ -255,6 +279,8 @@ export function apply(ctx: Ctx) {
     if (!selection.ok) throw new Problem(selection.message)
     const { request, target, selfId, label, valid } = selection
     const action = String(args.action)
+    if (action === 'unsubscribe' && request.replyId)
+      throw new Problem('引用播报请使用 subscription_cancel，只传当前请求的 messageId。')
     const room = {
       scope,
       platform: target.platform,

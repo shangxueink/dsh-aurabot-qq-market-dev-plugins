@@ -1,5 +1,7 @@
 # Steam 好友状态订阅
 
+群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」
+
 在聊天里 @机器人 添加、查询或取消订阅。在内置「订阅推送中心」查看来源和接收会话。默认推送到当前会话，权限 4 及以上可指定当前机器人的其他白名单群，或要求推送到自己的私聊。不能跨平台、跨机器人或代他人订阅私聊。
 
 从 [steam-friend-status-fork](https://github.com/koishi-shangxue-plugins/koishi-shangxue-apps/tree/main/plugins/steam-friend-status-fork) 迁移到 AuraBot V2，沿用 [koishi-plugin-steam-friend-status](https://github.com/MomoiAiri/Koishi-Plugin-Steam-Friend-Status) 的游戏状态播报思路。可以按群订阅玩家开始游戏、切换游戏和结束游戏的消息。订阅只记录公开状态，不会发送 Steam 好友申请。

@@ -326,3 +326,19 @@ test('UP 主空间链接订阅到本人的私聊，群和私聊同号也能独�
     ['group'],
   )
 })
+
+test('统一退订只在最后一个会话移除后撤销插件关注', async (t) => {
+  const { ctx, run, following } = await fixture(t)
+  for (const group of ['100', '200']) assert.ok((await run('subscribe', 4, group, { uid })).ok)
+  const source = ctx.subscriptions.source
+  const [entry] = await source.features()
+  const cancel = (target) =>
+    source.cancel({ feature: entry.id, target, binding: target.binding, valid: () => true })
+  const [one, two] = entry.origins
+  assert.ok((await cancel(one)).ok)
+  assert.ok(following.has(uid))
+  assert.ok((await cancel(two)).ok)
+  assert.equal(following.has(uid), false)
+  assert.ok((await run('subscribe', 4, one.id, { uid })).ok)
+  assert.equal((await cancel(one)).ok, false)
+})

@@ -532,3 +532,21 @@ test('私聊只投给实际发言者，拒绝跨平台、跨账号、群号冒�
     ['group'],
   )
 })
+
+test('按播报来源删除玩家，只退对应群且旧记录不能删除重订', async (t) => {
+  const { ctx, run, rows } = await fixture(t)
+  assert.ok((await run()).ok)
+  assert.ok((await run('subscribe', '123456', '200')).ok)
+  const source = ctx.subscriptions.source
+  const [f] = await source.features()
+  const target = f.origins.find((t) => t.id === '100')
+  const args = { feature: f.id, target, binding: target.binding, valid: () => true }
+  assert.equal((await source.cancel({ ...args, valid: () => false })).ok, false)
+  assert.ok((await source.cancel(args)).ok)
+  assert.deepEqual(
+    (await rows()).map((r) => r.groupId),
+    ['200'],
+  )
+  assert.ok((await run()).ok)
+  assert.equal((await source.cancel(args)).ok, false)
+})

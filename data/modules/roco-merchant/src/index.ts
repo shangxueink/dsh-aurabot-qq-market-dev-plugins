@@ -1,7 +1,7 @@
 import { h, resolveSubscriptionTarget, subscriptionTargetFields } from 'aurabot'
 
 import type {} from 'minato'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   Schema,
   type Ctx,
@@ -27,7 +27,7 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
 export const name = '洛克王国购买订阅插件'
 export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '权限 4 及以上可在群里 @机器人 说「在本群开启洛克王国商店播报」。也可以指定当前机器人的白名单群或说「发到我的私聊」。说「取消本群商店播报」即可退订。查询「商店现在卖什么」不会添加订阅。在订阅推送中心查看接收范围。'
+  '权限 4 及以上可在群里 @机器人 说「在本群开启洛克王国商店播报」。也可以指定当前机器人的白名单群或说「发到我的私聊」。说「取消本群商店播报」即可退订。查询「商店现在卖什么」不会添加订阅。在订阅推送中心查看接收范围。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   preferredSource: Schema.union([
     Schema.const('arkmeng').description('洛克万事屋'),
@@ -52,6 +52,7 @@ type Group = {
   groupId: string
   lastRound: string
   since: number
+  binding?: string
 }
 declare module 'minato' {
   interface Tables {
@@ -75,6 +76,7 @@ export function apply(ctx: Ctx) {
       groupId: 'string',
       lastRound: 'string',
       since: 'double',
+      binding: 'string',
     },
     { primary: 'id' },
   )
@@ -83,13 +85,29 @@ export function apply(ctx: Ctx) {
   router.register({
     name: '洛克王国',
     features: [{ id: 'shop', name: '远行商人', description: '商店刷新后发布本轮在售商品' }],
+    cancel({ feature, target, binding, valid }) {
+      return serial(async () => {
+        const { id } = group(target, target.selfId, target.id)
+        const [row] = await db.get(table, { scope, id })
+        if (
+          feature !== 'shop' ||
+          !row ||
+          (row.binding || String(row.since)) !== binding ||
+          !allowed(row) ||
+          !valid()
+        )
+          return refuse('商店的原订阅已失效，未修改。')
+        await db.remove(table, { scope, id })
+        return done('已取消本会话的洛克王国远行商人播报。')
+      })
+    },
     origins: async () =>
       (await db.get(table, { scope })).map((g) => ({
         platform: g.platform,
         botId: g.botId,
         selfId: g.selfId,
         type: g.kind || 'group',
-        binding: String(g.since),
+        binding: g.binding || String(g.since),
         id: g.groupId,
       })),
   })
@@ -230,6 +248,7 @@ export function apply(ctx: Ctx) {
       kind: target.type,
       groupId,
       since: Date.now(),
+      binding: randomUUID(),
       lastRound: '',
     }
   }
@@ -244,6 +263,8 @@ export function apply(ctx: Ctx) {
     for (const groupId of groups) {
       const selected = await resolveSubscriptionTarget(ctx, where, { ...args, groupId })
       if (!selected.ok) return refuse(selected.message)
+      if (op === 'unsubscribe' && selected.request.replyId)
+        return refuse('引用播报请使用 subscription_cancel，只传当前请求的 messageId。')
       selections.push(selected)
     }
     const authorized = () => active() && selections.every((s) => s.valid())

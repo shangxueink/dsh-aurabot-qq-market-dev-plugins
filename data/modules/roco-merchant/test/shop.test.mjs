@@ -243,3 +243,18 @@ test('聊天开通后按来源会话播报，取消后停止拉取', async (t) =
   await goto('12:05')
   assert.equal(calls.length, before)
 })
+
+test('引用商店推送退订只影响当前会话，重订后旧消息无效', async (t) => {
+  const { ctx, run } = await fixture(t)
+  assert.ok((await run('subscribe', 4, '100,200')).ok)
+  const source = ctx.subscriptions.source
+  const target = (await source.origins()).find((r) => r.id === '100')
+  const args = { feature: 'shop', target, binding: target.binding, valid: () => true }
+  assert.ok((await source.cancel(args)).ok)
+  assert.deepEqual(
+    (await source.origins()).map((r) => r.id),
+    ['200'],
+  )
+  assert.ok((await run('subscribe')).ok)
+  assert.equal((await source.cancel(args)).ok, false)
+})

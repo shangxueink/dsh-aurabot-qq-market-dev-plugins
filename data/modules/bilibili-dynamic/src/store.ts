@@ -15,7 +15,14 @@ export type Update = {
   text: string
   images: string[]
 }
-export type Route = { account: string; uid: string; target: Target; selfId: string; since: number }
+export type Route = {
+  account: string
+  uid: string
+  target: Target
+  selfId: string
+  since: number
+  binding?: string
+}
 type Sent = {
   key: string
   ids: string[]
@@ -24,6 +31,7 @@ type Sent = {
   author: string
   dynamicId: string
   account: string
+  binding?: string
 }
 type Pending = { key: string; item: Update; at: number; attempts: number; retryAt?: number }
 type Data = { routes: Route[]; managed: string[]; sent: Sent[]; pending: Pending[] }
@@ -43,6 +51,7 @@ type Subscription = {
   kind: string
   groupId: string
   since: number
+  binding?: string
 }
 type History = {
   id: string
@@ -78,6 +87,7 @@ export async function openStore(ctx: Ctx) {
       kind: 'string',
       groupId: 'string',
       since: 'double',
+      binding: 'string',
     },
     { primary: 'id' },
   )
@@ -87,7 +97,8 @@ export async function openStore(ctx: Ctx) {
     { primary: 'id' },
   )
   const routes: Route[] = (await db.get(subscriptions, { scope })).map(
-    ({ account, uid, selfId, since, platform, botId, kind, groupId }) => ({
+    ({ account, uid, selfId, since, binding, platform, botId, kind, groupId }) => ({
+      binding,
       account,
       uid,
       selfId,
@@ -140,6 +151,7 @@ export async function openStore(ctx: Ctx) {
             uid: r.uid,
             selfId: r.selfId,
             since: r.since,
+            binding: r.binding || '',
             platform: r.target.platform,
             botId: r.target.botId,
             kind: r.target.type,

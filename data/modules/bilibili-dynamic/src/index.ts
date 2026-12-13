@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { h, resolveSubscriptionTarget, subscriptionTargetFields } from 'aurabot'
 import {
   Schema,
@@ -8,7 +9,7 @@ import {
   type Target,
   type SubscriptionSubject,
 } from 'aurabot'
-import { openStore, room, sameAuthor, type Update } from './store.js'
+import { openStore, room, sameAuthor, type Route, type Update } from './store.js'
 
 export const toolNames = ['bili_dynamic_subscribe', 'bili_dynamic_list', 'bili_dynamic_unsubscribe']
 export const toolSummary =
@@ -17,7 +18,7 @@ export const toolSummary =
 export const name = '哔哩哔哩动态订阅'
 export const inject = ['bilibili', 'database', 'subscriptions']
 export const usage =
-  '先登录「哔哩哔哩账号」。权限 4 及以上可 @机器人 说「订阅 UID 123456 的动态到本群」「把这个 UP 主的动态推送到我的私聊」，也可附 UP 主空间链接并指定当前机器人的白名单群。引用推送说「以后别推他的动态了」可取消。首次订阅可能自动关注，最后一处退订时只撤销插件新增的关注。'
+  '先登录「哔哩哔哩账号」。权限 4 及以上可 @机器人 说「订阅 UID 123456 的动态到本群」「把这个 UP 主的动态推送到我的私聊」，也可附 UP 主空间链接并指定当前机器人的白名单群。首次订阅可能自动关注，最后一处退订时只撤销插件新增的关注。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   accountUid: Schema.string()
     .default('')
@@ -47,7 +48,21 @@ export async function apply(ctx: Ctx) {
   const store = await openStore(ctx)
   const router = ctx.subscriptions!
   const authorId = (uid: string) => 'up:' + uid
+  const token = (r: Route) => r.binding || r.account + ':' + r.since
   router.register({
+    cancel({ feature, target, binding, valid }) {
+      return serial(async () => {
+        const key = room(target, target.selfId)
+        const record = store.state.routes.find(
+          (r) =>
+            room(r.target, r.selfId) === key && authorId(r.uid) === feature && token(r) === binding,
+        )
+        const authorized = () => active() && valid() && !!allowed(target, target.selfId)
+        if (!record || !authorized())
+          return { ok: false, message: '该 UP 主的原订阅已失效，未修改。' }
+        return { ok: true, message: await remove(record, '本会话', authorized) }
+      })
+    },
     name: '哔哩哔哩动态',
     emptyHint: '先在群里说「订阅 B 站 UID 123456 的动态」，再刷新查看 UP 主。',
     features(id) {
@@ -72,7 +87,7 @@ export async function apply(ctx: Ctx) {
         entries.get(feature)!.origins.push({
           ...r.target,
           selfId: r.selfId,
-          binding: r.account + ':' + r.since,
+          binding: token(r),
         })
       }
       return [...entries.values()]
@@ -155,6 +170,7 @@ export async function apply(ctx: Ctx) {
           author: item.authorName,
           dynamicId: item.dynamicId,
           account,
+          binding: token(r),
         })
       }
       try {
@@ -260,6 +276,31 @@ export async function apply(ctx: Ctx) {
     throw new Refusal(message)
   }
   class Refusal extends Error {}
+  async function remove(record: Route, label: string, authorized: () => boolean) {
+    const key = room(record.target, record.selfId)
+    const uid = record.uid
+    const routes = store.state.routes.filter((r) => r !== record)
+    const pending = store.state.pending.filter((p) => p.key !== key || p.item.authorUid !== uid)
+    const tag = record.account + ':' + uid
+    const undo =
+      store.state.managed.includes(tag) && !routes.some((r) => sameAuthor(r, record.account, uid))
+    await store.commit({
+      routes,
+      pending,
+      managed: undo ? store.state.managed.filter((k) => k !== tag) : store.state.managed,
+    })
+    sync()
+    const done = '已取消' + label + ' 对 UID ' + uid + ' 的动态订阅。'
+    if (!undo) return done + '已保留账号原有关注或其他群需要的关注。'
+    try {
+      if (
+        authorized() &&
+        (await service.account(record.account).internal('unfollowUser', { uid })) === true
+      )
+        return done + '已撤销插件添加的关注。'
+    } catch {}
+    return done + '站内取关未确认，请检查账号。'
+  }
   async function manage(turn: Turn, op: string, args: Record<string, unknown>) {
     const selection = await resolveSubscriptionTarget(ctx, turn, args)
     if (!selection.ok) return decline(selection.message)
@@ -286,29 +327,16 @@ export async function apply(ctx: Ctx) {
     const record = here().find((r) => r.uid === uid)
     if (op === 'remove') {
       if (!record) return label + ' 没有订阅 UID ' + uid + '。'
-      if (quote && !cross && (record.since > quote.at || record.account !== quote.account))
+      if (msg.replyId && (!quote || cross))
+        decline('无法确认本会话的引用来源，请用 subscription_records 核对。')
+      if (
+        quote &&
+        (record.since > quote.at ||
+          record.account !== quote.account ||
+          (quote.binding ? token(record) !== quote.binding : !!record.binding))
+      )
         decline('这是旧订阅的推送，请重新指定 UID。')
-      const routes = store.state.routes.filter((r) => r !== record)
-      const pending = store.state.pending.filter((p) => p.key !== key || p.item.authorUid !== uid)
-      const tag = record.account + ':' + uid
-      const undo =
-        store.state.managed.includes(tag) && !routes.some((r) => sameAuthor(r, record.account, uid))
-      await store.commit({
-        routes,
-        pending,
-        managed: undo ? store.state.managed.filter((k) => k !== tag) : store.state.managed,
-      })
-      sync()
-      const done = '已取消' + label + ' 对 UID ' + uid + ' 的动态订阅。'
-      if (!undo) return done + '已保留账号原有关注或其他群需要的关注。'
-      try {
-        if (
-          authorized() &&
-          (await service.account(record.account).internal('unfollowUser', { uid })) === true
-        )
-          return done + '已撤销插件添加的关注。'
-      } catch {}
-      return done + '站内取关未确认，请检查账号。'
+      return remove(record, label, authorized)
     }
     if (record) return label + ' 已订阅 UID ' + uid + '，无需重复添加。'
     if (!allowed(target, self)) decline('请确认机器人在线且目标群已获准接收消息。')
@@ -329,7 +357,14 @@ export async function apply(ctx: Ctx) {
     await store.commit({
       routes: [
         ...store.state.routes,
-        { account, uid, target, selfId: self, since: Math.floor(Date.now() / 1000) * 1000 },
+        {
+          account,
+          uid,
+          binding: randomUUID(),
+          target,
+          selfId: self,
+          since: Math.floor(Date.now() / 1000) * 1000,
+        },
       ],
       managed: following || managed.includes(tag) ? managed : [...managed, tag],
     })
