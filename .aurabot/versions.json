@@ -136,27 +136,27 @@
     }
   },
   "@aurabot-plugin/bilibili-dynamic": {
-    "version": "1.0.2",
+    "version": "1.0.4",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-dynamic-v1.0.2/aurabot-plugin-bilibili-dynamic-v1.0.2.zip",
-      "sha256": "53ac5052efab8fd9eba4bf3a48393a97fc22a9bb1ea1dae2bd3c97f38a525f61",
-      "size": 11109
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-dynamic-v1.0.4/aurabot-plugin-bilibili-dynamic-v1.0.4.zip",
+      "sha256": "7456fb803a2482ddddd739a67a13845e0ea19fe11c3d6ff9265c01f3d36a9ace",
+      "size": 11904
     }
   },
   "@aurabot-plugin/roco-merchant": {
-    "version": "1.0.2",
+    "version": "1.0.3",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.2/aurabot-plugin-roco-merchant-v1.0.2.zip",
-      "sha256": "2e2b93e05457fe301d27cdb30d1d1e8cccd3767c3c57a61566678655f6981569",
-      "size": 10060
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.3/aurabot-plugin-roco-merchant-v1.0.3.zip",
+      "sha256": "47778a99b53bc9017ae0595406da4754facdb683fc3e80e7edd3ac0aaaf48f9a",
+      "size": 10513
     }
   },
   "@aurabot-plugin/steam-friend-status": {
-    "version": "1.0.2",
+    "version": "1.0.4",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.2/aurabot-plugin-steam-friend-status-v1.0.2.zip",
-      "sha256": "756dd90476c50849dc70b8271a5a0d37fd49e3c3c5be4227589372aabfe30d78",
-      "size": 12449
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.4/aurabot-plugin-steam-friend-status-v1.0.4.zip",
+      "sha256": "218fce6e6f98e80747da4c36e7f57a3f5e60d49f4d6f64bb4aa9a57fb3cde179",
+      "size": 13493
     }
   }
 }
