@@ -15,14 +15,9 @@
     "build": "pnpm -r run build",
     "test": "pnpm run build && node --test \"data/modules/*/test/*.test.mjs\" \"test/*.test.mjs\""
   },
-  "packageManager": "pnpm@11.1.2",
-  "engines": {
-    "pnpm": "11.1.2"
-  },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "11.1.2",
       "onFail": "error"
     }
   }

@@ -55,7 +55,7 @@ data/modules/<name>/
 
 ## 启动开发环境
 
-准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 11.1.2。克隆[主框架 v2](https://github.com/aureth-labs/dsh-aurabot/tree/v2)，在主框架根目录运行 `pnpm install --frozen-lockfile`。
+准备 DeepSeek Harness、Node.js 22.18 或更高版本和 pnpm 12.x（推荐）。克隆[主框架 v2](https://github.com/aureth-labs/dsh-aurabot/tree/v2)，在主框架根目录运行 `pnpm install --frozen-lockfile`。
 
 在主框架根目录运行 `pnpm clone shangxueink/dsh-aurabot-qq-market-dev-plugins`，再运行 `pnpm dev`。插件仓库位于 `plugins/shangxueink/dsh-aurabot-qq-market-dev-plugins`。
 
