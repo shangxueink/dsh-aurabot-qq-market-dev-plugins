@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { h } from 'aurabot'
 import type { Ctx } from 'aurabot'
 import type { Player } from './steam.js'
@@ -21,23 +22,76 @@ async function avatar(ctx: Ctx, url: string) {
     return ''
   return 'data:image/jpeg;base64,' + Buffer.from(await r.arrayBuffer()).toString('base64')
 }
-export async function render(ctx: Ctx, player: Player, headline: string, detail: string) {
+
+const width = 300
+const height = 68
+let background: string
+let fallback: string
+
+export async function render(ctx: Ctx, player: Player, previousGame: string) {
   if (ctx.config.broadcastWithImage === false || !ctx.puppeteer) return
-  const src = await avatar(ctx, player.avatar).catch(() => '')
+  background ??=
+    'data:image/png;base64,' + readFileSync(new URL('../assets/gaming.png', import.meta.url), 'base64')
+  let src = await avatar(ctx, player.avatar).catch(() => '')
+  if (!src) {
+    fallback ??=
+      'data:image/jpeg;base64,' +
+      readFileSync(new URL('../assets/unknown_avatar.jpg', import.meta.url), 'base64')
+    src = fallback
+  }
+  const status = !player.game ? '停止玩' : previousGame ? '现在玩' : '正在玩'
+  const game = player.game || previousGame
   const browser = await ctx.puppeteer.launch<Browser>({ headless: true })
   try {
     const page = await browser.newPage()
-    const color = player.game ? '#a3db83' : '#7fc8fa'
-    await page.setContent(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>
-    *{box-sizing:border-box}body{margin:0;width:640px;height:190px;padding:24px 30px;background:linear-gradient(120deg,#15202e,#254967);font:18px "Microsoft YaHei",sans-serif;color:#e9f4ff;border-left:6px solid ${color}}
-    header{display:flex;align-items:center;gap:16px}img,b{width:48px;height:48px;border-radius:10px;line-height:48px;text-align:center;background:#3b5567;color:${color}}
-    strong{flex:1;font-size:22px}span{color:${color};font-size:15px;letter-spacing:2px}p{margin:14px 0 6px;font-size:29px;font-weight:bold}footer{color:#bfd3e2}
-    strong,p,footer{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}</style>
-    <header>${src ? '<img src="' + src + '">' : '<b>▶</b>'}<strong>${escape(player.name)}</strong><span>STEAM</span></header>
-    <p>${escape(headline)}</p><footer>${escape(detail)}</footer>`)
+    await page.setContent(`<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0 }
+  .card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    width: ${width}px;
+    height: ${height}px;
+    border-radius: 4px;
+    background: #10151b url("${background}") right center / 100.8% auto no-repeat;
+    color: #c1c6cf;
+    font: 14px/20px "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  img {
+    width: 52px;
+    height: 52px;
+    flex: none;
+    border: 2px solid ${player.game ? '#90b93b' : '#57cbde'};
+    object-fit: cover;
+    object-position: center top;
+    background: #202328;
+  }
+  main { min-width: 0 }
+  .name, .game { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500 }
+  .name { color: #57cbde; margin-bottom: 2px }
+  .status { display: flex; gap: 4px; white-space: nowrap }
+  .game { color: #90b93b }
+</style>
+<body>
+<section class="card">
+  <img src="${src}" alt="">
+  <main>
+    <div class="name">${escape(player.name || player.steamId)}</div>
+    <div class="status">${status}<span class="game">${escape(game)}</span></div>
+  </main>
+</section>
+</body>
+</html>`)
     const png = await page.screenshot({
       type: 'png',
-      clip: { x: 0, y: 0, width: 640, height: 190 },
+      omitBackground: true,
+      clip: { x: 0, y: 0, width, height },
     })
     return h.image('data:image/png;base64,' + Buffer.from(png).toString('base64'))
   } finally {

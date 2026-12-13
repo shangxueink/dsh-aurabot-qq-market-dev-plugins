@@ -1,4 +1,4 @@
-import { h } from 'aurabot'
+import { h, resolveSubscriptionTarget, subscriptionTargetFields } from 'aurabot'
 import {
   Schema,
   type Ctx,
@@ -11,12 +11,13 @@ import {
 import { openStore, room, sameAuthor, type Update } from './store.js'
 
 export const toolNames = ['bili_dynamic_subscribe', 'bili_dynamic_list', 'bili_dynamic_unsubscribe']
-export const toolSummary = '查看、添加或取消群内 B 站图文动态订阅，可能同步关注或取关。'
+export const toolSummary =
+  '查看、添加或取消当前机器人群聊或本人私聊的 B 站 UP 主动态订阅，可能同步关注或取关。'
 
 export const name = '哔哩哔哩动态订阅'
 export const inject = ['bilibili', 'database', 'subscriptions']
 export const usage =
-  '在内置「订阅推送中心」按 UP 主调整接收范围。同一 UP 主的文字、图片和专栏共用连线，不影响其他 UP 主。默认不向任何群推送，订阅名单由模型工具写入数据库。先在服务「哔哩哔哩账号」扫码登录。群里说「订阅 UID 123456 的动态」即可推送新图文，引用推送说「以后别推他的动态了」可取消。权限 4 可管理本群，主人可以指定同一机器人的其他获准群。首次订阅会自动关注，最后一群退订时只撤销插件新增的关注。'
+  '先登录「哔哩哔哩账号」。权限 4 及以上可 @机器人 说「订阅 UID 123456 的动态到本群」「把这个 UP 主的动态推送到我的私聊」，也可附 UP 主空间链接并指定当前机器人的白名单群。引用推送说「以后别推他的动态了」可取消。首次订阅可能自动关注，最后一处退订时只撤销插件新增的关注。'
 export const config = Schema.object({
   accountUid: Schema.string()
     .default('')
@@ -96,19 +97,12 @@ export async function apply(ctx: Ctx) {
   }
   function allowed(target: Target, selfId: string) {
     const bot = ctx.bots.get(target.botId, target.platform)
-    if (
-      !active() ||
-      target.type === 'private' ||
-      !bot ||
-      bot.selfId !== selfId ||
-      bot.status !== 'online'
-    )
-      return
+    if (!active() || !bot || bot.selfId !== selfId || bot.status !== 'online') return
     if (
       ctx.accessOf({
         bot,
         authority: 1,
-        userId: '',
+        userId: target.type === 'private' ? target.id : '',
         channelId: target.id,
         type: target.type,
       } as Parameters<Ctx['accessOf']>[0]) !== 'whitelisted'
@@ -141,12 +135,7 @@ export async function apply(ctx: Ctx) {
       }
       if (job.retryAt && Date.now() < job.retryAt) continue
       const feature = authorId(item.authorUid)
-      const configured = router.configured(feature)
-      if (configured === false) {
-        await store.commit({ pending: rest })
-        continue
-      }
-      if (configured === undefined && !allowed(r.target, r.selfId)) continue
+      if (!allowed(r.target, r.selfId)) continue
       const body = [
         item.authorName + ' 发布了动态',
         item.text,
@@ -233,7 +222,7 @@ export async function apply(ctx: Ctx) {
     },
   )
   ctx.on('message', (session: Session) => {
-    if (!active() || session.type === 'private' || session.userId === session.bot.selfId) return
+    if (!active() || session.userId === session.bot.selfId) return
     const text = session.content.trim()
     const replyId =
       session.quote?.id || session.elements?.find((el) => el.type === 'quote')?.attrs.id
@@ -272,60 +261,31 @@ export async function apply(ctx: Ctx) {
   }
   class Refusal extends Error {}
   async function manage(turn: Turn, op: string, args: Record<string, unknown>) {
-    const source = turn.target
-    const self = turn.selfId
-    const mid = String(args.messageId || turn.session?.messageId || '')
-    const read = () => turn.sourceMessage?.(mid)
-    const msg = read()
-    if (
-      !source ||
-      source.type === 'private' ||
-      !self ||
-      !turn.session?.platformTurn ||
-      !msg?.userId ||
-      !active()
-    )
-      decline('请在群里直接提出订阅要求，并使用本轮发言的消息 ID。')
-    const id = String(args.groupId || source.id).trim()
-    const cross = id !== source.id
-    const authorized = () => {
-      const current = read()
-      return (
-        active() &&
-        turn.session?.platformTurn &&
-        current?.userId === msg.userId &&
-        Math.min(current.authority, turn.session.authority) >= (cross ? 5 : 4)
-      )
-    }
-    if (!authorized())
-      decline(
-        cross
-          ? '权限不足，只有主人可以管理其他群的订阅。'
-          : '你的权限等级不够哦，管理本群订阅需要权限 4 或以上。',
-      )
-    if (
-      cross &&
-      (!/^[\w-]{1,128}$/.test(id) ||
-        !(numeric(id) ? contains(msg.text, id) : msg.text.includes(id)))
-    )
-      decline('请在请求里明确写出目标群 ID。')
-    const target = { ...source, id }
+    const selection = await resolveSubscriptionTarget(ctx, turn, args)
+    if (!selection.ok) return decline(selection.message)
+    const { request: msg, target, selfId: self, label } = selection
+    const source = turn.target!
+    const cross = source.id !== target.id || source.type !== target.type
+    const authorized = () => active() && selection.valid()
+    if (!authorized()) decline('权限或会话已变化。')
     const key = room(target, self)
     const here = () => store.state.routes.filter((r) => room(r.target, r.selfId) === key)
     if (op === 'list') {
       const routes = here()
       return routes.length
-        ? '群 ' + id + ' 订阅的哔哩哔哩 UID 为 ' + routes.map((r) => r.uid).join('、')
-        : '群 ' + id + ' 还没有动态订阅。'
+        ? label + ' 订阅的哔哩哔哩 UID 为 ' + routes.map((r) => r.uid).join('、')
+        : label + ' 还没有动态订阅。'
     }
     const quote = msg.replyId ? store.quote(source, self, msg.replyId) : undefined
     const uid = String(args.uid || quote?.uid || '').trim()
     if (!numeric(uid) || (!contains(msg.text, uid) && quote?.uid !== uid))
       decline('请明确提供博主 UID，或引用这个群里对应的动态推送。')
+    if (cross && target.type === 'group' && uid === target.id && msg.text.split(uid).length < 3)
+      decline('请分开写明 UID 和群号。')
     if (quote && quote.uid !== uid) decline('引用的博主与指定 UID 不同，请确认。')
     const record = here().find((r) => r.uid === uid)
     if (op === 'remove') {
-      if (!record) return '群 ' + id + ' 没有订阅 UID ' + uid + '。'
+      if (!record) return label + ' 没有订阅 UID ' + uid + '。'
       if (quote && !cross && (record.since > quote.at || record.account !== quote.account))
         decline('这是旧订阅的推送，请重新指定 UID。')
       const routes = store.state.routes.filter((r) => r !== record)
@@ -339,7 +299,7 @@ export async function apply(ctx: Ctx) {
         managed: undo ? store.state.managed.filter((k) => k !== tag) : store.state.managed,
       })
       sync()
-      const done = '已取消群 ' + id + ' 对 UID ' + uid + ' 的动态订阅。'
+      const done = '已取消' + label + ' 对 UID ' + uid + ' 的动态订阅。'
       if (!undo) return done + '已保留账号原有关注或其他群需要的关注。'
       try {
         if (
@@ -350,7 +310,7 @@ export async function apply(ctx: Ctx) {
       } catch {}
       return done + '站内取关未确认，请检查账号。'
     }
-    if (record) return '群 ' + id + ' 已订阅 UID ' + uid + '，无需重复添加。'
+    if (record) return label + ' 已订阅 UID ' + uid + '，无需重复添加。'
     if (!allowed(target, self)) decline('请确认机器人在线且目标群已获准接收消息。')
     const account = selected()
     if (!account) decline('请先在哔哩哔哩账号服务中登录，多账号时在动态订阅设置中指定来源 UID。')
@@ -374,30 +334,28 @@ export async function apply(ctx: Ctx) {
       managed: following || managed.includes(tag) ? managed : [...managed, tag],
     })
     sync()
-    return '已为群 ' + id + ' 订阅 UID ' + uid + ' 的新图文动态。'
+    return '已为' + label + ' 订阅 UID ' + uid + ' 的新图文动态。'
   }
   ctx.tool((where: Turn) => {
     if (
       !where.target ||
-      where.target.type === 'private' ||
       !where.session?.platformTurn ||
       !(where.session.authority >= 4) ||
       !where.selfId ||
       !active()
     )
       return null
-    const common = {
-      messageId: {
-        type: 'string',
-        description: '本轮提出要求的用户消息 ID，引用时填用户发言 ID，不能填被引用的推送 ID',
-      },
-      groupId: { type: 'string', description: '默认省略表示本群。仅主人明确提供其他群 ID 时填写' },
+    const common = subscriptionTargetFields
+    const uid = {
+      type: 'string',
+      description:
+        '用户指定的哔哩哔哩博主 UID 或从 space.bilibili.com/数字 中提取的 UID，引用推送时省略',
     }
-    const uid = { type: 'string', description: '用户明确指定的哔哩哔哩博主 UID，引用推送时省略' }
     const tool = (op: string, name: string, description: string): ToolSpec => ({
       name,
       description:
-        description + '。仅按用户明确要求操作，权限 4 管本群，5 可指定其他群。权限不足时如实说明。',
+        description +
+        '。仅按用户明确要求操作，权限 4 起可管理本会话、当前机器人的指定白名单群或请求者本人私聊。权限不足时如实说明。',
       properties: op === 'list' ? common : { ...common, uid },
       required: ['messageId'],
       execute: (args) =>
@@ -414,11 +372,11 @@ export async function apply(ctx: Ctx) {
     })
     return [
       tool('add', 'bili_dynamic_subscribe', '订阅博主的新图文动态，未关注时会用来源账号关注'),
-      tool('list', 'bili_dynamic_list', '查看一个群的哔哩哔哩动态订阅'),
+      tool('list', 'bili_dynamic_list', '查看目标会话的哔哩哔哩动态订阅'),
       tool(
         'remove',
         'bili_dynamic_unsubscribe',
-        '取消图文动态推送。用户引用动态说取关或别再推时直接用本工具，最后一个群取消会撤销插件新增的关注',
+        '取消图文动态推送。用户引用动态说取关或别再推时直接用本工具，最后一处取消会撤销插件新增的关注',
       ),
     ]
   })

@@ -1,4 +1,4 @@
-import { h } from 'aurabot'
+import { h, resolveSubscriptionTarget, subscriptionTargetFields } from 'aurabot'
 
 import type {} from 'minato'
 import { createHash } from 'node:crypto'
@@ -6,6 +6,7 @@ import {
   Schema,
   type Ctx,
   type Session,
+  type SubscriptionSelection,
   type ToolContext,
   type ToolSpec,
   type Target,
@@ -20,13 +21,13 @@ export const toolNames = [
 ]
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   tools.includes('roco_merchant_subscribe')
-    ? '查询洛克王国远行商人商品，查看、添加或取消群播报订阅。'
+    ? '查询洛克王国远行商人商品，查看、添加或取消群聊和本人私聊播报订阅。'
     : '查询洛克王国远行商人当前商品、价格与限购。'
 
 export const name = '洛克王国购买订阅插件'
 export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '在内置「订阅推送中心」连接远行商人和接收目标即可开始推送，无需先在群聊订阅。只播报远行商人的在售商品。默认没有订阅群。权限等级 ≥ 4可在群里说「订阅本群的洛克王国远行商人播报」，也可查询或取消。主人可明确指定其他获准群，群 ID 可用 inspect 查看。'
+  '权限 4 及以上可在群里 @机器人 说「在本群开启洛克王国商店播报」。也可以指定当前机器人的白名单群或说「发到我的私聊」。说「取消本群商店播报」即可退订。查询「商店现在卖什么」不会添加订阅。在订阅推送中心查看接收范围。'
 export const config = Schema.object({
   preferredSource: Schema.union([
     Schema.const('arkmeng').description('洛克万事屋'),
@@ -47,6 +48,7 @@ type Group = {
   platform: string
   botId: string
   selfId: string
+  kind: Target['type']
   groupId: string
   lastRound: string
   since: number
@@ -69,6 +71,7 @@ export function apply(ctx: Ctx) {
       platform: 'string',
       botId: 'string',
       selfId: 'string',
+      kind: { type: 'string', initial: 'group' },
       groupId: 'string',
       lastRound: 'string',
       since: 'double',
@@ -85,11 +88,11 @@ export function apply(ctx: Ctx) {
         platform: g.platform,
         botId: g.botId,
         selfId: g.selfId,
-        type: 'group' as const,
+        type: g.kind || 'group',
+        binding: String(g.since),
         id: g.groupId,
       })),
   })
-  let published = ''
   const shop = createShop(ctx)
   let chain = Promise.resolve()
   let stopped = false
@@ -104,9 +107,9 @@ export function apply(ctx: Ctx) {
     if (
       ctx.accessOf({
         bot,
-        type: 'group',
+        type: row.kind || 'group',
         channelId: row.groupId,
-        userId: '',
+        userId: row.kind === 'private' ? row.groupId : '',
         authority: 1,
       } as Parameters<Ctx['accessOf']>[0]) === 'whitelisted'
     )
@@ -140,20 +143,6 @@ export function apply(ctx: Ctx) {
     )
     if (!active() || !due.length) return
     const scheduled = Math.floor(now / 60000) * 60000 - (round.minute - Math.max(...due)) * 60000
-    const configured = router.configured('shop')
-    if (configured !== undefined) {
-      if (!configured || published === round.key) return
-      const result = await shop()
-      if (!active() || result.key !== round.key || clock(Date.now()).key !== round.key) return
-      const delivery = await router.publish({
-        feature: 'shop',
-        key: 'shop:' + round.key,
-        content: [h.text(result.text)],
-        expiresAt: scheduled + 600000,
-      })
-      if (delivery.ok) published = round.key
-      return
-    }
     const groups = (await db.get(table, { scope })).filter(
       (g) => g.lastRound !== round.key && g.since < scheduled + 60000 && allowed(g),
     )
@@ -176,7 +165,7 @@ export function apply(ctx: Ctx) {
           const target: Target = {
             platform: row.platform,
             botId: row.botId,
-            type: 'group',
+            type: row.kind || 'group',
             id: row.groupId,
           }
           const content = [h.text(result.text)]
@@ -211,7 +200,7 @@ export function apply(ctx: Ctx) {
     '检查商店播报窗口',
   )
   ctx.on('message', (session: Session) => {
-    if (!active() || session.type !== 'group' || session.userId === session.bot.selfId) return
+    if (!active() || session.userId === session.bot.selfId) return
     if (
       /远行商人|流动商人|洛克王国/.test(session.content) &&
       /订阅|取消|推送|播报|提醒|在售|卖什么|商店/.test(session.content)
@@ -221,43 +210,44 @@ export function apply(ctx: Ctx) {
   function group(target: Target, selfId: string, groupId: string): Group {
     const { platform, botId } = target
     const id = createHash('sha256')
-      .update(JSON.stringify([scope, platform, botId, selfId, groupId]))
+      .update(
+        JSON.stringify([
+          scope,
+          platform,
+          botId,
+          selfId,
+          groupId,
+          ...(target.type === 'group' ? [] : [target.type]),
+        ]),
+      )
       .digest('hex')
-    return { id, scope, platform, botId, selfId, groupId, since: Date.now(), lastRound: '' }
+    return {
+      id,
+      scope,
+      platform,
+      botId,
+      selfId,
+      kind: target.type,
+      groupId,
+      since: Date.now(),
+      lastRound: '',
+    }
   }
   async function manage(where: Turn, op: string, args: Record<string, unknown>) {
-    const target = where.target
-    const mid = String(args.messageId || '')
-    const msg = where.sourceMessage?.(mid)
-    if (
-      !active() ||
-      target?.type !== 'group' ||
-      !where.selfId ||
-      !where.session?.platformTurn ||
-      !msg?.userId
-    )
-      return refuse('请在群聊中使用本轮用户的消息 ID。')
+    if (!active()) return refuse('插件已停用。')
     const ids = String(args.groupIds ?? '').trim()
-    const groups = ids ? [...new Set(ids.split(/[,，]/).map((s) => s.trim()))] : [target.id]
-    const other = groups.filter((id) => id !== target.id)
-    const authorized = () => {
-      const current = where.sourceMessage?.(mid)
-      return (
-        active() &&
-        where.session?.platformTurn &&
-        current?.userId === msg.userId &&
-        Math.min(where.session.authority, current.authority) >= (other.length ? 5 : 4)
-      )
+    if (ids && args.groupId) return refuse('请只填写一种群号参数。')
+    const groups = ids ? [...new Set(ids.split(/[,，]/).map((s) => s.trim()))] : [args.groupId]
+    if (groups.length > 20 || (ids && groups.includes('')))
+      return refuse('请提供 1 到 20 个有效群号。')
+    const selections: SubscriptionSelection[] = []
+    for (const groupId of groups) {
+      const selected = await resolveSubscriptionTarget(ctx, where, { ...args, groupId })
+      if (!selected.ok) return refuse(selected.message)
+      selections.push(selected)
     }
-    if (!authorized())
-      return refuse(
-        other.length
-          ? '只有主人可以管理其他群的订阅。'
-          : '你的权限等级不够哦，管理本群订阅需要权限 4 或以上。',
-      )
-    if (other.some((id) => !/^[-\w]{1,128}$/.test(id) || !msg.text.split(/[^\w-]+/).includes(id)))
-      return refuse('请在本轮请求中明确写出每个目标群 ID。')
-    const rows = groups.map((id) => group(target, where.selfId!, id))
+    const authorized = () => active() && selections.every((s) => s.valid())
+    const rows = selections.map((s) => group(s.target, s.selfId, s.target.id))
     const keys = rows.map((g) => g.id)
     const existing = await db.get(table, { id: keys })
     if (!authorized()) return refuse('权限或会话已变更。')
@@ -265,34 +255,38 @@ export function apply(ctx: Ctx) {
       return done(
         rows
           .map(
-            (row) =>
-              '群 ' + row.groupId + (existing.some((g) => g.id === row.id) ? ' 已订阅' : ' 未订阅'),
+            (row, i) =>
+              selections[i].label + (existing.some((g) => g.id === row.id) ? ' 已订阅' : ' 未订阅'),
           )
           .join('、'),
       )
     if (op === 'unsubscribe') {
       if (existing.length) await db.remove(table, { id: keys })
-      return done('已移除 ' + existing.length + ' 个群的远行商人播报订阅。')
+      return done('已移除 ' + existing.length + ' 个会话的远行商人播报订阅。')
     }
     if (rows.some((row) => !allowed(row)))
       return refuse('请确认机器人在线、所有目标群均允许接收消息。本次未添加订阅。')
     const added = rows.filter((row) => !existing.some((g) => g.id === row.id))
     if (added.length) await db.upsert(table, added)
     return done(
-      '群 ' + groups.join('、') + ' 已订阅远行商人播报，本次新增 ' + added.length + ' 个群。',
+      selections.map((s) => s.label).join('、') +
+        ' 已订阅远行商人播报，本次新增 ' +
+        added.length +
+        ' 个会话。',
     )
   }
   ctx.tool((where: Turn) => {
-    if (where.target?.type !== 'group' || !where.session?.platformTurn || !active()) return null
+    if (!where.target || !where.session?.platformTurn || !active()) return null
     const tool = (op: string, desc: string): ToolSpec => ({
       name: 'roco_merchant_' + op,
       description:
-        desc + '。仅按用户明确要求操作。权限 4 管本群，5 可明确指定其他群。权限不足时如实说明。',
+        desc +
+        '。仅按用户明确要求操作。权限 4 起可管理当前机器人上的群或本人私聊。权限不足时如实说明。',
       properties: {
-        messageId: { type: 'string', description: '本轮提出请求的用户消息 ID' },
+        ...subscriptionTargetFields,
         groupIds: {
           type: 'string',
-          description: '默认省略表示本群。只有主人明确指定时填写目标群 ID，多个用逗号分隔。',
+          description: '多个目标群号用逗号分隔，不与 groupId 混用。',
         },
       },
       required: ['messageId'],
@@ -319,9 +313,9 @@ export function apply(ctx: Ctx) {
     if (!where.selfId || !(where.session.authority >= 4)) return [current]
     return [
       current,
-      tool('subscribe', '为群添加洛克王国远行商人商品列表定时播报'),
-      tool('unsubscribe', '取消群内的洛克王国远行商人播报'),
-      tool('list', '查询本群或指定群的远行商人订阅状态'),
+      tool('subscribe', '订阅洛克王国远行商人商品列表定时播报'),
+      tool('unsubscribe', '取消目标会话的洛克王国远行商人播报'),
+      tool('list', '查询目标会话的远行商人订阅状态'),
     ]
   })
 }

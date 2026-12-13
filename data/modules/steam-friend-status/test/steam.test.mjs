@@ -29,7 +29,13 @@ async function fixture(t) {
     communityvisibilitystate: 3,
     personastate: 1,
   }
-  const bot = { id: 'b1', status: 'online', selfId: '88' }
+  const bot = {
+    platform: 'qq',
+    id: 'b1',
+    getChannel: async (id) => ({ id, type: 'text' }),
+    status: 'online',
+    selfId: '88',
+  }
   const ctx = {
     subscriptions: {
       register(s) {
@@ -54,7 +60,10 @@ async function fixture(t) {
       on.tick = f
       on.ms = ms
     },
-    tool: (f) => (on.tool = f),
+    tool: (f) => {
+      on.tool = (turn) => f(turn)?.find((t) => t.name === 'steam_subscription') ?? null
+      on.status = (turn) => f(turn)?.find((t) => t.name === 'steam_player_status')
+    },
     accessOf: ({ channelId }) => (channelId === '999' ? 'blacklisted' : 'whitelisted'),
     bots: { get: () => bot },
     h: Object.assign((type, attrs) => ({ type, attrs }), {
@@ -79,7 +88,7 @@ async function fixture(t) {
     return {
       target: { id: '100', botId: 'b1', type, platform: 'qq' },
       selfId: '88',
-      session: { platformTurn: true, authority: level },
+      session: { bot, platformTurn: true, authority: level },
       sourceMessage: (id) => (id === 'm' ? { text, authority: level, userId: 'u' } : undefined),
     }
   }
@@ -120,11 +129,11 @@ test('精确换算好友码与 SteamID64，支持两种主页，拒绝越界、�
   assert.throws(() => verifyInput('123', '好友码是 123456'))
   assert.throws(() => verifyInput(vanity, 'https://steamcommunity.com/id/other'))
 })
-test('无订阅不发请求，拒绝私聊、低权限、伪造消息、跨群越权和黑名单', async (t) => {
+test('无订阅不发请求，拒绝低权限、伪造消息、跨群未指名和黑名单', async (t) => {
   const { run, on, turn, rows, calls } = await fixture(t)
   assert.equal(on.ms, 60000)
   await on.tick()
-  assert.equal(on.tool(turn(5, '', 'private')), null)
+  assert.equal(on.tool(turn(4, '', 'private')).name, 'steam_subscription')
   assert.equal(
     (await on.tool(turn()).execute({ action: 'subscribe', player: '123456', messageId: 'forged' }))
       .ok,
@@ -132,7 +141,7 @@ test('无订阅不发请求，拒绝私聊、低权限、伪造消息、跨群�
   )
   for (const args of [
     ['subscribe', '123456', undefined, 3],
-    ['subscribe', '123456', '200', 4],
+    ['subscribe', '123456', '200', 4, '订阅123456'],
     ['subscribe', '123456', '200', 5, '订阅123456'],
     ['subscribe', '123456', '999', 5],
     ['list', '', undefined, 3],
@@ -340,12 +349,16 @@ test('同一玩家在两个群仅渲染一次，昵称和游戏名称作为纯�
   await run()
   await run('subscribe', '123456', '200', 5)
   const pages = []
+  const shots = []
   let closed = 0
   ctx.puppeteer = {
     launch: async () => ({
       newPage: async () => ({
         setContent: (html) => pages.push(html),
-        screenshot: () => Buffer.from('fixture'),
+        screenshot: (options) => {
+          shots.push(options)
+          return Buffer.from('fixture')
+        },
       }),
       close: async () => {
         closed++
@@ -358,9 +371,23 @@ test('同一玩家在两个群仅渲染一次，昵称和游戏名称作为纯�
   assert.equal(closed, 1)
   assert.equal(pages.length, 1)
   assert.match(pages[0], /&lt;script&gt;/)
-  assert.match(pages[0], /A &amp; B/)
+  assert.match(pages[0], /正在玩<span class="game">A &amp; B<\/span>/)
+  assert.match(pages[0], /data:image\/png;base64,iVBOR/)
+  assert.match(pages[0], /data:image\/jpeg;base64,/)
+  assert.match(pages[0], /border: 2px solid #90b93b/)
+  assert.deepEqual(shots[0].clip, { x: 0, y: 0, width: 300, height: 68 })
+  assert.equal(shots[0].omitBackground, true)
   assert.equal(sent.length, 2)
   assert.ok(sent.every((s) => s.parts[1].attrs.url.startsWith('data:image/png;base64,')))
+
+  player.gameextrainfo = 'Apex Legends'
+  await on.tick()
+  assert.match(pages[1], /现在玩<span class="game">Apex Legends<\/span>/)
+  delete player.gameextrainfo
+  await on.tick()
+  assert.match(pages[2], /停止玩<span class="game">Apex Legends<\/span>/)
+  assert.match(pages[2], /border: 2px solid #57cbde/)
+  assert.equal(closed, 3)
 })
 
 test('SteamID64 区分同名玩家，每个玩家的开始、切换和结束游戏共用独立来源', async (t) => {
@@ -403,12 +430,11 @@ test('SteamID64 区分同名玩家，每个玩家的开始、切换和结束游�
   )
 })
 
-test('多群绑定同一玩家，自定义策略只提交一次变更，统一刷新各群基线', async (t) => {
+test('多群绑定同一玩家，逐目标提交变更并独立刷新基线', async (t) => {
   const { ctx, run, on, player, rows } = await fixture(t)
   await run()
   await run('subscribe', '123456', '200', 5)
   const sent = []
-  ctx.subscriptions.configured = (id) => (id === 'steam:' + steamId ? true : undefined)
   ctx.subscriptions.publish = async (notice) => {
     sent.push(notice)
     return { ok: true, receipts: [] }
@@ -416,10 +442,93 @@ test('多群绑定同一玩家，自定义策略只提交一次变更，统一�
   player.gameextrainfo = 'A'
   await on.tick()
   await on.tick()
-  assert.equal(sent.length, 1)
+  assert.deepEqual(
+    sent.map((n) => n.source.id),
+    ['100', '200'],
+  )
   assert.ok((await rows()).every((r) => r.game === 'A'))
   player.gameextrainfo = 'B'
   await on.tick()
-  assert.equal(sent.length, 2)
+  assert.equal(sent.length, 4)
   assert.ok((await rows()).every((r) => r.game === 'B'))
+})
+
+test('两条主页可只查询或批量订阅，指定群通过本机器人核验，缺少玩家时整批不写入', async (t) => {
+  const { on, ctx, bot, turn, player, rows, sent } = await fixture(t)
+  const second = { ...player, personaname: '另一位', steamid: identity('654321').steamId }
+  const players = [player]
+  ctx.http.fetch = async () => Response.json({ response: { players } })
+  const links = [player, second].map((p) => 'https://steamcommunity.com/profiles/' + p.steamid)
+  const session = turn(4, '推送到 200 这个群 ' + links.join(' '))
+  const tool = on.tool(session)
+  const calls = []
+  bot.getChannel = async (id, type) => {
+    calls.push([id, type])
+    return { id, type: 'text' }
+  }
+  const execute = (action, args = {}) =>
+    tool.execute({ messageId: 'm', action, players: links, ...args })
+  assert.equal((await execute('subscribe')).ok, false)
+  assert.deepEqual(await rows(), [])
+  players.push(second)
+  assert.match(
+    (await on.status(session).execute({ messageId: 'm', players: links, action: 'subscribe' }))
+      .message,
+    /另一位/,
+  )
+  assert.deepEqual(await rows(), [])
+  assert.equal((await execute('subscribe', { groupId: '200' })).ok, true)
+  assert.deepEqual(calls, [['200', 'group']])
+  assert.deepEqual(
+    (await rows()).map((r) => r.groupId),
+    ['200', '200'],
+  )
+  player.gameextrainfo = 'A'
+  second.gameextrainfo = 'B'
+  await on.tick()
+  assert.deepEqual(
+    sent.map((s) => s.target.id),
+    ['200', '200'],
+  )
+  assert.ok((await execute('unsubscribe', { groupId: '200' })).ok)
+  assert.deepEqual(await rows(), [])
+})
+test('私聊只投给实际发言者，拒绝跨平台、跨账号、群号冒充、换号和目标查询失败', async (t) => {
+  const { on, bot, turn, rows, player, sent } = await fixture(t)
+  const where = turn(4, '订阅好友码 123456 到我的私聊')
+  const args = { messageId: 'm', action: 'subscribe', player: '123456', destination: 'private' }
+  for (const bad of [
+    { platform: 'tg' },
+    { botId: 'other' },
+    { selfId: 'other' },
+    { userId: 'other' },
+    { groupId: '100' },
+  ])
+    assert.equal((await on.tool(where).execute({ ...args, ...bad })).ok, false)
+  delete where.session.bot
+  assert.equal((await on.tool(where).execute(args)).ok, false)
+  where.session.bot = { id: bot.id, platform: 'tg', selfId: bot.selfId }
+  assert.equal((await on.tool(where).execute(args)).ok, false)
+  where.session.bot = bot
+  assert.equal((await on.tool(where).execute(args)).ok, true)
+  const other = on.tool(turn(4, '订阅好友码 123456 到群 200'))
+  for (const reply of [{ type: 'direct', id: '200' }, { id: 'other' }, null]) {
+    bot.getChannel = async () => reply
+    assert.equal((await other.execute({ ...args, destination: 'group', groupId: '200' })).ok, false)
+  }
+  assert.equal((await rows()).length, 1)
+  const same = turn(4, '订阅好友码 123456')
+  same.target.id = 'u'
+  assert.ok((await on.tool(same).execute({ ...args, destination: 'current' })).ok)
+  player.gameextrainfo = '测试'
+  await on.tick()
+  assert.deepEqual(sent.map((s) => [s.target.type, s.target.id]).sort(), [
+    ['group', 'u'],
+    ['private', 'u'],
+  ])
+  assert.ok((await on.tool(where).execute({ ...args, action: 'unsubscribe' })).ok)
+  assert.deepEqual(
+    (await rows()).map((r) => r.kind),
+    ['group'],
+  )
 })

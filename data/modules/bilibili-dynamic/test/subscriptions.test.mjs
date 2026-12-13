@@ -32,6 +32,7 @@ async function fixture(t) {
   const svc = { accounts: () => ['42'], account: () => account }
   const bot = {
     id: 'qq1',
+    getChannel: async (id) => ({ id, type: 'text' }),
     selfId: '101',
     platform: 'qq',
     status: 'online',
@@ -81,7 +82,7 @@ async function fixture(t) {
     const where = {
       target: target(group),
       selfId: bot.selfId,
-      session: { platformTurn: true, messageId: 'in1', authority },
+      session: { bot, platformTurn: true, messageId: 'in1', authority },
       sourceMessage: (id) =>
         id === 'in1' ? { userId: '1000', text, authority, replyId } : undefined,
     }
@@ -109,19 +110,19 @@ async function fixture(t) {
   return { run, quote, push, calls, bot, svc, ctx, counters, deliveries, following, on }
 }
 const uid = '123456'
-test('权限 3、本群管理员跨群、伪造来源、未指定目标、黑名单均拒绝，未操作站内关注', async (t) => {
+test('权限 3、跨群未指名、伪造来源、未指定目标、黑名单均拒绝，未操作站内关注', async (t) => {
   const { run, calls } = await fixture(t)
   assert.match((await run('subscribe', 3, '100', { uid })).message, /权限等级不够/)
-  assert.equal((await run('subscribe', 4, '200', { uid, groupId: '100' })).ok, false)
+  assert.equal((await run('subscribe', 4, '200', { uid, groupId: '100' }, '订阅 123456')).ok, false)
   assert.equal((await run('subscribe', 5, '200', { uid, groupId: '100' }, '订阅 123456')).ok, false)
   assert.equal((await run('subscribe', 5, '200', { uid, messageId: 'unknown' })).ok, false)
   assert.equal((await run('subscribe', 5, '300', { uid })).ok, false)
   assert.equal((await run('subscribe', 5, '200', { uid: '9876' })).ok, false)
   assert.deepEqual(calls, [])
 })
-test('权限 4 管本群、5 指定群。同一博主一次关注，两群各收到一次图文，引用任一分段只取消本群', async (t) => {
+test('权限 4 可管本群和明确指定的群。同一博主一次关注，两群各收到一次图文，引用任一分段只取消本群', async (t) => {
   const { run, push, quote, calls, counters, deliveries, following } = await fixture(t)
-  assert.equal((await run('subscribe', 5, '200', { uid, groupId: '100' })).ok, true)
+  assert.equal((await run('subscribe', 4, '200', { uid, groupId: '100' })).ok, true)
   await Promise.all([run('subscribe', 4, '200', { uid }), run('subscribe', 4, '200', { uid })])
   assert.match((await run('list', 4, '100')).message, /123456/)
   assert.equal(counters.active, 1)
@@ -281,19 +282,16 @@ test('按 UID 分开来源，同一作者的文字、图片和专栏只使用这
   )
 })
 
-test('同一个 UP 主自定义投递后，每个实际接收群保留各自引用回执', async (t) => {
+test('同一个 UP 主分会话投递后，每个实际接收群保留各自引用回执', async (t) => {
   const { ctx, run, push, quote } = await fixture(t)
   await run('subscribe', 4, '100', { uid })
   await run('subscribe', 4, '200', { uid })
   const [entry] = ctx.subscriptions.source.features()
   assert.equal(entry.origins.length, 2)
-  let sent = false
-  ctx.subscriptions.configured = () => true
-  ctx.subscriptions.publish = async () => {
-    const receipts = sent ? [] : entry.origins.map((target) => ({ target, ids: ['r' + target.id] }))
-    sent = true
-    return { ok: true, receipts }
-  }
+  ctx.subscriptions.publish = async ({ source }) => ({
+    ok: true,
+    receipts: [{ target: source, ids: ['r' + source.id] }],
+  })
   await push()
   assert.match(quote('r200', '200').text, /UID 123456/)
   assert.equal(quote('r200', '100'), undefined)
@@ -301,5 +299,30 @@ test('同一个 UP 主自定义投递后，每个实际接收群保留各自引�
   assert.deepEqual(
     ctx.subscriptions.source.features()[0].origins.map((t) => t.id),
     ['100'],
+  )
+})
+
+test('UP 主空间链接订阅到本人的私聊，群和私聊同号也能独立取消', async (t) => {
+  const { run, push, ctx, deliveries } = await fixture(t)
+  const args = { uid, destination: 'private' }
+  const text = '帮我订阅 https://space.bilibili.com/123456 推送到我的私聊'
+  assert.equal((await run('subscribe', 4, '1000', { ...args, userId: '12' }, text)).ok, false)
+  assert.equal((await run('subscribe', 4, '1000', args, '订阅 UID 123456')).ok, false)
+  assert.ok((await run('subscribe', 4, '1000', args, text)).ok)
+  assert.ok((await run('subscribe', 4, '1000', { uid })).ok)
+  const origins = () => ctx.subscriptions.source.features()[0].origins
+  assert.deepEqual(
+    origins().map((t) => [t.type, t.id]),
+    [
+      ['private', '1000'],
+      ['group', '1000'],
+    ],
+  )
+  await push()
+  assert.equal(deliveries.length, 2)
+  assert.ok((await run('unsubscribe', 4, '1000', args, '取消我的私聊订阅 UID 123456')).ok)
+  assert.deepEqual(
+    origins().map((t) => t.type),
+    ['group'],
   )
 })

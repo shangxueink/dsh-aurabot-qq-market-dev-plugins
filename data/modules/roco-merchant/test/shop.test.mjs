@@ -38,6 +38,8 @@ async function fixture(t) {
     calls = []
   const bot = {
     id: 'main',
+    getChannel: async (id) => ({ id, type: 'text' }),
+    platform: 'qq',
     selfId: '88',
     status: 'online',
     async sendMessage(id, parts) {
@@ -85,7 +87,7 @@ async function fixture(t) {
   const turn = (authority, text = '群 100，200 订阅洛克王国', type = 'group') => ({
     target: { botId: 'main', platform: 'qq', type, id: '100' },
     selfId: '88',
-    session: { authority, platformTurn: true },
+    session: { bot, authority, platformTurn: true },
     sourceMessage: (id) => (id === '1' ? { text, authority, userId: 'admin' } : undefined),
   })
   const run = (op, level = 4, groupIds, text, mid = '1') => {
@@ -106,14 +108,14 @@ async function fixture(t) {
   }
   return { run, on, ctx, calls, sent, bot, turn, goto }
 }
-test('默认空库无定时请求，拒绝私聊、权限不足、越权、伪造来源、未指名和混入黑名单的群', async (t) => {
+test('默认空库无定时请求，拒绝权限不足、越权、伪造来源、未指名和混入黑名单的群', async (t) => {
   const { on, goto, calls, turn, ctx, run } = await fixture(t)
   await goto('08:05')
   assert.equal(calls.length, 0)
-  assert.equal(on.tools(turn(5, '', 'private')), null)
+  assert.equal(on.tools(turn(4, '', 'private')).length, 4)
   for (const args of [
     [3],
-    [4, '200'],
+    [4, '200', '开启本群播报'],
     [5, '200', '订阅1200'],
     [5, '100,300', '订阅100和300'],
     [5, '100', '订阅', '0'],
@@ -124,10 +126,10 @@ test('默认空库无定时请求，拒绝私聊、权限不足、越权、伪�
   assert.match((await run('current', 1)).message, /国王球 · 3000 洛克贝 · 限购 3/)
   assert.deepEqual(await ctx.database.get(table, {}), [])
 })
-test('权限 4 本群，主人跨群。多群共用一次取数，重载、重复订阅和并发检查均不重复发，同日四轮按北京时间推送', async (t) => {
+test('权限 4 明确指定群号。多群共用一次取数，重载、重复订阅和并发检查均不重复发，同日四轮按北京时间推送', async (t) => {
   const { run, on, sent, calls, ctx, goto } = await fixture(t)
   assert.ok((await run('subscribe')).ok)
-  assert.ok((await run('subscribe', 5, '100，200,200')).ok)
+  assert.ok((await run('subscribe', 4, '100，200,200')).ok)
   assert.match((await run('list', 5, '200')).message, /已订阅/)
   assert.equal((await ctx.database.get(table, {})).length, 2)
   await goto('08:04')
@@ -144,7 +146,7 @@ test('权限 4 本群，主人跨群。多群共用一次取数，重载、重�
   await run('subscribe')
   await goto('08:06')
   assert.equal(sent.length, 2)
-  assert.equal((await run('unsubscribe', 4, '200')).ok, false)
+  assert.equal((await run('unsubscribe', 3, '200')).ok, false)
   await run('unsubscribe')
   for (const when of ['12:05', '16:05', '20:05']) await goto(when)
   assert.deepEqual(
@@ -223,22 +225,21 @@ test('自定义播报分钟仅补发未成功的群，时间列表清空后不�
   assert.equal(sent.length, 2)
 })
 
-test('画布独立连接后无须先在群里订阅，暂停时不再拉取', async (t) => {
-  const { ctx, goto, calls, sent } = await fixture(t)
+test('聊天开通后按来源会话播报，取消后停止拉取', async (t) => {
+  const { ctx, run, goto, calls } = await fixture(t)
   const events = []
-  ctx.subscriptions.configured = (f) => f === 'shop'
   ctx.subscriptions.publish = async (n) => {
     events.push(n)
     return { ok: true, receipts: [] }
   }
+  await run('subscribe')
   await goto('08:05')
   await goto('08:06')
   assert.equal(events.length, 1)
   assert.equal(events[0].feature, 'shop')
-  assert.equal(events[0].source, undefined)
-  assert.equal(sent.length, 0)
+  assert.equal(events[0].source.id, '100')
   const before = calls.length
-  ctx.subscriptions.configured = () => false
+  await run('unsubscribe')
   await goto('12:05')
   assert.equal(calls.length, before)
 })
