@@ -31,6 +31,19 @@ async function fixture(t) {
   }
   const bot = { id: 'b1', status: 'online', selfId: '88' }
   const ctx = {
+    subscriptions: {
+      register(s) {
+        this.source = s
+      },
+      configured() {
+        return undefined
+      },
+      async publish({ feature, source, content }) {
+        const entry = (await this.source.features(feature)).find((f) => f.id === feature)
+        assert.ok(entry?.origins.some((t) => t.id === source.id && t.selfId === source.selfId))
+        return (await ctx.broadcastTo([source], content))[0]
+      },
+    },
     instanceId: 'test',
     database: db,
     root: { config: { enabled: true } },
@@ -348,4 +361,65 @@ test('同一玩家在两个群仅渲染一次，昵称和游戏名称作为纯�
   assert.match(pages[0], /A &amp; B/)
   assert.equal(sent.length, 2)
   assert.ok(sent.every((s) => s.parts[1].attrs.url.startsWith('data:image/png;base64,')))
+})
+
+test('SteamID64 区分同名玩家，每个玩家的开始、切换和结束游戏共用独立来源', async (t) => {
+  const { ctx, run, on, player, sent } = await fixture(t)
+  const second = { ...player, steamid: identity('654321').steamId }
+  ctx.http.fetch = async () => Response.json({ response: { players: [player, second] } })
+  const list = () => ctx.subscriptions.source.features()
+  assert.deepEqual(await list(), [])
+  assert.equal((await run()).ok, true)
+  assert.equal((await run('subscribe', '654321', '200', 5)).ok, true)
+  const features = await list()
+  assert.deepEqual(
+    features.map((f) => [f.id, f.origins.map((t) => t.id)]),
+    [
+      ['steam:' + steamId, ['100']],
+      ['steam:' + second.steamid, ['200']],
+    ],
+  )
+  const keys = []
+  const publish = ctx.subscriptions.publish.bind(ctx.subscriptions)
+  ctx.subscriptions.publish = (n) => {
+    keys.push(n.feature)
+    return publish(n)
+  }
+  for (const game of ['A', 'B', '']) {
+    player.gameextrainfo = game
+    await on.tick()
+  }
+  second.gameextrainfo = 'C'
+  await on.tick()
+  assert.deepEqual(keys, [...Array(3).fill('steam:' + steamId), 'steam:' + second.steamid])
+  assert.deepEqual(
+    sent.map((s) => s.target.id),
+    ['100', '100', '100', '200'],
+  )
+  await run('unsubscribe')
+  assert.deepEqual(
+    (await list()).map((f) => f.id),
+    ['steam:' + second.steamid],
+  )
+})
+
+test('多群绑定同一玩家，自定义策略只提交一次变更，统一刷新各群基线', async (t) => {
+  const { ctx, run, on, player, rows } = await fixture(t)
+  await run()
+  await run('subscribe', '123456', '200', 5)
+  const sent = []
+  ctx.subscriptions.configured = (id) => (id === 'steam:' + steamId ? true : undefined)
+  ctx.subscriptions.publish = async (notice) => {
+    sent.push(notice)
+    return { ok: true, receipts: [] }
+  }
+  player.gameextrainfo = 'A'
+  await on.tick()
+  await on.tick()
+  assert.equal(sent.length, 1)
+  assert.ok((await rows()).every((r) => r.game === 'A'))
+  player.gameextrainfo = 'B'
+  await on.tick()
+  assert.equal(sent.length, 2)
+  assert.ok((await rows()).every((r) => r.game === 'B'))
 })

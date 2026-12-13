@@ -60,16 +60,16 @@ importers:
     devDependencies:
       '@minatojs/driver-memory':
         specifier: ^4.0.0
-        version: 4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))
+        version: 4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
       cordis:
-        specifier: 4.0.0-rc.3
-        version: 4.0.0-rc.3
+        specifier: 4.0.0-rc.15
+        version: 4.0.0-rc.15
       minato:
         specifier: 4.0.1
-        version: 4.0.1(cordis@4.0.0-rc.3)
+        version: 4.0.1(cordis@4.0.0-rc.15)
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
@@ -180,16 +180,16 @@ importers:
     devDependencies:
       '@minatojs/driver-memory':
         specifier: ^4.0.0
-        version: 4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))
+        version: 4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
       cordis:
-        specifier: 4.0.0-rc.3
-        version: 4.0.0-rc.3
+        specifier: 4.0.0-rc.15
+        version: 4.0.0-rc.15
       minato:
         specifier: 4.0.1
-        version: 4.0.1(cordis@4.0.0-rc.3)
+        version: 4.0.1(cordis@4.0.0-rc.15)
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
@@ -198,25 +198,16 @@ importers:
     devDependencies:
       '@minatojs/driver-memory':
         specifier: ^4.0.0
-        version: 4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))
+        version: 4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.8
       cordis:
-        specifier: 4.0.0-rc.3
-        version: 4.0.0-rc.3
+        specifier: 4.0.0-rc.15
+        version: 4.0.0-rc.15
       minato:
         specifier: 4.0.1
-        version: 4.0.1(cordis@4.0.0-rc.3)
-      typescript:
-        specifier: ^5.6.3
-        version: 5.9.3
-
-  data/modules/subscription-router:
-    devDependencies:
-      '@types/node':
-        specifier: ^22.20.5
-        version: 22.20.8
+        version: 4.0.1(cordis@4.0.0-rc.15)
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
@@ -430,16 +421,22 @@ packages:
   '@types/react@19.3.3':
     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
 
-  cordis@4.0.0-rc.3:
-    resolution: {integrity: sha512-cxqkwzQrc8RU0rWzXi/kA1q3c4KkZ0avWHCjnTDpW/XBb75tog5JMvjUYluc74NvwG+TsTxc9CWgdrrqcOzVug==}
+  cordis@4.0.0-rc.15:
+    resolution: {integrity: sha512-D7pza5IUWDdwk5lPwCOm+xnd5HfDEDEfY8d58ap/bEG2+/FjeuvSa4+3yrLMPo3sJADGkNrEHvgq0sfsN/dnqg==}
     hasBin: true
     peerDependencies:
-      '@cordisjs/plugin-include': ^1.0.2
-      '@cordisjs/plugin-loader': ^1.0.0-rc.2
+      '@cordisjs/fs': ^2.0.0-rc.2
+      '@cordisjs/fs-node': ^1.0.0-rc.0
+      '@cordisjs/include': ^2.0.0-rc.2
+      '@cordisjs/spec': ^1.0.0-rc.0
     peerDependenciesMeta:
-      '@cordisjs/plugin-include':
+      '@cordisjs/fs':
         optional: true
-      '@cordisjs/plugin-loader':
+      '@cordisjs/fs-node':
+        optional: true
+      '@cordisjs/include':
+        optional: true
+      '@cordisjs/spec':
         optional: true
 
   cosmokit@1.8.1:
@@ -557,11 +554,11 @@ snapshots:
   '@esbuild/win32-x64@0.28.2':
     optional: true
 
-  '@minatojs/driver-memory@4.0.0(cordis@4.0.0-rc.3)(minato@4.0.1(cordis@4.0.0-rc.3))':
+  '@minatojs/driver-memory@4.0.0(cordis@4.0.0-rc.15)(minato@4.0.1(cordis@4.0.0-rc.15))':
     dependencies:
-      cordis: 4.0.0-rc.3
+      cordis: 4.0.0-rc.15
       cosmokit: 1.8.1
-      minato: 4.0.1(cordis@4.0.0-rc.3)
+      minato: 4.0.1(cordis@4.0.0-rc.15)
       schemastery: 3.18.0
 
   '@standard-schema/spec@1.1.0': {}
@@ -574,7 +571,7 @@ snapshots:
     dependencies:
       csstype: 3.2.4
 
-  cordis@4.0.0-rc.3:
+  cordis@4.0.0-rc.15:
     dependencies:
       '@standard-schema/spec': 1.1.0
       cosmokit: 1.8.1
@@ -616,9 +613,9 @@ snapshots:
 
   json5@2.2.3: {}
 
-  minato@4.0.1(cordis@4.0.0-rc.3):
+  minato@4.0.1(cordis@4.0.0-rc.15):
     dependencies:
-      cordis: 4.0.0-rc.3
+      cordis: 4.0.0-rc.15
       cosmokit: 1.8.1
 
   schemastery@3.18.0:

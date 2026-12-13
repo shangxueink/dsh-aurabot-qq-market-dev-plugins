@@ -158,13 +158,5 @@
       "sha256": "756dd90476c50849dc70b8271a5a0d37fd49e3c3c5be4227589372aabfe30d78",
       "size": 12449
     }
-  },
-  "@aurabot-plugin/subscription-router": {
-    "version": "1.0.0",
-    "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-subscription-router-v1.0.0/aurabot-plugin-subscription-router-v1.0.0.zip",
-      "sha256": "db953d95a896f4df7017bb2523d62af43e73099cb833f6c8bf9c84edb78ca608",
-      "size": 4417
-    }
   }
 }

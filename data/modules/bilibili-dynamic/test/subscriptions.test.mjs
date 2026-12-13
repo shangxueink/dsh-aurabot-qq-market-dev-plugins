@@ -43,6 +43,20 @@ async function fixture(t) {
   }
   let builder
   const ctx = {
+    subscriptions: {
+      register(s) {
+        this.source = s
+      },
+      configured() {
+        return undefined
+      },
+      async publish({ feature, source, content }) {
+        const entry = (await this.source.features(feature)).find((f) => f.id === feature)
+        assert.ok(entry?.origins.some((t) => t.id === source.id && t.selfId === source.selfId))
+        const ids = await bot.sendMessage(source.id, content)
+        return { ok: !!ids.length, receipts: [{ target: source, ids }] }
+      },
+    },
     instanceId: 'test',
     database: await database(t),
     dataDir: () => dir,
@@ -76,9 +90,7 @@ async function fixture(t) {
     where.session.authority = Math.max(4, authority)
     const tools = builder(where)
     where.session.authority = authority
-    return tools
-      .find((b) => b.name === 'bili_dynamic_' + op)
-      .execute({ messageId: 'in1', ...args })
+    return tools.find((b) => b.name === 'bili_dynamic_' + op).execute({ messageId: 'in1', ...args })
   }
   const push = (patch = {}) =>
     on['bilibili/feed-update']({
@@ -229,4 +241,65 @@ test('数据库逐群存储，旧版订阅仅迁移一次，退订重载后不�
   assert.deepEqual(await list(), [])
   assert.equal(readFileSync(path, 'utf8'), old)
   assert.match((await run('list', 4, '100')).message, /没有/)
+})
+
+test('按 UID 分开来源，同一作者的文字、图片和专栏只使用这一条来源', async (t) => {
+  const { ctx, run, push, deliveries } = await fixture(t)
+  const list = () => ctx.subscriptions.source.features()
+  assert.deepEqual(list(), [])
+  await run('subscribe', 4, '100', { uid })
+  await run('subscribe', 4, '200', { uid: '56789' }, '订阅 UID 56789')
+  assert.deepEqual(
+    list().map((f) => [f.id, f.origins.map((t) => t.id)]),
+    [
+      ['up:123456', ['100']],
+      ['up:56789', ['200']],
+    ],
+  )
+  const keys = []
+  const publish = ctx.subscriptions.publish.bind(ctx.subscriptions)
+  ctx.subscriptions.publish = (n) => {
+    keys.push(n.feature)
+    return publish(n)
+  }
+  for (const kind of ['DRAW', 'WORD', 'ARTICLE'])
+    await push({ dynamicId: kind, type: 'DYNAMIC_TYPE_' + kind })
+  await push({ dynamicId: 'other', authorUid: '56789', authorName: '第二位' })
+  assert.deepEqual(keys, ['up:123456', 'up:123456', 'up:123456', 'up:56789'])
+  assert.deepEqual(
+    deliveries.map((d) => d.group),
+    ['100', '100', '100', '200'],
+  )
+  assert.deepEqual(
+    list().map((f) => f.name),
+    ['测试作者', '第二位'],
+  )
+  await run('unsubscribe', 4, '100', { uid })
+  assert.deepEqual(
+    list().map((f) => f.id),
+    ['up:56789'],
+  )
+})
+
+test('同一个 UP 主自定义投递后，每个实际接收群保留各自引用回执', async (t) => {
+  const { ctx, run, push, quote } = await fixture(t)
+  await run('subscribe', 4, '100', { uid })
+  await run('subscribe', 4, '200', { uid })
+  const [entry] = ctx.subscriptions.source.features()
+  assert.equal(entry.origins.length, 2)
+  let sent = false
+  ctx.subscriptions.configured = () => true
+  ctx.subscriptions.publish = async () => {
+    const receipts = sent ? [] : entry.origins.map((target) => ({ target, ids: ['r' + target.id] }))
+    sent = true
+    return { ok: true, receipts }
+  }
+  await push()
+  assert.match(quote('r200', '200').text, /UID 123456/)
+  assert.equal(quote('r200', '100'), undefined)
+  assert.equal((await run('unsubscribe', 4, '200', {}, '取消', 'r200')).ok, true)
+  assert.deepEqual(
+    ctx.subscriptions.source.features()[0].origins.map((t) => t.id),
+    ['100'],
+  )
 })

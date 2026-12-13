@@ -4,7 +4,7 @@ import test from 'node:test'
 
 const modules = new URL('../data/modules/', import.meta.url)
 const resident = new Set(['web-search', 'autolike', 'emoji-react'])
-const withoutTools = new Set(['subscription-router', 'webqq', 'database-jsonl', 'new-year-themes', 'model-switch'])
+const withoutTools = new Set(['webqq', 'database-jsonl', 'new-year-themes', 'model-switch'])
 
 test('社区模块为每种工具选择加载方式，概览中不复制参数表', async () => {
   const names = new Set()

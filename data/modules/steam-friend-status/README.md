@@ -1,5 +1,7 @@
 # Steam 好友状态订阅
 
+在群里订阅后，打开内置「订阅推送中心」并刷新，按Steam 玩家单独调整接收范围。可以按昵称、账号或目标群筛选。默认只投递到订阅该Steam 玩家的会话。修改连线、暂停或恢复默认只影响选中的来源。请同步更新主框架，旧版按事件类型配置的连线不再沿用。关闭中心后停止推送。
+
 从 [steam-friend-status-fork](https://github.com/koishi-shangxue-plugins/koishi-shangxue-apps/tree/main/plugins/steam-friend-status-fork) 迁移到 AuraBot V2，沿用 [koishi-plugin-steam-friend-status](https://github.com/MomoiAiri/Koishi-Plugin-Steam-Friend-Status) 的游戏状态播报思路。可以按群订阅玩家开始游戏、切换游戏和结束游戏的消息。订阅只记录公开状态，不会发送 Steam 好友申请。
 
 ## 初次使用
@@ -19,7 +21,7 @@
 | 看看本群 Steam 好友都在玩什么 | 查询本群已订阅玩家的实时状态 |
 | 取消本群对 Steam 好友码 123456 的订阅 | 仅删除本群对该玩家的订阅 |
 
-插件只提供一个模型工具 `steam_subscription`，支持 `subscribe`、`unsubscribe`、`list` 和 `status`。不注册聊天指令，也没有手填群名单。模型须传入本轮用户消息 ID，订阅和退订时原样传入玩家标识。权限 4 可管理和查询本群，主人（权限 5）可在群里明确指定同平台同机器人的其他获准群。群 ID 不确定时可由主人在目标群使用 `inspect` 查看。私聊不提供工具，也不会收到播报。
+插件只提供一个模型工具 `steam_subscription`，支持 `subscribe`、`unsubscribe`、`list` 和 `status`。不注册聊天指令，也没有手填群名单。模型须传入本轮用户消息 ID，订阅和退订时原样传入玩家标识。权限 4 可管理和查询本群，主人（权限 5）可在群里明确指定同平台同机器人的其他获准群。群 ID 不确定时可由主人在目标群使用 `inspect` 查看。私聊不提供订阅工具。管理员可以在画布中将某个玩家的播报连到白名单内的私聊。
 
 ## 播报与网络
 

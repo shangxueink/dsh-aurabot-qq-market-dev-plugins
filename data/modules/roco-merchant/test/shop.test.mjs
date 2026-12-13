@@ -46,6 +46,18 @@ async function fixture(t) {
     },
   }
   const ctx = {
+    subscriptions: {
+      register(s) {
+        this.source = s
+      },
+      configured() {
+        return undefined
+      },
+      async publish({ feature, source, content }) {
+        assert.ok(this.source.features.some((f) => f.id === feature))
+        return (await ctx.broadcastTo([source], content))[0]
+      },
+    },
     database: await database(t),
     instanceId: 'a',
     broadcastTo: async ([target], parts) => {
@@ -78,7 +90,11 @@ async function fixture(t) {
   })
   const run = (op, level = 4, groupIds, text, mid = '1') => {
     const where = turn(level, text)
-    if (level < 4) assert.deepEqual(on.tools(where).map(t => t.name), ['roco_merchant_current'])
+    if (level < 4)
+      assert.deepEqual(
+        on.tools(where).map((t) => t.name),
+        ['roco_merchant_current'],
+      )
     if (op !== 'current') where.session.authority = Math.max(4, level)
     const tool = on.tools(where).find((t) => t.name === 'roco_merchant_' + op)
     where.session.authority = level
@@ -205,4 +221,24 @@ test('自定义播报分钟仅补发未成功的群，时间列表清空后不�
   apply(ctx)
   await goto('12:05')
   assert.equal(sent.length, 2)
+})
+
+test('画布独立连接后无须先在群里订阅，暂停时不再拉取', async (t) => {
+  const { ctx, goto, calls, sent } = await fixture(t)
+  const events = []
+  ctx.subscriptions.configured = (f) => f === 'shop'
+  ctx.subscriptions.publish = async (n) => {
+    events.push(n)
+    return { ok: true, receipts: [] }
+  }
+  await goto('08:05')
+  await goto('08:06')
+  assert.equal(events.length, 1)
+  assert.equal(events[0].feature, 'shop')
+  assert.equal(events[0].source, undefined)
+  assert.equal(sent.length, 0)
+  const before = calls.length
+  ctx.subscriptions.configured = () => false
+  await goto('12:05')
+  assert.equal(calls.length, before)
 })

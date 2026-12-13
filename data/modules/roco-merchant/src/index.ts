@@ -24,9 +24,9 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
     : '查询洛克王国远行商人当前商品、价格与限购。'
 
 export const name = '洛克王国购买订阅插件'
-export const inject = ['database', 'http']
+export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '只播报远行商人的在售商品。默认没有订阅群。权限等级 ≥ 4可在群里说「订阅本群的洛克王国远行商人播报」，也可查询或取消。主人可明确指定其他获准群，群 ID 可用 inspect 查看。'
+  '在内置「订阅推送中心」连接远行商人和接收目标即可开始推送，无需先在群聊订阅。只播报远行商人的在售商品。默认没有订阅群。权限等级 ≥ 4可在群里说「订阅本群的洛克王国远行商人播报」，也可查询或取消。主人可明确指定其他获准群，群 ID 可用 inspect 查看。'
 export const config = Schema.object({
   preferredSource: Schema.union([
     Schema.const('arkmeng').description('洛克万事屋'),
@@ -76,6 +76,20 @@ export function apply(ctx: Ctx) {
     { primary: 'id' },
   )
   const scope = ctx.instanceId
+  const router = ctx.subscriptions!
+  router.register({
+    name: '洛克王国',
+    features: [{ id: 'shop', name: '远行商人', description: '商店刷新后发布本轮在售商品' }],
+    origins: async () =>
+      (await db.get(table, { scope })).map((g) => ({
+        platform: g.platform,
+        botId: g.botId,
+        selfId: g.selfId,
+        type: 'group' as const,
+        id: g.groupId,
+      })),
+  })
+  let published = ''
   const shop = createShop(ctx)
   let chain = Promise.resolve()
   let stopped = false
@@ -126,6 +140,20 @@ export function apply(ctx: Ctx) {
     )
     if (!active() || !due.length) return
     const scheduled = Math.floor(now / 60000) * 60000 - (round.minute - Math.max(...due)) * 60000
+    const configured = router.configured('shop')
+    if (configured !== undefined) {
+      if (!configured || published === round.key) return
+      const result = await shop()
+      if (!active() || result.key !== round.key || clock(Date.now()).key !== round.key) return
+      const delivery = await router.publish({
+        feature: 'shop',
+        key: 'shop:' + round.key,
+        content: [h.text(result.text)],
+        expiresAt: scheduled + 600000,
+      })
+      if (delivery.ok) published = round.key
+      return
+    }
     const groups = (await db.get(table, { scope })).filter(
       (g) => g.lastRound !== round.key && g.since < scheduled + 60000 && allowed(g),
     )
@@ -152,14 +180,13 @@ export function apply(ctx: Ctx) {
             id: row.groupId,
           }
           const content = [h.text(result.text)]
-          const receipt = ctx.subscriptions
-            ? await ctx.subscriptions.publish({
-                source: target,
-                content,
-                key: 'shop:' + round.key,
-                expiresAt: scheduled + 600000,
-              })
-            : (await ctx.broadcastTo([target], content))[0]
+          const receipt = await router.publish({
+            feature: 'shop',
+            source: { ...target, selfId: row.selfId },
+            content,
+            key: 'shop:' + round.key,
+            expiresAt: scheduled + 600000,
+          })
           if (!receipt?.ok) throw Error('未收到回执')
           await db.set(table, { id: row.id }, { lastRound: round.key })
         } catch {

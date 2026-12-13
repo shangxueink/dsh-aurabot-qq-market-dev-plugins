@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/bilibili-dynamic",
-  "version": "1.0.2",
+  "version": "1.0.4",
   "description": "按群订阅哔哩哔哩博主的文字和图片动态，支持引用推送取消订阅。",
   "type": "module",
   "private": true,
@@ -15,14 +15,15 @@
       "filesystem",
       "plugin-config"
     ],
-    "minPluginVersion": "2.0.0-beta.30",
+    "minPluginVersion": "2.0.0-beta.34",
     "api": 3,
     "platforms": [
       "*"
     ],
     "requires": [
       "bilibili",
-      "database"
+      "database",
+      "subscriptions"
     ],
     "reloadOnConfig": true
   },
@@ -36,6 +37,6 @@
     "@types/node": "^22.20.5",
     "typescript": "^5.6.3",
     "minato": "4.0.1",
-    "cordis": "4.0.0-rc.3"
+    "cordis": "4.0.0-rc.15"
   }
 }

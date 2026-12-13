@@ -6,6 +6,7 @@ import {
   type ToolContext,
   type ToolSpec,
   type Target,
+  type SubscriptionSubject,
 } from 'aurabot'
 import { openStore, room, sameAuthor, type Update } from './store.js'
 
@@ -13,9 +14,9 @@ export const toolNames = ['bili_dynamic_subscribe', 'bili_dynamic_list', 'bili_d
 export const toolSummary = '查看、添加或取消群内 B 站图文动态订阅，可能同步关注或取关。'
 
 export const name = '哔哩哔哩动态订阅'
-export const inject = ['bilibili', 'database']
+export const inject = ['bilibili', 'database', 'subscriptions']
 export const usage =
-  '默认不向任何群推送，订阅名单由模型工具写入数据库。先在服务「哔哩哔哩账号」扫码登录。群里说「订阅 UID 123456 的动态」即可推送新图文，引用推送说「以后别推他的动态了」可取消。权限 4 可管理本群，主人可以指定同一机器人的其他获准群。首次订阅会自动关注，最后一群退订时只撤销插件新增的关注。'
+  '在内置「订阅推送中心」按 UP 主调整接收范围。同一 UP 主的文字、图片和专栏共用连线，不影响其他 UP 主。默认不向任何群推送，订阅名单由模型工具写入数据库。先在服务「哔哩哔哩账号」扫码登录。群里说「订阅 UID 123456 的动态」即可推送新图文，引用推送说「以后别推他的动态了」可取消。权限 4 可管理本群，主人可以指定同一机器人的其他获准群。首次订阅会自动关注，最后一群退订时只撤销插件新增的关注。'
 export const config = Schema.object({
   accountUid: Schema.string()
     .default('')
@@ -43,6 +44,39 @@ function receiptIds(value: unknown): string[] {
 export async function apply(ctx: Ctx) {
   const service = ctx.require<Service>('bilibili')
   const store = await openStore(ctx)
+  const router = ctx.subscriptions!
+  const authorId = (uid: string) => 'up:' + uid
+  router.register({
+    name: '哔哩哔哩动态',
+    emptyHint: '先在群里说「订阅 B 站 UID 123456 的动态」，再刷新查看 UP 主。',
+    features(id) {
+      const names = new Map<string, string>()
+      if (!id) {
+        for (const s of store.state.sent) if (s.author) names.set(s.uid, s.author)
+        for (const { item } of store.state.pending)
+          if (item.authorName) names.set(item.authorUid, item.authorName)
+      }
+      const entries = new Map<string, SubscriptionSubject>()
+      for (const r of store.state.routes) {
+        const feature = authorId(r.uid)
+        if (id && id !== feature) continue
+        if (!entries.has(feature))
+          entries.set(feature, {
+            id: feature,
+            name: names.get(r.uid) || 'UP 主 ' + r.uid,
+            identity: 'UID ' + r.uid,
+            description: '文字、图片和专栏动态',
+            origins: [],
+          })
+        entries.get(feature)!.origins.push({
+          ...r.target,
+          selfId: r.selfId,
+          binding: r.account + ':' + r.since,
+        })
+      }
+      return [...entries.values()]
+    },
+  })
   const monitors = new Map<string, () => void>()
   let stopped = false
   const active = () => !stopped && ctx.root.config.enabled && !ctx.root.config.debug
@@ -106,8 +140,13 @@ export async function apply(ctx: Ctx) {
         continue
       }
       if (job.retryAt && Date.now() < job.retryAt) continue
-      const bot = allowed(r.target, r.selfId)
-      if (!bot) continue
+      const feature = authorId(item.authorUid)
+      const configured = router.configured(feature)
+      if (configured === false) {
+        await store.commit({ pending: rest })
+        continue
+      }
+      if (configured === undefined && !allowed(r.target, r.selfId)) continue
       const body = [
         item.authorName + ' 发布了动态',
         item.text,
@@ -116,54 +155,49 @@ export async function apply(ctx: Ctx) {
         .filter(Boolean)
         .join('\n')
       const parts = [h.text(body), ...item.images.map((url) => h.image(url))]
-      let receipt
+      const sent = [...store.state.sent]
+      const record = (destination: string, ids: string[], account: string) => {
+        if (sent.some((s) => s.key === destination && s.dynamicId === item.dynamicId)) return
+        sent.push({
+          key: destination,
+          ids,
+          at: Date.now(),
+          uid: item.authorUid,
+          author: item.authorName,
+          dynamicId: item.dynamicId,
+          account,
+        })
+      }
       try {
-        if (ctx.subscriptions) {
-          const result = await ctx.subscriptions.publish({
-            source: r.target,
-            content: parts,
-            key: item.accountUid + ':' + item.dynamicId,
-            expiresAt: job.at + 86400000,
-          })
-          if (!result.ok) throw Error('平台未确认')
-          receipt =
-            result.receipts.find(
-              (d) =>
-                d.target.platform === r.target.platform &&
-                d.target.botId === r.target.botId &&
-                d.target.type === r.target.type &&
-                d.target.id === r.target.id,
-            )?.ids ?? []
-        } else {
-          receipt = await bot.sendMessage(r.target.id, parts)
-          if (!ctx.text.sent(receipt)) throw Error('平台未确认')
+        const result = await router.publish({
+          feature,
+          source: { ...r.target, selfId: r.selfId },
+          content: parts,
+          key: item.dynamicId,
+          expiresAt: job.at + 86400000,
+        })
+        for (const { target, ids } of result.receipts) {
+          const destination = room(target, target.selfId)
+          const binding = store.state.routes.find(
+            (row) => row.uid === item.authorUid && room(row.target, row.selfId) === destination,
+          )
+          record(destination, receiptIds(ids), binding?.account ?? item.accountUid)
         }
+        if (!result.ok) throw Error('平台未确认')
       } catch {
         const attempts = job.attempts + 1
         ctx.logger.warn(
           '动态 ' + item.dynamicId + ' 推送未确认，' + (attempts < 3 ? '稍后重试' : '已停止重试'),
         )
         await store.commit({
+          sent,
           pending:
             attempts < 3 ? [...rest, { ...job, attempts, retryAt: Date.now() + 60000 }] : rest,
         })
         continue
       }
-      await store.commit({
-        pending: rest,
-        sent: [
-          ...store.state.sent,
-          {
-            key,
-            ids: receiptIds(receipt),
-            at: Date.now(),
-            uid: item.authorUid,
-            author: item.authorName,
-            dynamicId: item.dynamicId,
-            account: item.accountUid,
-          },
-        ],
-      })
+      record(key, [], item.accountUid)
+      await store.commit({ pending: rest, sent })
     }
   }
   ctx.on('bilibili/feed-update', (item: Update) => {
