@@ -61,6 +61,7 @@ function deliveryIds(receipt: unknown, sent: (receipt: unknown) => boolean): str
 }
 
 interface JournalData {
+  loginNotices?: Record<string, number>
   interests?: string[]
   account?: { platform: string; selfId: string }
   migrated?: boolean

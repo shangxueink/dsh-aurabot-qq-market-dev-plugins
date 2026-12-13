@@ -222,5 +222,99 @@ export function sharing(
     if (!(await send(target, item, account.selfId))) return '已向该群分享过或已达分享上限。'
     return '已向群 ' + target.id + ' 发送《' + item.title + '》。'
   }
-  return { offer, decide, previewShare }
+  function noticeOwner() {
+    const bot = onlineBot()
+    if (
+      !bot ||
+      !active() ||
+      ctx.root.config.debug ||
+      ctx.config.notifyOwner === false ||
+      !bot.supports('text', 'private')
+    )
+      return
+    for (const row of ctx.root.config.owners || []) {
+      if (row.platform !== bot.platform || !matches(bot, row) || row.role === 4) continue
+      const id = String(row.userId || '')
+      if (!id || id.includes('*') || id === bot.selfId) continue
+      const level = ctx.services
+        .get('identity-directory')
+        ?.level({ kind: 'user', platform: bot.platform, botId: bot.id, id })
+      if (level !== undefined && level !== 5) continue
+      const access = ctx.accessOf({ bot, authority: 5, type: 'private', channelId: id, userId: id })
+      if (access === 'owner') return { bot, id }
+    }
+  }
+  async function requestHelp(
+    site: string,
+    reason: 'login' | 'verify' | 'restricted',
+    stillWaiting = () => true,
+  ) {
+    const target = noticeOwner()
+    if (!target) return
+    const notices = (journal.data.loginNotices ??= {})
+    if (Date.now() - (notices[site] || 0) < 86400000) return
+    const task =
+      reason === 'login'
+        ? '请主人到平台账号管理打开远程窗口登录'
+        : reason === 'verify'
+          ? '请主人到 WebUI 的平台账号管理接管原页面，亲自完成验证'
+          : '当前网络访问受限，说明已暂停，稍后再试，不要求扫码'
+    const fallback =
+      reason === 'restricted'
+        ? '主人，我刷' + site + '时遇到网络限制了，我先歇会儿，晚点再试。'
+        : '主人，我刚想刷' +
+          site +
+          '，' +
+          (reason === 'verify'
+            ? '遇到了安全验证。能帮我在「平台账号管理」点一下「继续验证」吗？'
+            : '需要登录。能帮我在「平台账号管理」里打开远程窗口登录一下吗？')
+    let text = fallback
+    try {
+      const draft = await ctx.think(
+        target.bot,
+        {
+          type: 'private',
+          id: target.id,
+        },
+        '你刚刚在网上冲浪，' +
+          site +
+          ' 暂时无法继续。' +
+          task +
+          '。用当前人格私聊主人一句话，点明平台，不添加链接，不索取密码、验证码或 Cookie，不声称已发图片。只返回纯文本。',
+        { key: 'surf-account-help', title: '冲浪登录提醒', noTools: true, timeoutMs: 30000 },
+      )
+      const message = ctx.text.clean(draft, '冲浪登录提醒').trim()
+      if (
+        message.includes(site) &&
+        message.length <= 160 &&
+        !/https?:|www\.|[<>]|密码|验证码|cookie|短信|\d{5}/i.test(message)
+      )
+        text = message
+    } catch {}
+    if (!stillWaiting()) return
+    const fresh = noticeOwner()
+    if (!fresh || fresh.id !== target.id || fresh.bot.id !== target.bot.id) return
+    const receipt = await fresh.bot.sendPrivateMessage(fresh.id, h.text(text))
+    if (ctx.text.sent(receipt)) {
+      notices[site] = Date.now()
+      journal.save()
+      const room: Target = {
+        platform: fresh.bot.platform,
+        botId: fresh.bot.id,
+        type: 'private',
+        id: fresh.id,
+      }
+      const persona = ctx.get<PersonaService>('persona')?.current(room)
+      const timeline = ctx.get<RoomTimeline>('room-timeline')
+      if (persona && timeline?.enabled()) {
+        await timeline.record(room, fresh.bot.selfId, persona.id, {
+          role: 'assistant',
+          speaker: persona.name,
+          text,
+          at: Date.now(),
+        })
+      }
+    }
+  }
+  return { offer, decide, previewShare, requestHelp }
 }

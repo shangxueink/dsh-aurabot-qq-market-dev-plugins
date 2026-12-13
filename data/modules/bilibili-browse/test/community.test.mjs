@@ -1,3 +1,4 @@
+import { accountService } from './account-service.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
@@ -364,9 +365,11 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
   )
 })
 
-test('每轮只开一个订阅，两个浏览器站点按来源保留链接，未订阅不消耗额度', async () => {
+test('每轮只开一个订阅，四个浏览器站点按来源保留链接，未订阅不消耗额度', async () => {
   for (const [site, href] of [
     ['小黑盒', 'https://www.xiaoheihe.cn/app/bbs/link/abcd'],
+    ['抖音', 'https://www.douyin.com/video/123456'],
+    ['小红书', 'https://www.xiaohongshu.com/explore/abcdabcdabcdabcdabcdabcd'],
     ['红果短剧', 'https://hongguoduanju.com/player/1234'],
   ]) {
     const state = journal()
@@ -374,6 +377,7 @@ test('每轮只开一个订阅，两个浏览器站点按来源保留链接，�
       closed = 0,
       offered = 0
     const ctx = {
+      scope: { isActive: true },
       config: { subscriptions: [], perRun: 3, maxRunsPerDay: 3 },
       bots: [{}],
       text: { isSilence: (s) => s === '[SILENT]', clean: (s) => s },
@@ -385,20 +389,27 @@ test('每轮只开一个订阅，两个浏览器站点按来源保留链接，�
             newPage: async () => ({
               goto: async (url) => assert.equal(new URL(url).origin, new URL(href).origin),
               waitForSelector: async () => {},
-              evaluate: async () => [
-                { title: '假地址', href: 'https://malformed.test/app/bbs/link/1234' },
-                {
-                  title: '新游戏',
-                  desc: '今日发布',
-                  href:
-                    site === '红果短剧' ? 'https://hongguoduanju.com/detail?series_id=1234' : href,
-                },
-                {
-                  title: '另一张卡片',
-                  href:
-                    site === '红果短剧' ? 'https://hongguoduanju.com/detail?series_id=1234' : href,
-                },
-              ],
+              evaluate: async (script) =>
+                script.includes('video.play')
+                  ? { desc: '正文', comments: ['评论'], played: true, images: [] }
+                  : [
+                      { title: '假地址', href: 'https://malformed.test/app/bbs/link/1234' },
+                      {
+                        title: '新游戏',
+                        desc: '今日发布',
+                        href:
+                          site === '红果短剧'
+                            ? 'https://hongguoduanju.com/detail?series_id=1234'
+                            : href,
+                      },
+                      {
+                        title: '另一张卡片',
+                        href:
+                          site === '红果短剧'
+                            ? 'https://hongguoduanju.com/detail?series_id=1234'
+                            : href,
+                      },
+                    ],
             }),
             close: async () => {
               closed++
@@ -407,6 +418,7 @@ test('每轮只开一个订阅，两个浏览器站点按来源保留链接，�
         },
       },
     }
+    ctx.platformAccounts = accountService(ctx)
     const account = {
       profile: 'abc',
       interests: () => [],
@@ -431,6 +443,7 @@ test('每轮只开一个订阅，两个浏览器站点按来源保留链接，�
     const result = await task.run(true)
     assert.equal(result.count, 1)
     assert.equal(result.items[0].url, href)
+    assert.deepEqual(result.items[0].comments, ['评论'])
     assert.equal(launches, 1)
     assert.equal(closed, 1)
     assert.equal(offered, site === '小黑盒' ? 0 : 1)
@@ -506,7 +519,7 @@ test('每次只选一个收件人，按群印象加权，尊重开关、白名�
 })
 
 test('默认只开启 B 站，每轮在去重的有效订阅中取一个', (t) => {
-  assert.deepEqual(subscriptions, ['B站', '小黑盒', '红果短剧'])
+  assert.deepEqual(subscriptions, ['B站', '抖音', '小红书', '小黑盒', '红果短剧'])
   assert.equal(pickSite(), 'B站')
   assert.equal(pickSite(['无效']), undefined)
   const roll = t.mock.method(Math, 'random', () => 0)

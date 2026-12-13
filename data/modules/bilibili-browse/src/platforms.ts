@@ -1,6 +1,11 @@
 export const sites = {
-  小黑盒: ['https://www.xiaoheihe.cn/app/bbs/home', /^\/(?:app\/)?bbs\/link\/[\w-]+/],
-  红果短剧: ['https://hongguoduanju.com/rank/hot-drama', /^\/player\/[\w-]+/],
+  抖音: ['https://www.douyin.com/', /^\/video\/\d+$/],
+  小红书: [
+    'https://www.xiaohongshu.com/explore',
+    /^\/(?:explore|discovery\/item)\/[a-f0-9]{16,}$/i,
+  ],
+  小黑盒: ['https://www.xiaoheihe.cn/app/bbs/home', /^\/(?:app\/)?bbs\/link\/[\w-]+$/],
+  红果短剧: ['https://hongguoduanju.com/rank/hot-drama', /^\/player\/[\w-]+$/],
 } as const
 
 export type Site = keyof typeof sites

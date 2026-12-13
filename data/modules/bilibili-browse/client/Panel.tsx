@@ -53,6 +53,7 @@ type Robot = Account & { key: string; id: string; card: { id: string; name: stri
 type Options = {
   accounts: Account[]
   robots: Robot[]
+  accountsEnabled?: boolean
   uids: string[]
   selected: string
   legacyActive: boolean
@@ -92,7 +93,7 @@ export default function Panel({
   const account = options.accounts.find((a) => identity(a) === history) || robot
   const card = robot?.card
   const uid = cfg.accountUid || (options.uids.length === 1 ? options.uids[0] : '')
-  const open = () => go('ext:bilibili')
+  const open = () => go('ext:platform-accounts')
   const ready =
     !!robot &&
     key === options.selected &&
@@ -144,7 +145,7 @@ export default function Panel({
         site,
         ...body,
       })
-      if (result.opened) toast('请在宿主机完成登录或验证，然后关闭窗口。3 分钟后自动关闭。')
+      if (result.opened) toast('请在「平台账号管理」打开远程窗口。登录成功后自动结束。')
       else if (path === '/preview')
         setPreview((result.items || []).map((v) => ({ title: v.title, url: url(v) })))
       else {
@@ -264,6 +265,7 @@ export default function Panel({
         {uid && !options.uids.includes(uid) && <p>所选哔哩哔哩账号已离线，请重新登录或选择。</p>}
       </ui.Card>
       <ui.Card title="浏览偏好">
+        {options.accountsEnabled === false && <p>浏览其他四个平台前，请先启用「平台账号管理」。</p>}
         <ui.Row label="订阅平台" hint="每轮随机选择一个平台。全部取消后暂停浏览。">
           {checks('subscriptions', sites, ['B站'])}
         </ui.Row>
@@ -289,7 +291,13 @@ export default function Panel({
         {number('perRun', '每轮最多浏览几条', 3, 3, 1)}
         {number('minViews', 'B 站最低播放量', 5000, 1000000000)}
         {number('maxAgeDays', 'B 站最大发布天数（0 表示不限）', 60, 3650)}
-        {toggle('vision', '提取 B 站视频画面', false, '需启用 FFmpeg。其他平台仅读取公开卡片。')}
+        {toggle(
+          'notifyOwner',
+          '登录或验证时私聊主人',
+          true,
+          '仅自动浏览时提醒绑定的主人。不会在群聊中发送验证请求，同一平台 24 小时最多提醒一次。',
+        )}
+        {toggle('vision', '提取视频画面', false, 'B 站需 FFmpeg，其他站点只分析可读取的播放画面。')}
         {cfg.vision && (
           <>
             {number('visionFrames', '每个视频截帧数', 2, 6)}
@@ -320,15 +328,9 @@ export default function Panel({
             options={sites.map((s) => ({ value: s, label: s }))}
             onChange={setSite}
           />
-          {site !== 'B站' && (
-            <ui.Btn
-              small
-              disabled={busy || !ready}
-              onClick={() => act('/preview', { login: true })}
-            >
-              打开登录窗口
-            </ui.Btn>
-          )}
+          <ui.Btn small onClick={open}>
+            平台账号管理
+          </ui.Btn>
           <ui.Btn small disabled={busy || !ready} onClick={() => act('/preview')}>
             试读公开内容
           </ui.Btn>

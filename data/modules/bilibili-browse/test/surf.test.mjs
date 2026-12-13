@@ -1,3 +1,4 @@
+import { accountService } from './account-service.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
@@ -75,18 +76,23 @@ function fixture() {
       launch: async () => ({
         close: async () => {},
         newPage: async () => ({
-          goto: async (url) => words.push(new URL(url).searchParams.get('q')),
+          goto: async (url) => {
+            if (url.includes('?q=')) words.push(new URL(url).searchParams.get('q'))
+          },
           waitForSelector: async () => {},
-          evaluate: async () =>
-            Array.from({ length: 5 }, (_, n) => ({
-              title: '测试卡片' + n,
-              desc: '公开帖子',
-              href: 'https://www.xiaoheihe.cn/app/bbs/link/' + words.length + n,
-            })),
+          evaluate: async (script) =>
+            script.includes('video.play')
+              ? { comments: ['很棒'] }
+              : Array.from({ length: 5 }, (_, n) => ({
+                  title: '测试卡片' + n,
+                  desc: '公开帖子',
+                  href: 'https://www.xiaoheihe.cn/app/bbs/link/' + words.length + n,
+                })),
         }),
       }),
     },
   }
+  ctx.platformAccounts = accountService(ctx)
   services.persona = { current: (t) => ({ id: 'fish', name: '小鱼' }) }
   return { ctx, bot, bots, services, routes, words, sent, prompts }
 }
@@ -291,14 +297,12 @@ test('站点检索会编码关键词，跳转后可恢复，安全限制与验�
     evaluate: async () => {
       if (!tries++)
         throw Error('Execution context was destroyed, most likely because of a navigation.')
-      return {
-        cards: [
-          {
-            title: '猫',
-            href: 'https://www.xiaoheihe.cn/app/bbs/link/1234?tracking=remove',
-          },
-        ],
-      }
+      return [
+        {
+          title: '猫',
+          href: 'https://www.xiaoheihe.cn/app/bbs/link/1234?tracking=remove',
+        },
+      ]
     },
   }
   ctx.puppeteer.launch = async () => ({
@@ -307,9 +311,112 @@ test('站点检索会编码关键词，跳转后可恢复，安全限制与验�
       closed++
     },
   })
-  const [card] = await feed(ctx, '小黑盒', 'test', '猫')
+  const [card] = await feed(ctx, '小黑盒', '猫')
   assert.equal(card.url, 'https://www.xiaoheihe.cn/app/bbs/link/1234')
-  page.evaluate = async () => ({ status: '需要在浏览器完成验证', cards: [] })
-  await assert.rejects(feed(ctx, '红果短剧', 'test'), /完成验证/)
+  page.goto = async () => {
+    throw Error('需要在浏览器完成验证')
+  }
+  await assert.rejects(feed(ctx, '红果短剧'), /完成验证/)
   assert.equal(closed, 2)
+})
+
+test('遇到验证只私聊绑定主人，轮询跳过等待的平台，重复失败与试读不重复通知', async (t) => {
+  const { ctx, routes, sent, bot, prompts } = fixture()
+  let now = at('11:15')
+  t.mock.method(Date, 'now', () => now)
+  ctx.accessOf = () => 'owner'
+  ctx.config.subscriptions = ['抖音']
+  let attempts = 0
+  let blocked = false
+  ctx.platformAccounts.status = () => ({
+    state: blocked ? 'verify' : 'public',
+    retryAt: blocked ? now + 60000 : 0,
+  })
+  ctx.platformAccounts.withPage = async () => {
+    attempts++
+    blocked = true
+    throw Error('需要人工验证')
+  }
+  apply(ctx)
+  await routes.timer()
+  assert.equal(attempts, 1)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0][0], '99')
+  assert.match(prompts.at(-1), /抖音.*人工|抖音.*亲自完成验证/)
+  now = at('16:45')
+  const count = prompts.length
+  await routes.timer()
+  assert.equal(prompts.length, count)
+  assert.equal(attempts, 1)
+  blocked = false
+  await routes.timer()
+  assert.equal(attempts, 2)
+  assert.equal(sent.length, 1)
+  await assert.rejects(routes['/browse']({ robot: robotKey(bot) }), /需要人工验证/)
+  assert.equal(sent.length, 1)
+})
+test('管理员、黑名单、关闭提醒和提醒时离线均不接收登录消息', async (t) => {
+  t.mock.method(Date, 'now', () => at('11:15'))
+  for (const condition of ['admin', 'deny', 'off', 'offline']) {
+    const { ctx, routes, sent, bot } = fixture()
+    ctx.accessOf = () => (condition === 'deny' ? 'blacklisted' : 'owner')
+    if (condition === 'admin') ctx.root.config.owners[0].role = 4
+    ctx.config.notifyOwner = condition !== 'off'
+    ctx.platformAccounts.status = () => ({ state: 'login', retryAt: 0 })
+    ctx.platformAccounts.withPage = async () => {
+      throw Error('需要登录')
+    }
+    const original = ctx.think
+    ctx.think = async (...args) => {
+      if (condition === 'offline' && args[3]?.key === 'surf-account-help') bot.status = 'offline'
+      return original(...args)
+    }
+    apply(ctx)
+    await routes.timer()
+    assert.equal(sent.length, 0, condition)
+  }
+})
+
+test('求助在原任务等待时发出，验证已结束则放弃过时提醒', async (t) => {
+  t.mock.method(Date, 'now', () => at('11:15'))
+  for (const delayed of [false, true]) {
+    const { ctx, routes, sent, bot } = fixture()
+    ctx.accessOf = () => 'owner'
+    ctx.config.pushTo = []
+    const release = Promise.withResolvers()
+    const blocked = Promise.withResolvers()
+    let id
+    let runs = 0
+    const orig = ctx.platformAccounts.withPage
+    ctx.platformAccounts.status = () => ({
+      state: id ? 'verify' : 'public',
+      interactionId: id,
+      pending: id ? 'remote' : null,
+      retryAt: 0,
+    })
+    ctx.platformAccounts.withPage = async (site, read, signal, notify) => {
+      runs++
+      id = 'original'
+      notify('verify')
+      blocked.resolve()
+      await release.promise
+      id = undefined
+      return orig(site, read, signal)
+    }
+    const think = ctx.think
+    ctx.think = async (...args) => {
+      if (args[3]?.key === 'surf-account-help' && delayed) await release.promise
+      return think(...args)
+    }
+    apply(ctx)
+    const job = routes.timer()
+    await blocked.promise
+    await new Promise(setImmediate)
+    assert.equal(sent.length, delayed ? 0 : 1)
+    release.resolve()
+    await job
+    assert.equal(runs, 1)
+    assert.equal((await routes['/state'](bot)).history.length, 3)
+    assert.equal(sent.length, delayed ? 0 : 1)
+  }
 })

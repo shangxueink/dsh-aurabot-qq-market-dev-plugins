@@ -2,7 +2,11 @@ import type { Ctx } from 'aurabot'
 import { Client as PublicClient } from '../../bilibili/src/client.js'
 
 export function biliAccounts(ctx: Ctx) {
-  return ctx.bilibili || ctx.get<NonNullable<Ctx['bilibili']>>('bilibili')
+  return (
+    ctx.platformAccounts?.bilibili() ||
+    ctx.bilibili ||
+    ctx.get<NonNullable<Ctx['bilibili']>>('bilibili')
+  )
 }
 export function selectedUid(ctx: Ctx) {
   const ids = biliAccounts(ctx)?.accounts?.() || []

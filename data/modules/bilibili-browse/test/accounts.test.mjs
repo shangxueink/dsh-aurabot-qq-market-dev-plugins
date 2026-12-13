@@ -1,3 +1,4 @@
+import { accountService } from './account-service.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
@@ -245,6 +246,7 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
       }
     },
   }
+  ctx.platformAccounts = accountService(ctx)
   const service = services['bilibili-browse']
   const s = {
     target: room,
@@ -259,7 +261,7 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
   assert.match(await service.check(s, 'feed', '小黑盒'), /小猫/)
   assert.deepEqual(
     launches.map((l) => l.headless),
-    [false, true],
+    [true, true],
   )
   assert.equal(launches[0].userDataDir, launches[1].userDataDir)
   assert.match(await service.check({ ...s, userId: 'other' }, 'share', '12345'), /先读取/)

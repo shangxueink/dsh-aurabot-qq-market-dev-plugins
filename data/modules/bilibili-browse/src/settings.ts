@@ -19,6 +19,7 @@ export const config = Schema.object({
     .default({})
     .description('按人格设置话题')
     .hidden(),
+  notifyOwner: toggle('登录或验证时私聊主人', true),
   autoBrowse: toggle('自动浏览', true),
 
   perRun: Schema.transform(Schema.natural().max(10), (n) => Math.min(3, Math.max(1, n)))
