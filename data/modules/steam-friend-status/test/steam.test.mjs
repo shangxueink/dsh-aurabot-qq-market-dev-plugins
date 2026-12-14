@@ -186,7 +186,7 @@ test('两群共用一次查询，开始、切换、结束各一次；重载不�
     ['100', '200'],
   )
   assert.ok(
-    sent.every((s) => s.target.type === 'group' && s.parts[0].attrs.content.includes('开始玩 A')),
+    sent.every((s) => s.target.type === 'group' && s.parts[0].attrs.content === '小鱼 开始玩 A 了'),
   )
   on.dispose()
   apply(ctx)
@@ -196,11 +196,11 @@ test('两群共用一次查询，开始、切换、结束各一次；重载不�
   t.mock.timers.tick(120000)
   player.gameextrainfo = 'B'
   await on.tick()
-  assert.match(sent[2].parts[0].attrs.content, /切换到 B.*结束了 A.*2 分钟/)
+  assert.equal(sent[2].parts[0].attrs.content, '小鱼 不玩 A 了，玩了 2分钟，开始玩 B 了')
   delete player.gameextrainfo
   await on.tick()
   await on.tick()
-  assert.match(sent[3].parts[0].attrs.content, /结束了 B/)
+  assert.equal(sent[3].parts[0].attrs.content, '小鱼 不玩 B 了')
   assert.deepEqual(
     sent.map((s) => s.target.id),
     ['100', '200', '200', '200'],
@@ -639,4 +639,109 @@ test('为同一玩家追加群时先询问，拒绝同轮自选和重放，确�
     (await rows()).map((r) => r.groupId),
     ['200'],
   )
+})
+
+test('本人绑定后按接收群的名片渲染文字与图片，改名、整小时和跨小时格式与原插件一致', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const { run, ctx, player, sent, on, rows } = await fixture(t)
+  const db = ctx.database
+  db.extend('user', {
+    platform: 'string', botId: 'string', kind: 'string', id: 'string',
+    nickname: 'string', name: 'string', channelNicknames: 'json',
+  }, { primary: ['platform', 'botId', 'kind', 'id'] })
+  const name = (id, nickname) => ({ type: 'group', channelId: id, nickname })
+  const user = {
+    id: 'u', platform: 'qq', botId: 'b1', kind: 'user', nickname: '主人', name: '平台名',
+    channelNicknames: [name('100', '梦梦'), name('200', '小梦')],
+  }
+  await db.upsert('user', [user, { ...user, botId: 'b2', channelNicknames: [name('100', '其他账号')] }])
+  assert.ok((await run('subscribe', '123456', undefined, 5, '订阅我的 Steam 好友码 123456')).ok)
+  assert.ok((await run('subscribe', '123456', '200', 5, '好友码 123456 订阅到群 200，全部推送', 'all')).ok)
+  assert.ok((await rows()).every((row) => row.memberId === 'u'))
+  const pages = []
+  ctx.puppeteer = {
+    launch: async () => ({
+      newPage: async () => ({
+        setContent: (html) => pages.push(html),
+        screenshot: () => Buffer.from('card'),
+      }),
+      close() {},
+    }),
+  }
+  player.gameextrainfo = 'Slay the Spire 2'
+  await on.tick()
+  assert.equal(sent[0].parts[0].attrs.content, '梦梦 开始玩 Slay the Spire 2 了')
+  assert.equal(sent[1].parts[0].attrs.content, '小梦 开始玩 Slay the Spire 2 了')
+  assert.match(pages[0], />梦梦</)
+  assert.match(pages[1], />小梦</)
+  t.mock.timers.tick(64 * 60000)
+  delete player.gameextrainfo
+  await on.tick()
+  assert.equal(sent[2].parts[0].attrs.content, '梦梦 不玩 Slay the Spire 2 了，玩了 1小时4分钟')
+  await db.set('user', { id: 'u', botId: 'b1' }, { channelNicknames: [name('100', '新名片')] })
+  player.gameextrainfo = 'A'
+  await on.tick()
+  t.mock.timers.tick(60 * 60000)
+  player.gameextrainfo = 'B'
+  await on.tick()
+  assert.equal(sent[6].parts[0].attrs.content, '新名片 不玩 A 了，玩了 1小时，开始玩 B 了')
+  assert.equal(sent[7].parts[0].attrs.content, '小鱼 不玩 A 了，玩了 1小时，开始玩 B 了')
+})
+
+test('代订不会冒用发起人名片，旧订阅可凭真实 @ 补绑，不重置游玩时长', async (t) => {
+  const { run, on, turn, rows, player, sent, ctx } = await fixture(t)
+  ctx.database.extend('user', {
+    id: 'string', platform: 'string', botId: 'string', kind: 'string', channelNicknames: 'json',
+  }, { primary: 'id' })
+  await ctx.database.create('user', {
+    id: 'friend', platform: 'qq', botId: 'b1', kind: 'user',
+    channelNicknames: [{ type: 'group', channelId: '100', nickname: '好朋友' }],
+  })
+  await run('subscribe', '123456', undefined, 4, '帮我订阅 Steam 好友码 123456')
+  player.gameextrainfo = 'A'
+  await on.tick()
+  const [before] = await rows()
+  assert.ok(!before.memberId)
+  assert.equal(sent[0].parts[0].attrs.content, '小鱼 开始玩 A 了')
+  const args = { action: 'subscribe', messageId: 'm', player: '123456', memberId: 'friend' }
+  const where = turn(4, '订阅这位群友的 Steam 好友码 123456')
+  assert.equal((await on.tool(where).execute(args)).ok, false)
+  const source = where.sourceMessage
+  where.sourceMessage = (id) => ({ ...source(id), mentionIds: ['friend'] })
+  assert.ok((await on.tool(where).execute(args)).ok)
+  const [after] = await rows()
+  assert.equal(after.id, before.id)
+  assert.equal(after.started, before.started)
+  assert.equal(after.memberId, 'friend')
+  delete player.gameextrainfo
+  await on.tick()
+  assert.equal(sent[1].parts[0].attrs.content, '好朋友 不玩 A 了')
+})
+
+test('群名片缺失时仅核对目标群的成员，错误账号和私聊回退 Steam 昵称', async (t) => {
+  const { run, ctx, bot, player, sent, on, turn } = await fixture(t)
+  ctx.database.extend('user', {
+    id: 'string', platform: 'string', botId: 'string', kind: 'string', channelNicknames: 'json',
+  }, { primary: 'id' })
+  const calls = []
+  bot.getGuildMember = async (group, member) => {
+    calls.push([group, member])
+    return { user: { id: calls.length === 1 ? 'u' : 'other' }, nick: '群名片' }
+  }
+  assert.ok((await run('subscribe', '123456', undefined, 5, '订阅我的 Steam 123456')).ok)
+  const where = turn(5, '订阅我的 Steam 123456 到我的私聊')
+  assert.ok((await on.tool(where).execute({
+    messageId: 'm', action: 'subscribe', player: '123456', destination: 'private',
+  })).ok)
+  await on.tick()
+  assert.equal(calls.length, 0)
+  player.gameextrainfo = 'A'
+  await on.tick()
+  assert.deepEqual(calls, [['100', 'u']])
+  assert.equal(sent[0].parts[0].attrs.content, '群名片 开始玩 A 了')
+  assert.equal(sent[1].parts[0].attrs.content, '小鱼 开始玩 A 了')
+  delete player.gameextrainfo
+  await on.tick()
+  assert.equal(sent[2].parts[0].attrs.content, '小鱼 不玩 A 了')
+  assert.equal(sent[3].parts[0].attrs.content, '小鱼 不玩 A 了')
 })

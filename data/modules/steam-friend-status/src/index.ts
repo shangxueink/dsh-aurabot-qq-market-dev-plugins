@@ -14,6 +14,7 @@ import {
   Schema,
   type Ctx,
   type ToolContext,
+  type ToolSourceMessage,
   type ToolSpec,
   type Target,
   type SubscriptionSubject,
@@ -29,7 +30,7 @@ export const toolSummary =
 export const name = 'Steam 好友状态订阅'
 export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。说「订阅我的 Steam 好友码 123456」或「绑定 @群友 的 Steam 账号 123456」可按接收群的群名片播报，已有订阅也能补绑。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   SteamApiKey: Schema.string()
     .role('secret')
@@ -58,6 +59,7 @@ type Subscription = Room & {
   id: string
   steamId: string
   requestedBy: string
+  memberId?: string
   steamName: string
   game: string
   gameId: string
@@ -81,15 +83,38 @@ function summary(player: Player) {
   if (!player.visible) return '资料未公开'
   return player.game ? '正在玩 ' + player.game : player.online ? '在线，未显示游戏' : '离线或隐身'
 }
-function change(row: Subscription, p: Player) {
+function change(row: Subscription, p: Player, observedAt: number) {
   const old = row.game
   if (old === p.game && (!old || !p.gameId || !row.gameId || row.gameId === p.gameId)) return
-  const minutes = row.started ? Math.floor((Date.now() - row.started) / 60000) : 0
-  const duration = minutes > 0 ? '（约 ' + minutes + ' 分钟）' : ''
-  if (!old) return '开始玩 ' + p.game
-  if (!p.game) return '结束了 ' + old + duration
-  return '切换到 ' + p.game + '，刚刚结束了 ' + old + duration
+  const minutes = row.started ? Math.floor((observedAt - row.started) / 60000) : 0
+  const hours = Math.floor(minutes / 60)
+  const time = (hours ? hours + '小时' : '') + (minutes % 60 ? (minutes % 60) + '分钟' : '')
+  const duration = minutes > 0 ? '，玩了 ' + time : ''
+  const stopped = old ? '不玩 ' + old + ' 了' + duration : ''
+  const started = p.game ? '开始玩 ' + p.game + ' 了' : ''
+  return [stopped, started].filter(Boolean).join('，')
 }
+
+function binding(
+  request: ToolSourceMessage,
+  value: unknown,
+  count: number,
+  selfId: string,
+) {
+  const mine =
+    /我(?:自己)?的\s*(?:steam(?!\s*(?:好友(?!码)|朋友))|游戏状态|游戏动态|好友码|游戏播报)|绑定我自己/i.test(request.text)
+  if (value == null && (!mine || count !== 1 || request.mentionIds?.length)) return
+  if (count !== 1) throw new Problem('绑定群名片时，请一次只提供一个 Steam 玩家。')
+  if (value == null || value === 'self') {
+    if (!mine) throw new Problem('请让发言人明确说明这是自己的 Steam 账号。')
+    return request.userId
+  }
+  if (value === 'none' && /解除绑定|解绑|取消绑定|使用\s*Steam\s*(?:昵称|名)/i.test(request.text)) return ''
+  if (typeof value === 'string' && value && value !== selfId && request.mentionIds?.includes(value))
+    return value
+  throw new Problem('绑定其他玩家时，请在原消息中直接 @ 对应的群友。')
+}
+
 export function apply(ctx: Ctx) {
   const db = ctx.database!
   const api = steam(ctx)
@@ -105,6 +130,7 @@ export function apply(ctx: Ctx) {
       groupId: 'string',
       steamId: 'string',
       requestedBy: 'string',
+      memberId: { type: 'string', initial: '' },
       steamName: 'string',
       game: 'string',
       gameId: 'string',
@@ -230,6 +256,57 @@ export function apply(ctx: Ctx) {
       return undefined
     }
   }
+  async function lookupGroupName(row: Subscription, deadline: AbortSignal) {
+    if (deadline.aborted || !row.memberId || !allowed(row) || recipient(row).type !== 'group') return
+    const bot = ctx.bots.get(row.botId, row.platform)
+    if (!bot?.getGuildMember || bot.supportsApi?.('getGuildMember') === false) return
+    let expire: () => void
+    const timeout = new Promise<undefined>((resolve) => {
+      expire = () => resolve(undefined)
+      deadline.addEventListener('abort', expire, { once: true })
+    })
+    try {
+      const member = await Promise.race([bot.getGuildMember(row.groupId, row.memberId), timeout])
+      if (member?.user.id === row.memberId)
+        return member.nick?.trim() || member.user.nick?.trim() || member.user.name?.trim()
+    } catch {
+      return undefined
+    } finally {
+      deadline.removeEventListener('abort', expire!)
+    }
+  }
+  async function memberNames(rows: Subscription[]) {
+    const groups = new Map<string, Subscription[]>()
+    const result = new Map<string, string>()
+    for (const row of rows) {
+      if (!row.memberId || row.kind === 'private') continue
+      const key = JSON.stringify([row.platform, row.botId])
+      if (!groups.has(key)) groups.set(key, [])
+      groups.get(key)!.push(row)
+    }
+    let deadline: AbortSignal | undefined
+    for (const batch of groups.values()) {
+      const { platform, botId } = batch[0]
+      const ids = [...new Set(batch.map((r) => r.memberId!))]
+      const users = await db.get(
+        'user',
+        { platform, botId, kind: 'user', id: ids },
+        ['id', 'channelNicknames'],
+      )
+      const names = new Map(users.map((user) => [user.id, user.channelNicknames]))
+      for (const row of batch) {
+        const target = recipient(row)
+        const card = names.get(row.memberId!)?.find(
+          (item) => item.type === target.type && item.channelId === target.id,
+        )
+        const nickname =
+          card?.nickname?.trim() || (await lookupGroupName(row, deadline ??= AbortSignal.timeout(3000)))
+        if (nickname && nickname !== row.memberId) result.set(row.id, nickname)
+      }
+    }
+    return result
+  }
+
   async function poll() {
     const records = (await db.get(table, { scope })).filter(allowed)
     const byPlayer = new Map<string, Subscription[]>()
@@ -248,12 +325,25 @@ export function apply(ctx: Ctx) {
         )
         continue
       }
+      const observedAt = Date.now()
+      const updates = new Map<string, string>()
+      const changedRows: Subscription[] = []
+      for (const [id, player] of players) {
+        if (!player.visible) continue
+        for (const row of byPlayer.get(id) ?? []) {
+          const update = change(row, player, observedAt)
+          if (!update || !allowed(row)) continue
+          updates.set(row.id, update)
+          changedRows.push(row)
+        }
+      }
+      const names = await memberNames(changedRows)
       const cards = new Map<string, Awaited<ReturnType<typeof render>>>()
       for (const [steamId, p] of players) {
         const rows = byPlayer.get(steamId)
         if (!rows?.length || !p.visible || !active()) continue
         const feature = playerId(steamId)
-        const changed = rows.filter((row) => change(row, p) && allowed(row))
+        const changed = rows.filter((row) => updates.has(row.id))
         const distribution = {
           event: JSON.stringify([
             p.gameId,
@@ -264,14 +354,16 @@ export function apply(ctx: Ctx) {
         }
         for (const row of rows) {
           if (!allowed(row)) continue
-          const update = change(row, p)
+          const update = updates.get(row.id)
           if (!update) {
             if (row.steamName !== p.name || p.gameId !== row.gameId)
               await db.set(table, { id: row.id }, { steamName: p.name, gameId: p.gameId })
             continue
           }
-          const cacheKey = JSON.stringify([p.steamId, row.game])
-          if (!cards.has(cacheKey)) cards.set(cacheKey, await renderCard(p, row.game))
+          const displayName = names.get(row.id) || p.name
+          const cacheKey = JSON.stringify([p.steamId, row.game, displayName])
+          if (!cards.has(cacheKey))
+            cards.set(cacheKey, await renderCard({ ...p, name: displayName }, row.game))
           const card = cards.get(cacheKey)
           await serial(async () => {
             const [current] = await db.get(table, { id: row.id })
@@ -280,10 +372,11 @@ export function apply(ctx: Ctx) {
               !active() ||
               current.revision !== row.revision ||
               current.mode !== row.mode ||
+              current.memberId !== row.memberId ||
               !allowed(current)
             )
               return
-            const content = 'Steam · ' + p.name + ' ' + update
+            const content = displayName + ' ' + update
             const parts = [h.text(content)]
             if (card) parts.push(card)
             const receipt = await router.publish({
@@ -302,7 +395,7 @@ export function apply(ctx: Ctx) {
                 game: p.game,
                 gameId: p.gameId,
                 revision: Date.now(),
-                started: p.game ? Date.now() : 0,
+                started: p.game ? observedAt : 0,
               },
             )
           }).catch(() => ctx.logger.warn('Steam 群播报未确认，将在下次检查时重新核对。'))
@@ -398,6 +491,10 @@ export function apply(ctx: Ctx) {
           '已取消' + label + ' 对 ' + rows.map((r) => r.steamName).join('、') + ' 的游戏状态订阅。'
         )
       })
+    const memberId =
+      action === 'subscribe' && target.type !== 'private'
+        ? binding(request, args.memberId, inputs.length, selfId)
+        : undefined
     const players = await api.players([...ids])
     check()
     const lines = [...ids].map((id) => {
@@ -417,6 +514,7 @@ export function apply(ctx: Ctx) {
       })
       const here = (r: Subscription) => r.kind === room.kind && r.groupId === room.groupId
       const existing = new Set(bound.filter(here).map((r) => r.steamId))
+      if (memberId === '' && !existing.size) throw new Problem('当前会话尚未订阅这位玩家。')
       const pool = bound.filter((r) => target.type !== 'private' && r.kind !== 'private')
       const others = pool.filter((r) => !here(r))
       const strategy =
@@ -424,10 +522,16 @@ export function apply(ctx: Ctx) {
           ? undefined
           : decide!(
               '该 Steam 玩家',
-              JSON.stringify([[...ids].sort(), pool.map((r) => [r.id, r.mode]).sort()]),
+              JSON.stringify([[...ids].sort(), pool.map((r) => [r.id, r.mode, r.memberId]).sort()]),
               others.some((r) => !existing.has(r.steamId)),
             )
       check()
+      function existingMember(steamId: string) {
+        const members = new Set(
+          pool.filter((r) => r.steamId === steamId && r.memberId).map((r) => r.memberId),
+        )
+        return members.size === 1 ? [...members][0] : ''
+      }
       const added = [...ids]
         .filter((id) => !existing.has(id))
         .map((steamId) => {
@@ -438,6 +542,7 @@ export function apply(ctx: Ctx) {
             id: randomUUID(),
             mode: strategy === 'one' ? ('one' as const) : ('all' as const),
             requestedBy: request.userId,
+            memberId: memberId ?? existingMember(steamId) ?? '',
             steamName: player.name,
             game: player.game,
             gameId: player.gameId,
@@ -448,6 +553,8 @@ export function apply(ctx: Ctx) {
       check()
       await db.withTransaction(async (tx) => {
         if (added.length) await tx.upsert(table, added)
+        if (memberId !== undefined && existing.size)
+          await tx.set(table, query, { memberId, revision: Date.now() })
         if (strategy === 'replace' && others.length)
           await tx.remove(table, { id: others.map((r) => r.id) })
         if (strategy && pool.length) {
@@ -463,6 +570,7 @@ export function apply(ctx: Ctx) {
       })
       return (
         label +
+        (memberId === undefined ? '' : memberId ? ' 已绑定该玩家的群名片。' : ' 已改用 Steam 昵称。') +
         (strategy === 'one'
           ? ' 已设为随机选一。'
           : strategy === 'replace'
@@ -540,6 +648,11 @@ export function apply(ctx: Ctx) {
           },
           ...subscriptionTargetFields,
           ...subscriptionStrategyFields(ctx, turn),
+          memberId: {
+            type: 'string',
+            description:
+              '仅单人群订阅时可用。发言人明确说是自己的 Steam 账号填 self；明确要求绑定原消息中 @ 的群友时填该群友的平台 ID；明确解绑改用 Steam 昵称填 none。其余省略。已有订阅也用 subscribe 补绑或解绑，解绑保留订阅。不要把代订者当玩家。',
+          },
           ...playerFields,
         },
         required: ['action', 'messageId'],

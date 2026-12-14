@@ -109,22 +109,26 @@ export function jsonlBackend(path: string) {
     replace,
     legacyJournal: join(dirname(path), 'database.jsonl'),
     commit(put: Table[], drop: string[]) {
-      const size = existsSync(path) ? statSync(path).size : 0
-      if (size >= compactAfter) {
-        const state = read(path)
-        for (const name of drop) state.delete(name)
-        for (const table of put) state.set(table.name, table)
-        replace([...state.values()])
-        return
-      }
       saved ??= read(path)
       const changes: Delta[] = []
       const create: Table[] = []
       for (const table of put) {
         const previous = saved.get(table.name)
-        if (previous && isDeepStrictEqual(previous.config.primary, table.config.primary))
-          changes.push(difference(previous, table))
-        else create.push(table)
+        if (previous && isDeepStrictEqual(previous.config.primary, table.config.primary)) {
+          const delta = difference(previous, table)
+          const { rows, ...metadata } = previous
+          if (delta.upsert.length || delta.remove.length || !isDeepStrictEqual(metadata, delta.table))
+            changes.push(delta)
+        } else create.push(table)
+      }
+      if (!changes.length && !create.length && !drop.length) return
+      const size = existsSync(path) ? statSync(path).size : 0
+      if (size >= compactAfter) {
+        const state = new Map(saved)
+        for (const name of drop) state.delete(name)
+        for (const table of put) state.set(table.name, table)
+        replace([...state.values()])
+        return
       }
       const fd = openSync(path, 'a', 0o600)
       try {

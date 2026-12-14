@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/steam-friend-status",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "批量查询 Steam 玩家的游戏状态，在群聊或本人私聊订阅开始、切换和结束游戏的播报。",
   "type": "module",
   "private": true,
@@ -14,7 +14,7 @@
       "network",
       "plugin-config"
     ],
-    "minPluginVersion": "2.0.0-beta.37",
+    "minPluginVersion": "2.0.0-beta.41",
     "api": 3,
     "platforms": [
       "*"
