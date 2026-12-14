@@ -745,3 +745,58 @@ test('群名片缺失时仅核对目标群的成员，错误账号和私聊回�
   assert.equal(sent[2].parts[0].attrs.content, '小鱼 不玩 A 了')
   assert.equal(sent[3].parts[0].attrs.content, '小鱼 不玩 A 了')
 })
+
+test('多人用好友码、主页及 SteamID64 并发代订和自订只建立一次，只播报一次', async (t) => {
+  const { on, turn, rows, player, sent, ctx } = await fixture(t)
+  ctx.database.extend('user', {
+    id: 'string', platform: 'string', botId: 'string', kind: 'string', channelNicknames: 'json',
+  }, { primary: 'id' })
+  await Promise.all(['A', 'B', 'C'].map((userId, i) => {
+    const input = ['123456', vanity, steamId][i]
+    const text = '订阅' + (i === 2 ? '我的' : '') + ' Steam ' + input
+    const where = turn(5, text)
+    where.sourceMessage = () => ({ userId, authority: 5, text })
+    return on.tool(where).execute({ messageId: 'm', action: 'subscribe', player: input })
+      .then((result) => assert.ok(result.ok, JSON.stringify(result)))
+  }))
+  assert.equal((await rows()).length, 1)
+  assert.equal((await rows())[0].memberId, 'C')
+  player.gameextrainfo = 'Slay the Spire 2'
+  await on.tick()
+  assert.equal(sent.length, 1)
+})
+
+test('旧的重复记录只播一次，安全合并保留最新状态、名片绑定和其他群', async (t) => {
+  const { ctx, run, rows, sent, player, on } = await fixture(t)
+  await run()
+  const [row] = await rows()
+  const source = ctx.subscriptions.source
+  await ctx.database.upsert(table, [
+    { ...row, id: 'second', memberId: 'C', revision: 1 },
+    { ...row, id: 'third', revision: 2 },
+    { ...row, id: 'elsewhere', groupId: '999' },
+  ])
+  const feature = 'steam:' + steamId
+  const target = { type: 'group', id: '100', selfId: '88', platform: 'qq', botId: 'b1' }
+  const request = { feature, target, valid: () => true, bindings: ['second', 'third', row.id] }
+  player.gameextrainfo = 'A'
+  await on.tick()
+  await on.tick()
+  assert.equal(sent.length, 1)
+  assert.equal((await source.deduplicate({ ...request, valid: () => false })).ok, false)
+  assert.equal((await source.deduplicate({ ...request, bindings: [row.id, 'third'] })).ok, false)
+  await ctx.database.set(table, { id: 'third' }, { memberId: 'D' })
+  assert.equal((await source.deduplicate(request)).ok, false)
+  assert.equal((await rows()).length, 4)
+  await ctx.database.set(table, { id: 'third' }, { memberId: '' })
+  assert.deepEqual(await source.deduplicate(request), { ok: true, removed: 2 })
+  assert.equal((await source.deduplicate(request)).ok, false)
+  const remaining = await rows()
+  assert.equal(remaining.length, 2)
+  const keep = remaining.find((r) => r.groupId === '100')
+  assert.equal(keep.game, 'A')
+  assert.equal(keep.memberId, 'C')
+  assert.equal(keep.id, row.id)
+  await on.tick()
+  assert.equal(sent.length, 1)
+})

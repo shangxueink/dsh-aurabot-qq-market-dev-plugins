@@ -79,6 +79,36 @@ const recipient = (r: Room): Target => ({
   botId: r.botId,
   platform: r.platform,
 })
+function priority(a: Subscription, b: Subscription) {
+  return (
+    (b.revision || 0) - (a.revision || 0) ||
+    Number(!!b.memberId) - Number(!!a.memberId) ||
+    a.id.localeCompare(b.id)
+  )
+}
+
+function distinct(rows: Subscription[], includeDuplicates = false) {
+  const selected = new Map<string, Subscription>()
+  for (const row of rows) {
+    const key = JSON.stringify([
+      row.platform,
+      row.botId,
+      row.selfId,
+      row.kind || 'group',
+      row.groupId,
+      row.steamId,
+    ])
+    const current = selected.get(key)
+    if (!current || priority(row, current) < 0) selected.set(key, row)
+  }
+  const result = [...selected.values()]
+  if (includeDuplicates && result.length < rows.length) {
+    const retained = new Set(result)
+    result.push(...rows.filter((r) => !retained.has(r)))
+  }
+  return result
+}
+
 function summary(player: Player) {
   if (!player.visible) return '资料未公开'
   return player.game ? '正在玩 ' + player.game : player.online ? '在线，未显示游戏' : '离线或隐身'
@@ -95,21 +125,19 @@ function change(row: Subscription, p: Player, observedAt: number) {
   return [stopped, started].filter(Boolean).join('，')
 }
 
-function binding(
-  request: ToolSourceMessage,
-  value: unknown,
-  count: number,
-  selfId: string,
-) {
+function binding(request: ToolSourceMessage, value: unknown, count: number, selfId: string) {
   const mine =
-    /我(?:自己)?的\s*(?:steam(?!\s*(?:好友(?!码)|朋友))|游戏状态|游戏动态|好友码|游戏播报)|绑定我自己/i.test(request.text)
+    /我(?:自己)?的\s*(?:steam(?!\s*(?:好友(?!码)|朋友))|游戏状态|游戏动态|好友码|游戏播报)|绑定我自己/i.test(
+      request.text,
+    )
   if (value == null && (!mine || count !== 1 || request.mentionIds?.length)) return
   if (count !== 1) throw new Problem('绑定群名片时，请一次只提供一个 Steam 玩家。')
   if (value == null || value === 'self') {
     if (!mine) throw new Problem('请让发言人明确说明这是自己的 Steam 账号。')
     return request.userId
   }
-  if (value === 'none' && /解除绑定|解绑|取消绑定|使用\s*Steam\s*(?:昵称|名)/i.test(request.text)) return ''
+  if (value === 'none' && /解除绑定|解绑|取消绑定|使用\s*Steam\s*(?:昵称|名)/i.test(request.text))
+    return ''
   if (typeof value === 'string' && value && value !== selfId && request.mentionIds?.includes(value))
     return value
   throw new Problem('绑定其他玩家时，请在原消息中直接 @ 对应的群友。')
@@ -149,6 +177,51 @@ export function apply(ctx: Ctx) {
   router.register({
     name: 'Steam 好友状态',
     emptyHint: '先在群里说「订阅 Steam 好友码 123456 的游戏状态」，再刷新查看玩家。',
+    deduplicate({ feature, target, bindings, valid }) {
+      return serial(async () => {
+        const failed = { ok: false, removed: 0 }
+        if (!valid() || bindings.length < 2 || !feature.startsWith('steam:')) return failed
+        let removed = 0
+        await db.withTransaction(async (tx) => {
+          const query = {
+            scope,
+            platform: target.platform,
+            botId: target.botId,
+            selfId: target.selfId,
+            steamId: feature.slice('steam:'.length),
+            groupId: target.type === 'group' ? target.id : target.type + ':' + target.id,
+          }
+          const rows = (await tx.get(table, query))
+            .filter((r) => (r.kind || 'group') === target.type)
+            .sort(priority)
+          const expected = new Set(bindings)
+          const members = new Set(rows.map((r) => r.memberId).filter(Boolean))
+          if (
+            expected.size !== bindings.length ||
+            rows.length !== bindings.length ||
+            !rows.every((r) => expected.delete(r.id) && allowed(r)) ||
+            members.size > 1 ||
+            new Set(rows.map((r) => r.mode || 'all')).size !== 1 ||
+            !valid()
+          )
+            return
+          const [keep, ...extra] = rows
+          await tx.remove(table, { ...query, id: extra.map((r) => r.id) })
+          if (!valid() || !allowed(keep)) throw new Problem('订阅请求已失效。')
+          if (!keep.kind || (!keep.memberId && members.size))
+            await tx.set(
+              table,
+              { ...query, id: keep.id },
+              {
+                kind: target.type,
+                memberId: keep.memberId || [...members][0] || '',
+              },
+            )
+          removed = extra.length
+        })
+        return { ok: removed > 0, removed }
+      })
+    },
     cancel({ feature, target, binding, valid }) {
       return serial(async () => {
         const [row] = await db.get(table, { scope, id: binding })
@@ -179,7 +252,7 @@ export function apply(ctx: Ctx) {
         table,
         id ? { scope, steamId: id.slice('steam:'.length) } : { scope },
       )
-      for (const row of rows) {
+      for (const row of distinct(rows, true)) {
         const feature = playerId(row.steamId)
         if (id && id !== feature) continue
         if (!entries.has(feature))
@@ -192,7 +265,13 @@ export function apply(ctx: Ctx) {
           })
         entries
           .get(feature)!
-          .origins.push({ ...recipient(row), selfId: row.selfId, binding: row.id, mode: row.mode })
+          .origins.push({
+            ...recipient(row),
+            selfId: row.selfId,
+            binding: row.id,
+            mode: row.mode,
+            memberId: row.memberId || undefined,
+          })
       }
       return [...entries.values()]
     },
@@ -240,12 +319,10 @@ export function apply(ctx: Ctx) {
       let reason = '渲染失败，请在「服务 → 浏览器」中测试服务'
       if (/debug_\d+\.default|浏览器依赖 debug/.test(message))
         reason = '浏览器依赖 debug 加载冲突，请更新 AuraBot 后重启 DSH'
-      else if (/浏览器服务未启用|浏览器服务已停用/.test(message))
-        reason = '浏览器服务未启用'
+      else if (/浏览器服务未启用|浏览器服务已停用/.test(message)) reason = '浏览器服务未启用'
       else if (/gaming\.png|unknown_avatar\.jpg/.test(message))
         reason = '卡片素材无法读取，请重新安装 Steam 插件'
-      else if (/timeout|timed out|超时/i.test(message))
-        reason = '浏览器启动或截图超时'
+      else if (/timeout|timed out|超时/i.test(message)) reason = '浏览器启动或截图超时'
       else if (/浏览器未安装|可执行|未找到浏览器|failed to launch/i.test(message))
         reason = '无法启动浏览器，请检查浏览器路径和运行权限'
       if (active() && (reason !== lastCardWarning || Date.now() - lastCardWarningAt >= 300000)) {
@@ -257,7 +334,8 @@ export function apply(ctx: Ctx) {
     }
   }
   async function lookupGroupName(row: Subscription, deadline: AbortSignal) {
-    if (deadline.aborted || !row.memberId || !allowed(row) || recipient(row).type !== 'group') return
+    if (deadline.aborted || !row.memberId || !allowed(row) || recipient(row).type !== 'group')
+      return
     const bot = ctx.bots.get(row.botId, row.platform)
     if (!bot?.getGuildMember || bot.supportsApi?.('getGuildMember') === false) return
     let expire: () => void
@@ -288,19 +366,19 @@ export function apply(ctx: Ctx) {
     for (const batch of groups.values()) {
       const { platform, botId } = batch[0]
       const ids = [...new Set(batch.map((r) => r.memberId!))]
-      const users = await db.get(
-        'user',
-        { platform, botId, kind: 'user', id: ids },
-        ['id', 'channelNicknames'],
-      )
+      const users = await db.get('user', { platform, botId, kind: 'user', id: ids }, [
+        'id',
+        'channelNicknames',
+      ])
       const names = new Map(users.map((user) => [user.id, user.channelNicknames]))
       for (const row of batch) {
         const target = recipient(row)
-        const card = names.get(row.memberId!)?.find(
-          (item) => item.type === target.type && item.channelId === target.id,
-        )
+        const card = names
+          .get(row.memberId!)
+          ?.find((item) => item.type === target.type && item.channelId === target.id)
         const nickname =
-          card?.nickname?.trim() || (await lookupGroupName(row, deadline ??= AbortSignal.timeout(3000)))
+          card?.nickname?.trim() ||
+          (await lookupGroupName(row, (deadline ??= AbortSignal.timeout(3000))))
         if (nickname && nickname !== row.memberId) result.set(row.id, nickname)
       }
     }
@@ -308,7 +386,7 @@ export function apply(ctx: Ctx) {
   }
 
   async function poll() {
-    const records = (await db.get(table, { scope })).filter(allowed)
+    const records = distinct((await db.get(table, { scope })).filter(allowed))
     const byPlayer = new Map<string, Subscription[]>()
     for (const row of records) {
       if (!byPlayer.has(row.steamId)) byPlayer.set(row.steamId, [])
@@ -445,7 +523,7 @@ export function apply(ctx: Ctx) {
     if (!Array.isArray(inputs) || inputs.length > 20 || (args.players && args.player))
       throw new Problem('一次最多提供 20 位玩家，请勿混用 player 和 players。')
     if (action === 'list' || (action === 'status' && !inputs.length)) {
-      const rows = await db.get(table, room)
+      const rows = distinct(await db.get(table, room))
       check()
       if (!rows.length) return label + ' 尚未订阅 Steam 玩家。'
       if (action === 'list')
@@ -512,7 +590,8 @@ export function apply(ctx: Ctx) {
         selfId,
         steamId: [...ids],
       })
-      const here = (r: Subscription) => r.kind === room.kind && r.groupId === room.groupId
+      const here = (r: Subscription) =>
+        (r.kind || 'group') === room.kind && r.groupId === room.groupId
       const existing = new Set(bound.filter(here).map((r) => r.steamId))
       if (memberId === '' && !existing.size) throw new Problem('当前会话尚未订阅这位玩家。')
       const pool = bound.filter((r) => target.type !== 'private' && r.kind !== 'private')
@@ -570,7 +649,11 @@ export function apply(ctx: Ctx) {
       })
       return (
         label +
-        (memberId === undefined ? '' : memberId ? ' 已绑定该玩家的群名片。' : ' 已改用 Steam 昵称。') +
+        (memberId === undefined
+          ? ''
+          : memberId
+            ? ' 已绑定该玩家的群名片。'
+            : ' 已改用 Steam 昵称。') +
         (strategy === 'one'
           ? ' 已设为随机选一。'
           : strategy === 'replace'

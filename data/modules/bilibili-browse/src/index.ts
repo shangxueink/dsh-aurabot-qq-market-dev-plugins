@@ -190,10 +190,10 @@ export function apply(ctx: Ctx) {
       if (action === 'login') {
         if (value === 'B站') {
           const status = await api.status()
-          return status.loggedIn ? 'B站已登录。' : 'B站未登录，请前往「哔哩哔哩账号」服务扫码登录。'
+          return status.loggedIn ? 'B站已登录。' : 'B站未登录，请前往「平台账号管理」扫码登录。'
         }
         await openLogin(value as Site)
-        return '请到「平台账号管理」打开远程窗口完成登录，空闲 5 分钟后过期。'
+        return '请在运行 AuraBot 的电脑上查看浏览器窗口，完成登录后可最小化。'
       }
       previews.delete(scope)
       const rows: Candidate[] =

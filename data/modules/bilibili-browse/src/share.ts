@@ -102,6 +102,39 @@ export function registerShares(
       const bot = selected()
       return bot && active() ? recipients(ctx, bot, journalOf(bot)) : []
     },
+    async deduplicate({ target, feature: id, bindings, valid }) {
+      const bot = selected()
+      const failed = { ok: false, removed: 0 }
+      if (
+        !bot ||
+        id !== feature ||
+        bot.selfId !== target.selfId ||
+        bot.id !== target.botId ||
+        bot.platform !== target.platform ||
+        !active() ||
+        !allowed(ctx, bot, target)
+      )
+        return failed
+      const journal = journalOf(bot)
+      const saved = journal.data.destinations?.[bot.id]
+      if (!saved) return failed
+      const here = (r: Destination) => r.type === target.type && r.id === target.id
+      const rows = saved.filter(here)
+      const expected = new Set(bindings)
+      if (
+        rows.length < 2 ||
+        rows.length !== bindings.length ||
+        !rows.every((r) => expected.delete(r.binding) && r.mode === rows[0].mode) ||
+        !valid()
+      )
+        return failed
+      save(
+        journal,
+        bot,
+        saved.filter((r) => !here(r) || r === rows[0]),
+      )
+      return { ok: true, removed: rows.length - 1 }
+    },
     async cancel(request) {
       const bot = selected()
       if (
@@ -375,21 +408,24 @@ export function sharing(
     if (!target) return
     const notices = (journal.data.loginNotices ??= {})
     if (Date.now() - (notices[site] || 0) < 86400000) return
-    const task =
-      reason === 'login'
-        ? '请主人到平台账号管理打开远程窗口登录'
+    const biliLogin = site === 'B站' && reason === 'login'
+    const task = biliLogin
+      ? '请主人在「平台账号管理」扫码登录哔哩哔哩'
+      : reason === 'login'
+        ? '请主人在运行 AuraBot 的电脑上打开浏览器窗口登录'
         : reason === 'verify'
-          ? '请主人到 WebUI 的平台账号管理接管原页面，亲自完成验证'
+          ? '请主人在运行 AuraBot 的电脑上切到原浏览器窗口，亲自完成验证'
           : '当前网络访问受限，说明已暂停，稍后再试，不要求扫码'
-    const fallback =
-      reason === 'restricted'
+    const fallback = biliLogin
+      ? '主人，B站账号需要登录了。能帮我在「平台账号管理」里扫个码吗？'
+      : reason === 'restricted'
         ? '主人，我刷' + site + '时遇到网络限制了，我先歇会儿，晚点再试。'
         : '主人，我刚想刷' +
           site +
           '，' +
           (reason === 'verify'
-            ? '遇到了安全验证。能帮我在「平台账号管理」点一下「继续验证」吗？'
-            : '需要登录。能帮我在「平台账号管理」里打开远程窗口登录一下吗？')
+            ? '遇到了人机验证。能帮我切到运行 AuraBot 的电脑上的浏览器窗口，验证一下吗？'
+            : '需要登录。能帮我在运行 AuraBot 的电脑上登录一下吗？')
     let text = fallback
     try {
       const draft = await ctx.think(

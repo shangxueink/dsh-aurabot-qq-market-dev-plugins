@@ -122,15 +122,15 @@ export function browse(
         candidates = await feed(ctx, site, terms[0], seen, (state) => {
           if (manual || preview || notified || !valid()) return
           notified = true
-          const blockedAt = ctx.platformAccounts?.status(site as Site).interactionId
+          const blockedAt = ctx.platformAccounts?.status(site as Site).updated
           void share
             .requestHelp(
               site!,
               state,
               () =>
                 valid() &&
-                !!blockedAt &&
-                ctx.platformAccounts?.status(site as Site).interactionId === blockedAt,
+                ctx.platformAccounts?.status(site as Site).pending === 'desktop' &&
+                ctx.platformAccounts.status(site as Site).updated === blockedAt,
             )
             .catch(() => ctx.logger.debug('冲浪验证提醒未发送'))
         })

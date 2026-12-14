@@ -5,7 +5,17 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { writeFileSync, readFileSync, existsSync } from 'node:fs'
-import { apply } from '../lib/index.js'
+import { apply, config } from '../lib/index.js'
+import { schemaToSettings } from 'aurabot'
+
+test('动态来源账号使用平台账号管理的动态单选项', () => {
+  const field = schemaToSettings(config).find((f) => f.key === 'accountUid')
+  assert.equal(field.type, 'select')
+  assert.equal(field.dynamic.source, 'bilibili.accounts')
+  assert.ok(!field.dynamic.allowCustom)
+  assert.equal(field.default, '')
+})
+
 async function fixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'aura-dynamic-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

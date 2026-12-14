@@ -26,11 +26,12 @@ export const toolSummary =
 export const name = '哔哩哔哩动态订阅'
 export const inject = ['bilibili', 'database', 'subscriptions']
 export const usage =
-  '先登录「哔哩哔哩账号」。权限 4 及以上可 @机器人 说「订阅 UID 123456 的动态到本群」「把这个 UP 主的动态推送到我的私聊」，也可附 UP 主空间链接并指定当前机器人的白名单群。首次订阅可能自动关注，最后一处退订时只撤销插件新增的关注。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+  '先在「平台账号管理」扫码登录哔哩哔哩。权限 4 及以上可 @机器人 说「订阅 UID 123456 的动态到本群」「把这个 UP 主的动态推送到我的私聊」，也可附 UP 主空间链接并指定当前机器人的白名单群。首次订阅可能自动关注，最后一处退订时只撤销插件新增的关注。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
-  accountUid: Schema.string()
+  accountUid: Schema.dynamic('bilibili.accounts')
+    .title('动态来源账号')
     .default('')
-    .description('动态来源账号 UID。只登录了一个哔哩哔哩账号时可留空，多账号时请填入指定账号。'),
+    .description('从「平台账号管理」已登录的 B 站账号中选择。仅一个账号时自动使用，多账号时请选择。仅影响新订阅。'),
 })
 type Service = {
   accounts(): string[]
@@ -431,7 +432,7 @@ export async function apply(ctx: Ctx) {
     }
     if (!allowed(target, self)) decline('请确认机器人在线且目标群已获准接收消息。')
     const account = selected()
-    if (!account) decline('请先在哔哩哔哩账号服务中登录，多账号时在动态订阅设置中指定来源 UID。')
+    if (!account) decline('请先在「平台账号管理」登录 B 站，再从「动态来源账号」中选择可用账号。')
     if (account === uid) decline('关注动态流不能订阅来源账号自身。')
     const api = service.account(account)
     if (!api.dynamics?.watch) decline('请更新主框架以使用关注动态监听。')

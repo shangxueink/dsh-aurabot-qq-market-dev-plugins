@@ -144,7 +144,7 @@ export default function Panel({
         site,
         ...body,
       })
-      if (result.opened) toast('请在「平台账号管理」打开远程窗口。登录成功后自动结束。')
+      if (result.opened) toast('请在运行 AuraBot 的电脑上完成登录，随后可最小化窗口。')
       else if (path === '/preview')
         setPreview((result.items || []).map((v) => ({ title: v.title, url: url(v) })))
       else {
@@ -175,6 +175,7 @@ export default function Panel({
               }
             />
             {value}
+            {(value === '抖音' || value === '红果短剧') && <small>需人机验证</small>}
           </label>
         ))}
       </div>
@@ -265,7 +266,7 @@ export default function Panel({
       </ui.Card>
       <ui.Card title="浏览偏好">
         {options.accountsEnabled === false && <p>浏览其他四个平台前，请先启用「平台账号管理」。</p>}
-        <ui.Row label="订阅平台" hint="每轮随机选择一个平台。全部取消后暂停浏览。">
+        <ui.Row label="订阅平台" hint="每轮随机选择一个已勾选的平台。全部取消后暂停浏览。抖音和红果短剧可能每隔几小时要求人机验证，默认不选。无桌面环境不建议启用网页浏览。">
           {checks('subscriptions', sites, ['B站'])}
         </ui.Row>
         <ui.Row label="感兴趣的话题" hint="默认话题。留空时由机器人结合人格和近期浏览记录决定。">

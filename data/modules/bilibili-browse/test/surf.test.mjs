@@ -5,10 +5,10 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { schemaToSettings } from 'aurabot'
+import { schemaDefaults, schemaToSettings } from 'aurabot'
 import { apply, config, filter, botScoped } from '../lib/index.js'
 import { Journal } from '../lib/journal.js'
-import { sharing, recipients } from '../lib/share.js'
+import { sharing, recipients, registerShares } from '../lib/share.js'
 import { Client } from '../lib/client.js'
 import { Library } from '../lib/video.js'
 import { address, feed } from '../lib/sources.js'
@@ -100,6 +100,7 @@ function fixture() {
 }
 
 test('面板只保存一个机器人与内置 UID，禁用过滤器和实例覆盖，移除旧输入项', () => {
+  assert.deepEqual(schemaDefaults(config).subscriptions, ['B站'])
   assert.equal(filter, false)
   assert.equal(botScoped, false)
   const fields = schemaToSettings(config)
@@ -405,8 +406,8 @@ test('求助在原任务等待时发出，验证已结束则放弃过时提醒',
     const orig = ctx.platformAccounts.withPage
     ctx.platformAccounts.status = () => ({
       state: id ? 'verify' : 'public',
-      interactionId: id,
-      pending: id ? 'remote' : null,
+      updated: id ? 1 : 0,
+      pending: id ? 'desktop' : null,
       retryAt: 0,
     })
     ctx.platformAccounts.withPage = async (site, read, signal, notify) => {
@@ -434,4 +435,23 @@ test('求助在原任务等待时发出，验证已结束则放弃过时提醒',
     assert.equal((await routes['/state'](bot)).history.length, 3)
     assert.equal(sent.length, delayed ? 0 : 1)
   }
+})
+
+test('冲浪分享清理旧绑定时校验会话、策略和快照，不会改变其他目标', async () => {
+  const { ctx, bot } = fixture()
+  const rows = ['A', 'B', 'C'].map(binding => ({
+    type: 'group', id: binding === 'C' ? '2' : '1', mode: 'one', binding,
+  }))
+  const journal = { data: { destinations: { [bot.id]: rows } }, save() {} }
+  registerShares(ctx, () => bot, () => journal, () => true)
+  const source = ctx.subscriptions.source
+  const request = {
+    feature: 'highlights', target: source.origins()[0], valid: () => true, bindings: ['A', 'B'],
+  }
+  assert.equal((await source.deduplicate({ ...request, bindings: ['A', 'C'] })).ok, false)
+  rows[1].mode = 'all'
+  assert.equal((await source.deduplicate(request)).ok, false)
+  rows[1].mode = 'one'
+  assert.equal((await source.deduplicate(request)).removed, 1)
+  assert.deepEqual(source.origins().map(r => r.binding), ['A', 'C'])
 })
