@@ -88,11 +88,11 @@
     }
   },
   "@aurabot-plugin/bilibili-browse": {
-    "version": "1.3.0",
+    "version": "1.3.1",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.3.0/aurabot-plugin-bilibili-browse-v1.3.0.zip",
-      "sha256": "f28161f0257a4010e1b0b5f46f78e35da0694059c392edc07251e117c994741a",
-      "size": 62822
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.3.1/aurabot-plugin-bilibili-browse-v1.3.1.zip",
+      "sha256": "3d99a9b183b0074d83d39ccf8b5f8d7e0ed8e5d5aaaa689df70bbe4b4da1329b",
+      "size": 63269
     }
   },
   "@aurabot-plugin/autolike": {
@@ -136,27 +136,27 @@
     }
   },
   "@aurabot-plugin/bilibili-dynamic": {
-    "version": "1.0.5",
+    "version": "1.0.6",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-dynamic-v1.0.5/aurabot-plugin-bilibili-dynamic-v1.0.5.zip",
-      "sha256": "08c85f72a9f9778c9814dd964da1f0e54c76a10fd0c1ff68c4c9f578d73da47e",
-      "size": 11368
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-dynamic-v1.0.6/aurabot-plugin-bilibili-dynamic-v1.0.6.zip",
+      "sha256": "4ccc44fecd5c20db44391c31923e529bad9b987c06ef2418ae2a8c8443b361a3",
+      "size": 12980
     }
   },
   "@aurabot-plugin/roco-merchant": {
-    "version": "1.0.4",
+    "version": "1.0.5",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.4/aurabot-plugin-roco-merchant-v1.0.4.zip",
-      "sha256": "0d598e5808edf3600b39899ea90b6dfb6da803ad74feadf1e19635a3f95dc8af",
-      "size": 10316
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.5/aurabot-plugin-roco-merchant-v1.0.5.zip",
+      "sha256": "2fb1b45516b50034b7018c4186c6e0226c5dd832f814badb258f0cc183735d2c",
+      "size": 13658
     }
   },
   "@aurabot-plugin/steam-friend-status": {
-    "version": "1.0.5",
+    "version": "1.0.6",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.5/aurabot-plugin-steam-friend-status-v1.0.5.zip",
-      "sha256": "4509eb5db3c785ae4ab1ca5ab04cf50fceaac03aa6b20650fc650a69a430286c",
-      "size": 25038
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.6/aurabot-plugin-steam-friend-status-v1.0.6.zip",
+      "sha256": "5fa1c35c0bf1831feee49d084c4f23133374b9249ea993dcb28c6d858ffd4bd9",
+      "size": 26593
     }
   }
 }
