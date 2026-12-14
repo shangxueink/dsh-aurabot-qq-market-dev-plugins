@@ -305,7 +305,7 @@ test('批量查询每批最多 100 位，同一账号跨群去重', async (t) =>
   )
 })
 test('缺少密钥或玩家不存在时不创建订阅，卡片渲染失败仍播报文字', async (t) => {
-  const { run, ctx, on, player, sent, rows } = await fixture(t)
+  const { run, ctx, on, player, sent, rows, logs } = await fixture(t)
   assert.equal((await run('subscribe', '999')).ok, false)
   ctx.config.SteamApiKey = ''
   assert.match((await run()).message, /API Key/)
@@ -320,6 +320,42 @@ test('缺少密钥或玩家不存在时不创建订阅，卡片渲染失败仍�
   }
   await on.tick()
   assert.equal(sent[0].parts.length, 1)
+  assert.match(logs.join(''), /无法启动浏览器/)
+})
+
+test('卡片依赖异常限频提示且不泄露密钥，恢复后可再次附图', async (t) => {
+  const { run, ctx, on, player, sent, logs } = await fixture(t)
+  await run()
+  ctx.puppeteer = {
+    launch: async () => { throw Error('(0 , debug_1.default) is not a function not-a-live-key') },
+  }
+  for (const game of ['A', 'B']) {
+    player.gameextrainfo = game
+    await on.tick()
+  }
+  assert.equal(logs.filter((s) => s.includes('debug')).length, 1)
+  assert.doesNotMatch(logs.join(''), /not-a-live-key/)
+  assert.ok(sent.every((item) => item.parts.length === 1))
+  ctx.puppeteer = {
+    launch: async () => ({
+      newPage: async () => ({ setContent: async () => {}, screenshot: async () => Buffer.from('png') }),
+      close: async () => { throw Error('disconnected') },
+    }),
+  }
+  player.gameextrainfo = 'C'
+  await on.tick()
+  assert.equal(sent.at(-1).parts[1].type, 'image')
+  ctx.config.broadcastWithImage = false
+  const count = logs.length
+  delete ctx.puppeteer
+  player.gameextrainfo = 'D'
+  await on.tick()
+  assert.equal(sent.at(-1).parts.length, 1)
+  assert.equal(logs.length, count)
+  ctx.config.broadcastWithImage = true
+  player.gameextrainfo = 'E'
+  await on.tick()
+  assert.match(logs.at(-1), /浏览器服务未启用/)
 })
 
 test('群号、个人主页内的数字不能被模型拿来充当另一个参数', async (t) => {

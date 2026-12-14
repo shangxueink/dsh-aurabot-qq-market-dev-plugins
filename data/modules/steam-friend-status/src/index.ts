@@ -202,6 +202,34 @@ export function apply(ctx: Ctx) {
     )
     return task
   }
+  let lastCardWarning = ''
+  let lastCardWarningAt = 0
+  async function renderCard(player: Player, previousGame: string) {
+    try {
+      const card = await render(ctx, player, previousGame)
+      if (card) lastCardWarning = ''
+      return card
+    } catch (error) {
+      const message = error instanceof Error ? error.message : ''
+      let reason = '渲染失败，请在「服务 → 浏览器」中测试服务'
+      if (/debug_\d+\.default|浏览器依赖 debug/.test(message))
+        reason = '浏览器依赖 debug 加载冲突，请更新 AuraBot 后重启 DSH'
+      else if (/浏览器服务未启用|浏览器服务已停用/.test(message))
+        reason = '浏览器服务未启用'
+      else if (/gaming\.png|unknown_avatar\.jpg/.test(message))
+        reason = '卡片素材无法读取，请重新安装 Steam 插件'
+      else if (/timeout|timed out|超时/i.test(message))
+        reason = '浏览器启动或截图超时'
+      else if (/浏览器未安装|可执行|未找到浏览器|failed to launch/i.test(message))
+        reason = '无法启动浏览器，请检查浏览器路径和运行权限'
+      if (active() && (reason !== lastCardWarning || Date.now() - lastCardWarningAt >= 300000)) {
+        lastCardWarning = reason
+        lastCardWarningAt = Date.now()
+        ctx.logger.warn('Steam 播报已降级为纯文本。' + reason + '。')
+      }
+      return undefined
+    }
+  }
   async function poll() {
     const records = (await db.get(table, { scope })).filter(allowed)
     const byPlayer = new Map<string, Subscription[]>()
@@ -243,8 +271,7 @@ export function apply(ctx: Ctx) {
             continue
           }
           const cacheKey = JSON.stringify([p.steamId, row.game])
-          if (!cards.has(cacheKey))
-            cards.set(cacheKey, await render(ctx, p, row.game).catch(() => undefined))
+          if (!cards.has(cacheKey)) cards.set(cacheKey, await renderCard(p, row.game))
           const card = cards.get(cacheKey)
           await serial(async () => {
             const [current] = await db.get(table, { id: row.id })

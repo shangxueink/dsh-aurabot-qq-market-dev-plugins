@@ -29,7 +29,9 @@ let background: string
 let fallback: string
 
 export async function render(ctx: Ctx, player: Player, previousGame: string) {
-  if (ctx.config.broadcastWithImage === false || !ctx.puppeteer) return
+  if (ctx.config.broadcastWithImage === false) return
+  const puppeteer = ctx.puppeteer
+  if (!puppeteer) throw Error('浏览器服务未启用')
   background ??=
     'data:image/png;base64,' +
     readFileSync(new URL('../assets/gaming.png', import.meta.url), 'base64')
@@ -42,7 +44,7 @@ export async function render(ctx: Ctx, player: Player, previousGame: string) {
   }
   const status = !player.game ? '停止玩' : previousGame ? '现在玩' : '正在玩'
   const game = player.game || previousGame
-  const browser = await ctx.puppeteer.launch<Browser>({
+  const browser = await puppeteer.launch<Browser>({
     headless: true,
     timeout: 12000,
     protocolTimeout: 15000,
@@ -100,6 +102,6 @@ export async function render(ctx: Ctx, player: Player, previousGame: string) {
     })
     return h.image('data:image/png;base64,' + Buffer.from(png).toString('base64'))
   } finally {
-    await browser.close()
+    await browser.close().catch(() => ctx.logger.warn('Steam 卡片渲染后关闭浏览器失败。'))
   }
 }
