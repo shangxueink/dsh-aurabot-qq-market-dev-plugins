@@ -98,13 +98,14 @@ async function fixture(t) {
     groupId,
     level = 4,
     text = '订阅 Steam ' + input + ' 到群 ' + (groupId || '100'),
+    strategy,
   ) {
     const where = turn(level, text)
     if (level < 4) assert.equal(on.tool(where), null)
     where.session.authority = Math.max(4, level)
     const tool = on.tool(where)
     where.session.authority = level
-    return tool.execute({ messageId: 'm', action, player: input, groupId })
+    return tool.execute({ messageId: 'm', action, player: input, groupId, strategy })
   }
   return { run, ctx, bot, calls, sent, logs, on, player, turn, rows: () => db.get(table, {}) }
 }
@@ -175,7 +176,7 @@ test('两群共用一次查询，开始、切换、结束各一次；重载不�
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const { ctx, run, on, calls, player, sent, rows } = await fixture(t)
   await run()
-  await run('subscribe', '123456', '200', 5)
+  await run('subscribe', '123456', '200', 5, '好友码 123456 订阅到群 200，全部推送', 'all')
   calls.length = 0
   player.gameextrainfo = 'A'
   await Promise.all([on.tick(), on.tick()])
@@ -212,7 +213,7 @@ test('离线、改号、全局限制、隐私变化、漏返、网络故障不�
   const { run, on, ctx, player, sent, bot, logs, rows } = await fixture(t)
   player.gameextrainfo = 'A'
   await run()
-  await run('subscribe', '123456', '200', 5)
+  await run('subscribe', '123456', '200', 5, '好友码 123456 订阅到群 200，全部推送', 'all')
   const api = ctx.http.fetch,
     allowed = ctx.accessOf
   delete player.gameextrainfo
@@ -347,7 +348,7 @@ test('群号、个人主页内的数字不能被模型拿来充当另一个参�
 test('同一玩家在两个群仅渲染一次，昵称和游戏名称作为纯文本，卡片失败可降级', async (t) => {
   const { run, on, ctx, player, sent } = await fixture(t)
   await run()
-  await run('subscribe', '123456', '200', 5)
+  await run('subscribe', '123456', '200', 5, '好友码 123456 订阅到群 200，全部推送', 'all')
   const pages = []
   const shots = []
   let closed = 0
@@ -433,7 +434,7 @@ test('SteamID64 区分同名玩家，每个玩家的开始、切换和结束游�
 test('多群绑定同一玩家，逐目标提交变更并独立刷新基线', async (t) => {
   const { ctx, run, on, player, rows } = await fixture(t)
   await run()
-  await run('subscribe', '123456', '200', 5)
+  await run('subscribe', '123456', '200', 5, '好友码 123456 订阅到群 200，全部推送', 'all')
   const sent = []
   ctx.subscriptions.publish = async (notice) => {
     sent.push(notice)
@@ -536,7 +537,9 @@ test('私聊只投给实际发言者，拒绝跨平台、跨账号、群号冒�
 test('按播报来源删除玩家，只退对应群且旧记录不能删除重订', async (t) => {
   const { ctx, run, rows } = await fixture(t)
   assert.ok((await run()).ok)
-  assert.ok((await run('subscribe', '123456', '200')).ok)
+  assert.ok(
+    (await run('subscribe', '123456', '200', 4, '好友码 123456 订阅到群 200，全部推送', 'all')).ok,
+  )
   const source = ctx.subscriptions.source
   const [f] = await source.features()
   const target = f.origins.find((t) => t.id === '100')
@@ -547,6 +550,57 @@ test('按播报来源删除玩家，只退对应群且旧记录不能删除重�
     (await rows()).map((r) => r.groupId),
     ['200'],
   )
-  assert.ok((await run()).ok)
+  assert.ok(
+    (await run('subscribe', '123456', undefined, 4, '好友码 123456 订阅本群，全部推送', 'all')).ok,
+  )
   assert.equal((await source.cancel(args)).ok, false)
+})
+
+test('为同一玩家追加群时先询问，拒绝同轮自选和重放，确认后可随机或替换', async (t) => {
+  const { run, rows, on, turn, ctx, bot } = await fixture(t)
+  await run()
+  const ask = await run('subscribe', '123456', '200', 5)
+  assert.equal(ask.needsStrategy, true)
+  assert.equal((await rows()).length, 1)
+  assert.equal((await run('subscribe', '123456', '200', 5, undefined, 'all')).ok, false)
+  const second = turn(5, '随机一群')
+  second.session.userId = 'u'
+  const answer = {
+    bot,
+    target: second.target,
+    userId: 'u',
+    authority: 5,
+    messageId: 'reply',
+    content: '随机一群',
+  }
+  let wakes = 0
+  ctx.requestTurn = () => {
+    wakes++
+  }
+  on.message({ ...answer, userId: 'other' })
+  assert.equal(wakes, 0)
+  on.message(answer)
+  on.message(answer)
+  assert.equal(wakes, 1)
+  assert.ok(on.tool(second).properties.confirmation.description.includes(ask.confirmation))
+  second.sourceMessage = (id) =>
+    id === 'reply' ? { userId: 'u', authority: 5, text: '随机一群' } : undefined
+  const confirm = () =>
+    on.tool(second).execute({
+      messageId: 'reply',
+      action: 'subscribe',
+      strategy: 'one',
+      confirmation: ask.confirmation,
+    })
+  await confirm()
+  assert.deepEqual(
+    (await rows()).map((r) => r.mode),
+    ['one', 'one'],
+  )
+  assert.equal((await confirm()).ok, false)
+  await run('subscribe', '123456', '200', 5, '订阅 Steam 123456 只改到群 200', 'replace')
+  assert.deepEqual(
+    (await rows()).map((r) => r.groupId),
+    ['200'],
+  )
 })

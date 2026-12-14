@@ -1,4 +1,12 @@
-import { h, resolveSubscriptionTarget, subscriptionTargetFields } from 'aurabot'
+import {
+  h,
+  resolveSubscriptionTarget,
+  subscriptionTargetFields,
+  subscriptionChange,
+  subscriptionReply,
+  subscriptionStrategyFields,
+  type SubscriptionDecision,
+} from 'aurabot'
 
 import type {} from 'minato'
 import { createHash, randomUUID } from 'node:crypto'
@@ -11,6 +19,7 @@ import {
   type ToolSpec,
   type Target,
 } from 'aurabot'
+import { render } from './card.js'
 import { clock, createShop, defaults } from './shop.js'
 
 export const toolNames = [
@@ -27,7 +36,7 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
 export const name = '洛克王国购买订阅插件'
 export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '权限 4 及以上可在群里 @机器人 说「在本群开启洛克王国商店播报」。也可以指定当前机器人的白名单群或说「发到我的私聊」。说「取消本群商店播报」即可退订。查询「商店现在卖什么」不会添加订阅。在订阅推送中心查看接收范围。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+  '权限 4 及以上可在群里 @机器人 说「在本群开启洛克王国商店播报」。也可以指定当前机器人的白名单群或说「发到我的私聊」。说「取消本群商店播报」即可退订。查询「商店现在卖什么」不会添加订阅。在订阅推送中心查看接收范围。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   preferredSource: Schema.union([
     Schema.const('arkmeng').description('洛克万事屋'),
@@ -53,6 +62,7 @@ type Group = {
   lastRound: string
   since: number
   binding?: string
+  mode?: 'all' | 'one'
 }
 declare module 'minato' {
   interface Tables {
@@ -77,6 +87,7 @@ export function apply(ctx: Ctx) {
       lastRound: 'string',
       since: 'double',
       binding: 'string',
+      mode: { type: 'string', initial: 'all' },
     },
     { primary: 'id' },
   )
@@ -107,6 +118,7 @@ export function apply(ctx: Ctx) {
         botId: g.botId,
         selfId: g.selfId,
         type: g.kind || 'group',
+        mode: g.mode,
         binding: g.binding || String(g.since),
         id: g.groupId,
       })),
@@ -167,12 +179,22 @@ export function apply(ctx: Ctx) {
     if (!groups.length) return
     const result = await shop()
     if (result.key !== round.key) return
+    const card = await render(ctx, result).catch(() => {
+      ctx.logger.warn('商店卡片渲染失败，本轮使用文字播报。')
+      return undefined
+    })
+    const distribution = {
+      event: round.key,
+      candidates: groups.map((g) => g.binding || String(g.since)),
+    }
     for (const g of groups)
       await serial(async () => {
         const [row] = await db.get(table, { id: g.id })
         if (
           !row ||
           row.since !== g.since ||
+          row.binding !== g.binding ||
+          row.mode !== g.mode ||
           row.lastRound === round.key ||
           clock(Date.now()).key !== round.key
         )
@@ -186,9 +208,11 @@ export function apply(ctx: Ctx) {
             type: row.kind || 'group',
             id: row.groupId,
           }
-          const content = [h.text(result.text)]
+          const content =
+            card && bot.supports?.('image', target.type) !== false ? [card] : [h.text(result.text)]
           const receipt = await router.publish({
             feature: 'shop',
+            distribution,
             source: { ...target, selfId: row.selfId },
             content,
             key: 'shop:' + round.key,
@@ -219,6 +243,7 @@ export function apply(ctx: Ctx) {
   )
   ctx.on('message', (session: Session) => {
     if (!active() || session.userId === session.bot.selfId) return
+    if (subscriptionReply(ctx, session)) return void ctx.requestTurn?.(session)
     if (
       /远行商人|流动商人|洛克王国/.test(session.content) &&
       /订阅|取消|推送|播报|提醒|在售|卖什么|商店/.test(session.content)
@@ -252,7 +277,12 @@ export function apply(ctx: Ctx) {
       lastRound: '',
     }
   }
-  async function manage(where: Turn, op: string, args: Record<string, unknown>) {
+  async function manage(
+    where: Turn,
+    op: string,
+    args: Record<string, unknown>,
+    decide?: SubscriptionDecision,
+  ) {
     if (!active()) return refuse('插件已停用。')
     const ids = String(args.groupIds ?? '').trim()
     if (ids && args.groupId) return refuse('请只填写一种群号参数。')
@@ -288,9 +318,44 @@ export function apply(ctx: Ctx) {
     if (rows.some((row) => !allowed(row)))
       return refuse('请确认机器人在线、所有目标群均允许接收消息。本次未添加订阅。')
     const added = rows.filter((row) => !existing.some((g) => g.id === row.id))
-    if (added.length) await db.upsert(table, added)
+    const { botId, platform, selfId } = rows[0]
+    const pool = (await db.get(table, { scope, botId, platform, selfId })).filter(
+      (g) => g.kind !== 'private',
+    )
+    const others = pool.filter((g) => !keys.includes(g.id))
+    const strategy =
+      rows[0].kind === 'private'
+        ? undefined
+        : decide!(
+            '远行商人播报',
+            JSON.stringify(pool.map((g) => [g.id, g.binding, g.mode]).sort()),
+            added.length > 0 && (others.length > 0 || rows.length > 1),
+          )
+    if (strategy === 'one') for (const row of added) row.mode = 'one'
+    await db.withTransaction(async (tx) => {
+      if (added.length) await tx.upsert(table, added)
+      if (strategy === 'replace' && others.length)
+        await tx.remove(table, { id: others.map((g) => g.id) })
+      if (strategy && pool.length) {
+        const retained = strategy === 'replace' ? existing : pool
+        if (retained.length)
+          await tx.set(
+            table,
+            { id: retained.map((g) => g.id) },
+            { mode: strategy === 'one' ? 'one' : 'all' },
+          )
+      }
+      if (!authorized()) throw Error('请求已失效')
+    })
     return done(
       selections.map((s) => s.label).join('、') +
+        (strategy === 'replace'
+          ? ' 已更换目标。'
+          : strategy === 'one'
+            ? ' 每次随机一处。'
+            : strategy
+              ? ' 全部推送。'
+              : '') +
         ' 已订阅远行商人播报，本次新增 ' +
         added.length +
         ' 个会话。',
@@ -305,6 +370,7 @@ export function apply(ctx: Ctx) {
         '。仅按用户明确要求操作。权限 4 起可管理当前机器人上的群或本人私聊。权限不足时如实说明。',
       properties: {
         ...subscriptionTargetFields,
+        ...(op === 'subscribe' ? subscriptionStrategyFields(ctx, where) : {}),
         groupIds: {
           type: 'string',
           description: '多个目标群号用逗号分隔，不与 groupId 混用。',
@@ -312,9 +378,13 @@ export function apply(ctx: Ctx) {
       },
       required: ['messageId'],
       execute: (args) =>
-        serial(() => manage(where, op, args)).catch(() =>
-          refuse('订阅数据库操作未确认，请查询订阅状态。'),
-        ),
+        serial(() =>
+          op === 'subscribe'
+            ? subscriptionChange(ctx, where, args, (turn, input, decide) =>
+                manage(turn, op, input, decide),
+              )
+            : manage(where, op, args),
+        ).catch(() => refuse('订阅数据库操作未确认，请查询订阅状态。')),
     })
     const current: ToolSpec = {
       name: 'roco_merchant_current',

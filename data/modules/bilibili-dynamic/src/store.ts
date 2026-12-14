@@ -21,6 +21,7 @@ export type Route = {
   target: Target
   selfId: string
   since: number
+  mode?: 'one' | 'all'
   binding?: string
 }
 type Sent = {
@@ -51,6 +52,7 @@ type Subscription = {
   kind: string
   groupId: string
   since: number
+  mode?: 'one' | 'all'
   binding?: string
 }
 type History = {
@@ -88,6 +90,7 @@ export async function openStore(ctx: Ctx) {
       groupId: 'string',
       since: 'double',
       binding: 'string',
+      mode: { type: 'string', initial: 'all' },
     },
     { primary: 'id' },
   )
@@ -97,8 +100,9 @@ export async function openStore(ctx: Ctx) {
     { primary: 'id' },
   )
   const routes: Route[] = (await db.get(subscriptions, { scope })).map(
-    ({ account, uid, selfId, since, binding, platform, botId, kind, groupId }) => ({
+    ({ account, uid, selfId, since, binding, mode, platform, botId, kind, groupId }) => ({
       binding,
+      mode,
       account,
       uid,
       selfId,
@@ -152,6 +156,7 @@ export async function openStore(ctx: Ctx) {
             selfId: r.selfId,
             since: r.since,
             binding: r.binding || '',
+            mode: r.mode ?? 'all',
             platform: r.target.platform,
             botId: r.target.botId,
             kind: r.target.type,

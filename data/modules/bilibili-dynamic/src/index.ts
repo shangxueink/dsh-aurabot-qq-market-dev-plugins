@@ -1,5 +1,13 @@
 import { randomUUID } from 'node:crypto'
-import { h, resolveSubscriptionTarget, subscriptionTargetFields } from 'aurabot'
+import {
+  h,
+  resolveSubscriptionTarget,
+  subscriptionTargetFields,
+  subscriptionChange,
+  subscriptionReply,
+  subscriptionStrategyFields,
+  type SubscriptionDecision,
+} from 'aurabot'
 import {
   Schema,
   type Ctx,
@@ -18,7 +26,7 @@ export const toolSummary =
 export const name = '哔哩哔哩动态订阅'
 export const inject = ['bilibili', 'database', 'subscriptions']
 export const usage =
-  '先登录「哔哩哔哩账号」。权限 4 及以上可 @机器人 说「订阅 UID 123456 的动态到本群」「把这个 UP 主的动态推送到我的私聊」，也可附 UP 主空间链接并指定当前机器人的白名单群。首次订阅可能自动关注，最后一处退订时只撤销插件新增的关注。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+  '先登录「哔哩哔哩账号」。权限 4 及以上可 @机器人 说「订阅 UID 123456 的动态到本群」「把这个 UP 主的动态推送到我的私聊」，也可附 UP 主空间链接并指定当前机器人的白名单群。首次订阅可能自动关注，最后一处退订时只撤销插件新增的关注。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   accountUid: Schema.string()
     .default('')
@@ -88,6 +96,7 @@ export async function apply(ctx: Ctx) {
           ...r.target,
           selfId: r.selfId,
           binding: token(r),
+          mode: r.mode,
         })
       }
       return [...entries.values()]
@@ -179,6 +188,15 @@ export async function apply(ctx: Ctx) {
           source: { ...r.target, selfId: r.selfId },
           content: parts,
           key: item.dynamicId,
+          distribution: {
+            event: item.dynamicId,
+            candidates: store.state.routes
+              .filter(
+                (row) =>
+                  sameAuthor(row, item.accountUid, item.authorUid) && row.since <= item.publishedAt,
+              )
+              .map(token),
+          },
           expiresAt: job.at + 86400000,
         })
         for (const { target, ids } of result.receipts) {
@@ -239,6 +257,7 @@ export async function apply(ctx: Ctx) {
   )
   ctx.on('message', (session: Session) => {
     if (!active() || session.userId === session.bot.selfId) return
+    if (subscriptionReply(ctx, session)) return void ctx.requestTurn?.(session)
     const text = session.content.trim()
     const replyId =
       session.quote?.id || session.elements?.find((el) => el.type === 'quote')?.attrs.id
@@ -301,7 +320,12 @@ export async function apply(ctx: Ctx) {
     } catch {}
     return done + '站内取关未确认，请检查账号。'
   }
-  async function manage(turn: Turn, op: string, args: Record<string, unknown>) {
+  async function manage(
+    turn: Turn,
+    op: string,
+    args: Record<string, unknown>,
+    decide?: SubscriptionDecision,
+  ) {
     const selection = await resolveSubscriptionTarget(ctx, turn, args)
     if (!selection.ok) return decline(selection.message)
     const { request: msg, target, selfId: self, label } = selection
@@ -338,7 +362,73 @@ export async function apply(ctx: Ctx) {
         decline('这是旧订阅的推送，请重新指定 UID。')
       return remove(record, label, authorized)
     }
-    if (record) return label + ' 已订阅 UID ' + uid + '，无需重复添加。'
+    const pool = store.state.routes.filter(
+      (r) =>
+        r.uid === uid &&
+        r.selfId === self &&
+        r.target.platform === target.platform &&
+        r.target.botId === target.botId &&
+        r.target.type !== 'private',
+    )
+    const strategy =
+      target.type === 'private'
+        ? undefined
+        : decide!(
+            '该 UP 主的动态',
+            JSON.stringify([uid, pool.map((r) => [room(r.target, self), token(r), r.mode]).sort()]),
+            !record && pool.length > 0,
+          )
+    if (record && !strategy) return label + ' 已订阅 UID ' + uid + '，无需重复添加。'
+    const removed = new Set(
+      strategy === 'replace'
+        ? pool.filter((r) => r !== record).map((r) => room(r.target, self))
+        : [],
+    )
+    const retained = store.state.routes.filter(
+      (r) => !pool.includes(r) || !removed.has(room(r.target, self)),
+    )
+    const routes: Route[] = retained.map((r) =>
+      strategy && pool.includes(r) ? { ...r, mode: strategy === 'one' ? 'one' : 'all' } : r,
+    )
+    const pending = store.state.pending.filter(
+      (p) => !removed.has(p.key) || p.item.authorUid !== uid,
+    )
+    const note =
+      strategy === 'replace'
+        ? '已更换推送群。'
+        : strategy === 'one'
+          ? '每次随机一群。'
+          : strategy
+            ? '全部推送。'
+            : ''
+    async function persist(next: Route[], managed: string[]) {
+      const unused = [...new Set(pool.map((r) => r.account))].filter(
+        (account) =>
+          managed.includes(account + ':' + uid) && !next.some((r) => sameAuthor(r, account, uid)),
+      )
+      if (!authorized()) decline('权限或会话已变化。')
+      await store.commit({
+        routes: next,
+        pending,
+        managed: managed.filter((tag) => !unused.some((account) => tag === account + ':' + uid)),
+      })
+      sync()
+      let warning = ''
+      for (const account of unused) {
+        try {
+          if (
+            authorized() &&
+            (await service.account(account).internal('unfollowUser', { uid })) === true
+          )
+            continue
+        } catch {}
+        warning = '原账号的站内取关未确认，请检查账号。'
+      }
+      return note + warning
+    }
+    if (record) {
+      return label + ' 已订阅 UID ' + uid + '。' + (await persist(routes, store.state.managed))
+    }
     if (!allowed(target, self)) decline('请确认机器人在线且目标群已获准接收消息。')
     const account = selected()
     if (!account) decline('请先在哔哩哔哩账号服务中登录，多账号时在动态订阅设置中指定来源 UID。')
@@ -354,22 +444,22 @@ export async function apply(ctx: Ctx) {
     if (!valid()) decline('权限或账号已变化，未保存订阅，请核对站内关注。')
     const tag = account + ':' + uid
     const managed = store.state.managed
-    await store.commit({
-      routes: [
-        ...store.state.routes,
+    const result = await persist(
+      [
+        ...routes,
         {
           account,
           uid,
           binding: randomUUID(),
+          mode: strategy === 'one' ? 'one' : 'all',
           target,
           selfId: self,
           since: Math.floor(Date.now() / 1000) * 1000,
         },
       ],
-      managed: following || managed.includes(tag) ? managed : [...managed, tag],
-    })
-    sync()
-    return '已为' + label + ' 订阅 UID ' + uid + ' 的新图文动态。'
+      following || managed.includes(tag) ? managed : [...managed, tag],
+    )
+    return '已为' + label + ' 订阅 UID ' + uid + ' 的新图文动态。' + result
   }
   ctx.tool((where: Turn) => {
     if (
@@ -391,11 +481,20 @@ export async function apply(ctx: Ctx) {
       description:
         description +
         '。仅按用户明确要求操作，权限 4 起可管理本会话、当前机器人的指定白名单群或请求者本人私聊。权限不足时如实说明。',
-      properties: op === 'list' ? common : { ...common, uid },
+      properties:
+        op === 'list'
+          ? common
+          : { ...common, uid, ...(op === 'add' ? subscriptionStrategyFields(ctx, where) : {}) },
       required: ['messageId'],
       execute: (args) =>
-        serial(() => manage(where, op, args)).then(
-          (message) => ({ ok: true, message }),
+        serial(async () =>
+          op === 'add'
+            ? subscriptionChange(ctx, where, args, (turn, input, decide) =>
+                manage(turn, op, input, decide),
+              )
+            : manage(where, op, args),
+        ).then(
+          (message) => (typeof message === 'string' ? { ok: true, message } : message),
           (e) => ({
             ok: false,
             message:

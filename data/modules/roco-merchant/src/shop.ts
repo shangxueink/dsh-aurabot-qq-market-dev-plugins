@@ -112,6 +112,8 @@ export function createShop(ctx: Ctx) {
         )
         return {
           key: round.key,
+          period: round.date + ' · ' + round.label,
+          items: [...new Map(items.map((row) => [JSON.stringify(row), row])).values()],
           text: [
             '洛克王国 · 远行商人',
             round.date + ' ' + round.label + '（北京时间）',

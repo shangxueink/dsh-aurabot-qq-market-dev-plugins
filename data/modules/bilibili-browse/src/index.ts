@@ -1,4 +1,4 @@
-import { h } from 'aurabot'
+import { subscriptionReply, h } from 'aurabot'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Ctx, Target, ToolSpec } from 'aurabot'
@@ -7,18 +7,24 @@ import { Client, biliAccounts } from './client.js'
 import { Library, link } from './video.js'
 import { Journal } from './journal.js'
 import { frames } from './frames.js'
-import { sharing } from './share.js'
+import { sharing, registerShares } from './share.js'
 import { feed, subscriptions, type Site, type Candidate } from './sources.js'
 import type { Session } from 'aurabot'
 import { browse } from './browse.js'
 import { accountKey, archiveLegacy, adoptLegacy, type Account, type Legacy } from './migration.js'
 
 export { config } from './settings.js'
-export const inject = { optional: ['platform-accounts', 'bilibili'] }
-export const toolNames = ['bili_recent_shares', 'bili_send_shot', 'surf_browse']
+export const inject = { required: ['subscriptions'], optional: ['platform-accounts', 'bilibili'] }
+export const toolNames = [
+  'bili_recent_shares',
+  'bili_send_shot',
+  'surf_browse',
+  'surf_subscription',
+]
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   [
     '回顾本会话的网上冲浪分享。',
+    tools.includes('surf_subscription') ? '主人可管理网上冲浪分享订阅和多群推送策略。' : '',
     tools.includes('surf_browse') ? '按主人要求浏览指定平台，返回标题和链接。' : '',
     tools.includes('bili_send_shot') ? '发送 B 站公开视频帧。' : '',
   ].join('')
@@ -27,7 +33,7 @@ export const name = '网上冲浪'
 export const botScoped = false
 export const filter = false
 export const usage =
-  '一个在线机器人每天在北京时间 11:15、16:45 各浏览一轮。账号由「平台账号管理」共享，每轮随机选一个已订阅平台，最多浏览 3 条，值得分享才按关系和兴趣选一处推送。'
+  '一个在线机器人每天在北京时间 11:15、16:45 各浏览一轮。账号由「平台账号管理」共享，每轮随机选一个已订阅平台，最多浏览 3 条，值得分享时默认发主人私聊。主人可说「订阅网上冲浪到本群」，多个群可全部推送、每次随机一群或更换目标。登录验证只私聊主人。'
 const settings = [
   'autoBrowse',
   'perRun',
@@ -277,11 +283,23 @@ export function apply(ctx: Ctx) {
     }
     return lines.length ? lines.join('\n') : undefined
   })
-  ctx.tool(({ target, session }) => {
+  const shareTools = registerShares(ctx, scheduler.selected, (bot) => profile(bot).journal, active)
+  ctx.on('message', (s: Session) => {
+    if (
+      active() &&
+      s.authority === 5 &&
+      (subscriptionReply(ctx, s) ||
+        (/冲浪/.test(s.content) && /订阅|推送|分享|退订/.test(s.content)))
+    )
+      ctx.requestTurn?.(s)
+  })
+  ctx.tool((turn) => {
+    const { target, session } = turn
     const selfId = target && findSelf(target)
     if (!target || !selfId) return null
     const { journal, shots } = profile({ platform: target.platform, selfId })
     const tools: ToolSpec[] = [
+      ...shareTools(turn),
       {
         name: 'bili_recent_shares',
         description:

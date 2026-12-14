@@ -31,7 +31,8 @@ let fallback: string
 export async function render(ctx: Ctx, player: Player, previousGame: string) {
   if (ctx.config.broadcastWithImage === false || !ctx.puppeteer) return
   background ??=
-    'data:image/png;base64,' + readFileSync(new URL('../assets/gaming.png', import.meta.url), 'base64')
+    'data:image/png;base64,' +
+    readFileSync(new URL('../assets/gaming.png', import.meta.url), 'base64')
   let src = await avatar(ctx, player.avatar).catch(() => '')
   if (!src) {
     fallback ??=
@@ -41,7 +42,11 @@ export async function render(ctx: Ctx, player: Player, previousGame: string) {
   }
   const status = !player.game ? '停止玩' : previousGame ? '现在玩' : '正在玩'
   const game = player.game || previousGame
-  const browser = await ctx.puppeteer.launch<Browser>({ headless: true })
+  const browser = await ctx.puppeteer.launch<Browser>({
+    headless: true,
+    timeout: 12000,
+    protocolTimeout: 15000,
+  })
   try {
     const page = await browser.newPage()
     await page.setContent(`<!doctype html>

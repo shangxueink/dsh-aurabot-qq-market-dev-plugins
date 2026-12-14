@@ -1,81 +1,238 @@
-import { h } from 'aurabot'
+import {
+  h,
+  subscriptionChange,
+  subscriptionStrategyFields,
+  subscriptionTargetFields,
+  resolveSubscriptionTarget,
+  type ToolContext,
+  type ToolSpec,
+  type SubscriptionDecision,
+} from 'aurabot'
 import type { Ctx, Target, RoomTimeline, RoomMemory, PersonaService } from 'aurabot'
-import { Journal, type Entry } from './journal.js'
+import { randomUUID } from 'node:crypto'
+import { Journal, type Entry, type Destination } from './journal.js'
 import { link } from './video.js'
-import { ranges } from './settings.js'
 import type { Account } from './migration.js'
-import { robotKey, type schedule } from './schedule.js'
+import type { schedule } from './schedule.js'
 
 type Robot = NonNullable<ReturnType<ReturnType<typeof schedule>['selected']>>
-type Member = { platform: string; botId?: string; id: string }
-type Person = { qq: string; affinity?: number; tags?: string[]; text?: string; stale?: boolean }
-type Profiles = {
-  forBot(bot: Member | { platform: string; botId: string }): {
-    personaOverview(): Person[]
-    dislikes?(id: string): boolean
-  }
-}
-type Group = { id: string; type: 'group' | 'channel'; topics?: string; vibe?: string }
-type Interests = { list(account: { platform: string; botId: string; selfId: string }): Group[] }
 const same = (a: Target, b: Target) =>
   a.platform === b.platform && a.botId === b.botId && a.id === b.id && a.type === b.type
 const matches = (b: Robot, row: { platform: string; botId?: string }) =>
-  (row.platform === b.platform || row.platform === '*') && (!row.botId || row.botId === b.id)
-export function recipients(ctx: Ctx, bot: Robot): Target[] {
-  const root = ctx.root.config
-  const enabled: string[] = ctx.config.pushTo ?? [ranges[0]]
-  const targets: Target[] = []
-  const add = (id: string, type: 'private' | 'group', owner = false) => {
-    if (!id || id.includes('*') || (type === 'private' && id === bot.selfId)) return
-    if (bot.supports && !bot.supports('text', type)) return
-    const target = { platform: bot.platform, botId: bot.id, type, id }
-    const access = ctx.accessOf({
-      bot,
-      authority: owner ? 5 : 1,
-      type,
-      channelId: id,
-      userId: type === 'private' ? id : '',
-    })
-    if (access !== 'whitelisted' && !(owner && access === 'owner')) return
-    if (!targets.some((t) => same(t, target))) targets.push(target)
-  }
-  const owners = new Set<string>()
-  for (const row of root.owners || []) {
-    if (row.platform !== bot.platform || !matches(bot, row) || row.role === 4 || !row.userId)
-      continue
-    const id = String(row.userId)
-    owners.add(id)
+  row.platform === b.platform && (!row.botId || row.botId === b.id)
+type Owner = { platform: string; botId?: string; userId: string; role?: number }
+const owners = (ctx: Ctx): Owner[] => ctx.root.config.owners ?? []
+const feature = 'highlights'
+
+function allowed(ctx: Ctx, bot: Robot, target: Target) {
+  if (
+    !target.id ||
+    target.id.includes('*') ||
+    !matches(bot, target) ||
+    (bot.supports && !bot.supports('text', target.type))
+  )
+    return false
+  const personal = target.type === 'private'
+  if (personal) {
+    if (
+      target.id === bot.selfId ||
+      !owners(ctx).some((o) => matches(bot, o) && o.role !== 4 && String(o.userId) === target.id)
+    )
+      return false
     const level = ctx.services
       .get('identity-directory')
-      ?.level({ kind: 'user', platform: bot.platform, botId: bot.id, id })
-    if (enabled.includes(ranges[0]) && (level === undefined || level >= 4)) add(id, 'private', true)
+      ?.level({ kind: 'user', platform: bot.platform, botId: bot.id, id: target.id })
+    if (level !== undefined && level !== 5) return false
   }
-  const gate = root.inboundAccess
-  if (enabled.includes(ranges[1]))
-    for (const row of gate?.privateUsers || []) {
-      if (matches(bot, row) && !owners.has(row.id)) add(row.id, 'private')
-    }
-  if (enabled.includes(ranges[2]))
-    for (const row of gate?.groups || []) {
-      if (matches(bot, row)) add(row.id, 'group')
-    }
-  return targets
+  const access = ctx.accessOf({
+    bot,
+    authority: personal ? 5 : 1,
+    type: target.type,
+    channelId: target.id,
+    userId: personal ? target.id : '',
+  })
+  return access === 'whitelisted' || (personal && access === 'owner')
 }
 
-export function relevance(item: Entry, interest: string) {
-  const words =
-    (item.title + ' ' + item.author + ' ' + item.desc)
-      .toLowerCase()
-      .match(/[a-z0-9]{2,}|[\p{Script=Han}]{2,}/gu) || []
-  const terms = new Set<string>()
-  for (const word of words) {
-    if (/^[a-z0-9]/.test(word)) terms.add(word)
-    else for (let i = 0; i < word.length - 1; i++) terms.add(word.slice(i, i + 2))
+export function recipients(ctx: Ctx, bot: Robot, journal: Journal) {
+  const rows =
+    journal.data.destinations?.[bot.id] ??
+    owners(ctx)
+      .filter((o) => matches(bot, o) && o.role !== 4 && o.userId)
+      .map((o): Destination => ({
+        type: 'private',
+        id: String(o.userId),
+        binding: 'owner:' + o.userId,
+        mode: 'one',
+      }))
+  const unique = new Map(rows.map((r) => [r.binding, r]))
+  return [...unique.values()]
+    .map((row) => ({
+      ...row,
+      platform: bot.platform,
+      botId: bot.id,
+      selfId: bot.selfId,
+    }))
+    .filter((t) => allowed(ctx, bot, t))
+}
+
+function save(journal: Journal, bot: Robot, rows: Destination[]) {
+  const old = journal.data.destinations
+  journal.data.destinations = { ...old, [bot.id]: rows }
+  try {
+    journal.save()
+  } catch (error) {
+    journal.data.destinations = old
+    throw error
   }
-  let score = 0
-  const haystack = interest.toLowerCase()
-  for (const term of terms) if (haystack.includes(term)) score++
-  return Math.min(5, score)
+}
+
+export function registerShares(
+  ctx: Ctx,
+  selected: () => Robot | undefined,
+  journalOf: (bot: Robot) => Journal,
+  active: () => boolean,
+) {
+  ctx.subscriptions!.register({
+    name: '网上冲浪',
+    features: [
+      { id: feature, name: '有趣的视频与帖子', description: '自动浏览后挑选值得分享的内容' },
+    ],
+    origins() {
+      const bot = selected()
+      return bot && active() ? recipients(ctx, bot, journalOf(bot)) : []
+    },
+    async cancel(request) {
+      const bot = selected()
+      if (
+        !bot ||
+        bot.selfId !== request.target.selfId ||
+        request.feature !== feature ||
+        !active() ||
+        !request.valid()
+      )
+        return { ok: false, message: '订阅已失效。' }
+      const journal = journalOf(bot)
+      const rows = recipients(ctx, bot, journal)
+      const row = rows.find((r) => same(r, request.target) && r.binding === request.binding)
+      if (!row) return { ok: false, message: '原订阅已变更。' }
+      const saved = journal.data.destinations?.[bot.id] ?? rows
+      save(
+        journal,
+        bot,
+        saved.filter((r) => r.binding !== row.binding),
+      )
+      return { ok: true, message: '已取消本会话的网上冲浪分享。' }
+    },
+  })
+  let queue = Promise.resolve()
+  async function manage(
+    turn: ToolContext,
+    args: Record<string, unknown>,
+    decide?: SubscriptionDecision,
+  ) {
+    const s = await resolveSubscriptionTarget(ctx, turn, args)
+    if (!s.ok) return s
+    const bot = selected()
+    if (
+      !bot ||
+      !matches(bot, s.target) ||
+      bot.selfId !== s.selfId ||
+      !s.valid() ||
+      !active() ||
+      s.request.authority !== 5 ||
+      turn.session?.authority !== 5 ||
+      !allowed(ctx, bot, s.target)
+    )
+      return { ok: false, message: '仅冲浪机器人当前账号的主人可以管理分享，目标必须在白名单中。' }
+    const journal = journalOf(bot)
+    const saved = journal.data.destinations?.[bot.id]
+    const here = (r: Destination) => r.type === s.target.type && r.id === s.target.id
+    const rows = saved ?? recipients(ctx, bot, journal)
+    if (args.action === 'list')
+      return {
+        ok: true,
+        message: s.label + (rows.some(here) ? ' 已订阅网上冲浪。' : ' 未订阅网上冲浪。'),
+      }
+    if (args.action === 'unsubscribe') {
+      if (rows.some(here))
+        save(
+          journal,
+          bot,
+          rows.filter((r) => !here(r)),
+        )
+      return { ok: true, message: s.label + ' 已停止网上冲浪分享。' }
+    }
+    if (args.action !== 'subscribe' || !decide) return { ok: false, message: '请指定订阅操作。' }
+    const existing = saved?.find(here)
+    const strategy = decide(
+      '网上冲浪分享',
+      JSON.stringify(saved ?? []),
+      !!saved?.length && !existing,
+    )
+    if (existing && !strategy) return { ok: true, message: s.label + ' 已订阅网上冲浪。' }
+    const mode = strategy === 'all' ? 'all' : 'one'
+    const next: Destination[] = strategy === 'replace' ? [] : (saved ?? []).filter((r) => !here(r))
+    next.push({
+      type: s.target.type,
+      id: s.target.id,
+      binding: existing?.binding ?? randomUUID(),
+      mode,
+    })
+    save(
+      journal,
+      bot,
+      next.map((r) => ({ ...r, mode })),
+    )
+    return {
+      ok: true,
+      message:
+        s.label +
+        ' 已订阅网上冲浪。' +
+        (strategy === 'replace'
+          ? '仅保留本次目标。'
+          : mode === 'all'
+            ? '全部推送。'
+            : '每次随机选一个目标。'),
+    }
+  }
+  return (turn: ToolContext): ToolSpec[] => {
+    if (
+      !active() ||
+      ctx.root.config.debug ||
+      !turn.target ||
+      !turn.session?.platformTurn ||
+      turn.session.authority !== 5
+    )
+      return []
+    const bot = selected()
+    if (!bot || !matches(bot, turn.target) || bot.selfId !== turn.selfId) return []
+    return [
+      {
+        name: 'surf_subscription',
+        description:
+          '仅主人明确要求时订阅、退订或查询网上冲浪分享。默认发主人私聊，首次指定群后改发指定群。多个目标必须先问主人选全部、随机一处或替换。仅浏览请用 surf_browse。',
+        properties: {
+          action: { type: 'string', enum: ['subscribe', 'unsubscribe', 'list'] },
+          ...subscriptionTargetFields,
+          ...subscriptionStrategyFields(ctx, turn),
+        },
+        required: ['messageId', 'action'],
+        execute(args) {
+          const job = queue.then(() =>
+            args.action === 'subscribe'
+              ? subscriptionChange(ctx, turn, args, manage)
+              : manage(turn, args),
+          )
+          queue = job.then(
+            () => {},
+            () => {},
+          )
+          return job
+        },
+      },
+    ]
+  }
 }
 
 export function sharing(
@@ -89,85 +246,49 @@ export function sharing(
     const b = selected()
     return b && b.platform === account.platform && b.selfId === account.selfId ? b : undefined
   }
-  async function choose(item: Entry) {
+  async function send(item: Entry, only?: Target, selfId = account.selfId) {
     const bot = onlineBot()
-    if (!bot) return
-    const ref = { platform: bot.platform, botId: bot.id, selfId: bot.selfId }
-    let targets = recipients(ctx, bot)
-    if (targets.some((t) => t.type === 'group') && typeof bot.getChannelList === 'function') {
-      const key = robotKey(bot)
-      try {
-        const channels = await bot.getChannelList('')
-        const joined = new Set(
-          channels.filter((c) => c.type === 'text' && c.guildId === c.id).map((c) => c.id),
-        )
-        targets = targets.filter((t) => t.type !== 'group' || joined.has(t.id))
-      } catch (error) {
-        if ((error as { code?: string })?.code !== 'UNSUPPORTED_API')
-          targets = targets.filter((t) => t.type !== 'group')
-      }
-      const current = onlineBot()
-      if (!active() || !current || robotKey(current) !== key) return
-    }
-    if (!targets.length) return
-    const memory =
-      targets.some((t) => t.type === 'private') && ctx.root.config.memory?.enabled !== false
-        ? ctx.get<Profiles>('memory')?.forBot?.(ref)
-        : undefined
-    const people = new Map((memory?.personaOverview?.() || []).map((p) => [p.qq, p]))
-    const groups = targets.some((t) => t.type === 'group')
-      ? ctx.get<Interests>('group-interests')?.list(ref) || []
-      : []
-    const choices = targets.flatMap((target) => {
-      if (journal.hasShared(target, bot.selfId, item)) return []
-      const person = target.type === 'private' ? people.get(target.id) : undefined
-      if (target.type === 'private' && memory?.dislikes?.(target.id)) return []
-      const group =
-        target.type === 'group'
-          ? groups.find((g) => g.type === 'group' && g.id === target.id)
-          : undefined
-      const topics = [
-        person?.tags?.join(' '),
-        person?.stale ? '' : person?.text,
-        group?.topics,
-        group?.vibe,
-      ]
-        .filter(Boolean)
-        .join(' ')
-      const affinity = Math.max(0.1, Math.min(2, (Number(person?.affinity ?? 60) + 10) / 70))
-      const recent = journal.data.deliveries.filter(
-        (d) => same(d.target, target) && Date.now() - d.at < 86400000,
-      ).length
-      const weight = (affinity * (1 + 2 * relevance(item, topics))) / (1 + recent)
-      return [{ target, weight }]
-    })
-    let draw = Math.random() * choices.reduce((n, c) => n + c.weight, 0)
-    return choices.find((c) => (draw -= c.weight) < 0)?.target
-  }
-
-  async function send(target: Target, item: Entry, selfId?: string) {
-    const bot = onlineBot()
-    if (
-      !active() ||
-      !bot ||
-      ctx.root.config.debug ||
-      !selfId ||
-      bot.selfId !== selfId ||
-      !recipients(ctx, bot).some((t) => same(t, target))
-    )
+    if (!active() || !bot || ctx.root.config.debug || bot.selfId !== selfId)
       throw Error('机器人或推送范围已变更')
-    const senderId = bot.selfId
-    if (journal.hasShared(target, senderId, item)) return false
-    if (!journal.take('share', Number(ctx.config.shareLimit ?? 3))) return false
-    const message = [h.text([item.thought, item.title, link(item)].filter(Boolean).join('\n'))]
-    if (item.cover && bot.supports?.('image', target.type)) message.push(h.image(item.cover))
-    const receipt =
-      target.type === 'private'
-        ? await bot.sendPrivateMessage(target.id, message)
-        : await bot.sendMessage(target.id, message)
-    if (!ctx.text.sent(receipt)) throw Error('发送失败')
+    const all = recipients(ctx, bot, journal)
+    const targets = all.filter(
+      (t) => (!only || same(only, t)) && !journal.hasShared(t, selfId, item),
+    )
+    if (only && !all.some((t) => same(only, t))) throw Error('机器人或推送范围已变更')
+    if (!targets.length || !journal.take('share', Number(ctx.config.shareLimit ?? 3))) return false
+    const event = link(item)
+    const distribution = { event, candidates: targets.map((t) => t.binding) }
+    let sent = false
+    for (const row of targets) {
+      if (
+        !active() ||
+        ctx.root.config.debug ||
+        onlineBot()?.id !== bot.id ||
+        !recipients(ctx, bot, journal).some((t) => t.binding === row.binding)
+      )
+        break
+      const { platform, botId, type, id } = row
+      const target = { platform, botId, type, id }
+      const content = [h.text([item.thought, item.title, event].filter(Boolean).join('\n'))]
+      if (item.cover && bot.supports?.('image', type)) content.push(h.image(item.cover))
+      const result = await ctx.subscriptions!.publish({
+        feature,
+        key: event,
+        source: { ...target, selfId },
+        content,
+        distribution,
+      })
+      if (!result.ok) ctx.logger.warn('网上冲浪分享未收到投递确认。')
+      for (const receipt of result.receipts) {
+        sent = true
+        await remember(target, selfId, receipt.ids, item)
+      }
+    }
+    return sent
+  }
+  async function remember(target: Target, senderId: string, ids: string[], item: Entry) {
     try {
-      journal.recordDelivery(target, senderId, receipt, item, ctx.text.sent)
+      journal.recordDelivery(target, senderId, ids, item, Boolean)
     } catch (error) {
       ctx.logger.warn('分享已送达，保存引用来源失败', error)
     }
@@ -192,14 +313,11 @@ export function sharing(
     } catch (error) {
       ctx.logger.warn('分享已送达，记录记忆失败', error)
     }
-    return true
   }
   async function offer(item: Entry) {
-    if (!active() || !item.thought || ctx.root.config.debug) return false
-    const chosen = await choose(item)
-    return chosen ? send(chosen, item, account.selfId) : false
+    if (!active() || !item.thought || ctx.root.config.debug || !onlineBot()) return false
+    return send(item)
   }
-
   const approving = new Set<string>()
   async function decide(id: string, accept: boolean) {
     const entry = journal.pending().find((p) => p.id === id)
@@ -207,7 +325,7 @@ export function sharing(
     if (approving.has(id)) throw Error('正在处理这条分享')
     approving.add(id)
     try {
-      if (accept && !(await send(entry.target, entry.item, entry.selfId)))
+      if (accept && !(await send(entry.item, entry.target, entry.selfId)))
         throw Error('已发过或已达分享上限')
       journal.remove(id)
       return { ok: true }
@@ -217,9 +335,13 @@ export function sharing(
   }
   async function previewShare(target: Target, item: Entry) {
     const bot = onlineBot()
-    if (!bot || target.type !== 'group' || !recipients(ctx, bot).some((t) => same(t, target)))
-      return '请先打开白名单群推送，并核对群白名单和框架会话权限。'
-    if (!(await send(target, item, account.selfId))) return '已向该群分享过或已达分享上限。'
+    if (
+      !bot ||
+      target.type !== 'group' ||
+      !recipients(ctx, bot, journal).some((t) => same(t, target))
+    )
+      return '请先让主人为目标群订阅网上冲浪，并核对群白名单和框架会话权限。'
+    if (!(await send(item, target))) return '已向该群分享过或已达分享上限。'
     return '已向群 ' + target.id + ' 发送《' + item.title + '》。'
   }
   function noticeOwner() {

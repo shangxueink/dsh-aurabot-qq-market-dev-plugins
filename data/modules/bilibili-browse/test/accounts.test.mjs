@@ -1,3 +1,4 @@
+import { dispatcher } from './dispatcher.mjs'
 import { accountService } from './account-service.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -69,6 +70,7 @@ function start(directory, actors, config = {}) {
     },
     text: { sent },
   }
+  ctx.subscriptions = dispatcher(ctx)
   apply(ctx)
   return { callbacks, routes, services, ctx }
 }
@@ -221,7 +223,7 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
       return { id: 'ok' }
     },
   }
-  const { ctx, services } = start(mkdtempSync(join(tmpdir(), 'surf-probe-')), [bot], {
+  const { ctx, services, callbacks } = start(mkdtempSync(join(tmpdir(), 'surf-probe-')), [bot], {
     pushTo: ['白名单群'],
     shareLimit: 10,
   })
@@ -231,6 +233,15 @@ test('可见登录和只读预览使用同一资料；群推送限同一主人�
   }
   ctx.accessOf = () => 'whitelisted'
   ctx.setTimeout = () => {}
+  const subscribe = callbacks
+    .tool({
+      selfId: bot.selfId,
+      target: { ...group, id: '12345' },
+      session: { bot, authority: 5, platformTurn: true },
+      sourceMessage: () => ({ authority: 5, userId: 'owner', text: '订阅网上冲浪到本群' }),
+    })
+    .find((t) => t.name === 'surf_subscription')
+  assert.ok((await subscribe.execute({ action: 'subscribe', messageId: 'm' })).ok)
   ctx.puppeteer = {
     launch: async (opts) => {
       launches.push(opts)

@@ -60,7 +60,14 @@ function deliveryIds(receipt: unknown, sent: (receipt: unknown) => boolean): str
   return typeof receipt === 'string' || typeof receipt === 'number' ? [String(receipt)] : []
 }
 
+export type Destination = {
+  id: string
+  type: Target['type']
+  binding: string
+  mode: 'one' | 'all'
+}
 interface JournalData {
+  destinations?: Record<string, Destination[]>
   loginNotices?: Record<string, number>
   interests?: string[]
   account?: { platform: string; selfId: string }

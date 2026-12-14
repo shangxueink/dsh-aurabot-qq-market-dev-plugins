@@ -6,6 +6,8 @@
 
 从 [steam-friend-status-fork](https://github.com/koishi-shangxue-plugins/koishi-shangxue-apps/tree/main/plugins/steam-friend-status-fork) 迁移到 AuraBot V2，沿用 [koishi-plugin-steam-friend-status](https://github.com/MomoiAiri/Koishi-Plugin-Steam-Friend-Status) 的游戏状态播报思路。可以按群订阅玩家开始游戏、切换游戏和结束游戏的消息。订阅只记录公开状态，不会发送 Steam 好友申请。
 
+同一Steam 玩家新增接收群时，可说「所有群都发」「每次随机一个群」或「只改到这个群」。没有说清时，机器人会先询问，确认前保留原订阅。只影响当前机器人账号的群和频道，私聊订阅独立。游戏状态变化时才启动浏览器渲染卡片，截图后立即关闭。
+
 ## 初次使用
 
 1. 启用数据库和 HTTP 请求服务，在插件配置中填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)。此项必填，留空无法启用订阅插件。密钥只填在控制台，不需要发给聊天模型。

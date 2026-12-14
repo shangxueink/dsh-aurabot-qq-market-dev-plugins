@@ -90,7 +90,7 @@ async function fixture(t) {
     session: { bot, authority, platformTurn: true },
     sourceMessage: (id) => (id === '1' ? { text, authority, userId: 'admin' } : undefined),
   })
-  const run = (op, level = 4, groupIds, text, mid = '1') => {
+  const run = (op, level = 4, groupIds, text, mid = '1', strategy) => {
     const where = turn(level, text)
     if (level < 4)
       assert.deepEqual(
@@ -100,7 +100,7 @@ async function fixture(t) {
     if (op !== 'current') where.session.authority = Math.max(4, level)
     const tool = on.tools(where).find((t) => t.name === 'roco_merchant_' + op)
     where.session.authority = level
-    return tool.execute({ messageId: mid, groupIds })
+    return tool.execute({ messageId: mid, groupIds, strategy })
   }
   const goto = async (timeStr) => {
     t.mock.timers.setTime(time(timeStr))
@@ -129,7 +129,10 @@ test('默认空库无定时请求，拒绝权限不足、越权、伪造来源�
 test('权限 4 明确指定群号。多群共用一次取数，重载、重复订阅和并发检查均不重复发，同日四轮按北京时间推送', async (t) => {
   const { run, on, sent, calls, ctx, goto } = await fixture(t)
   assert.ok((await run('subscribe')).ok)
-  assert.ok((await run('subscribe', 4, '100，200,200')).ok)
+  assert.ok(
+    (await run('subscribe', 4, '100，200,200', '群 100，200 订阅洛克王国，全部推送', '1', 'all'))
+      .ok,
+  )
   assert.match((await run('list', 5, '200')).message, /已订阅/)
   assert.equal((await ctx.database.get(table, {})).length, 2)
   await goto('08:04')
@@ -173,7 +176,7 @@ test('首选源失效回落，拒绝过期轮次、未就绪与其他时段商�
 test('请求中退订立即生效，离线、调试、全局限制、机器人换号及错过窗口均不发', async (t) => {
   const { ctx, run, goto, bot, sent } = await fixture(t)
   await run('subscribe')
-  await run('subscribe', 5, '200')
+  await run('subscribe', 5, '200', '群 100，200 订阅洛克王国，全部推送', '1', 'all')
   const request = ctx.http.fetch
   ctx.http.fetch = async (url) => {
     await run('unsubscribe')
@@ -206,7 +209,7 @@ test('自定义播报分钟仅补发未成功的群，时间列表清空后不�
   on.dispose()
   ctx.config.scheduleTimes = ['08:25']
   apply(ctx)
-  await run('subscribe', 5, '100,200')
+  await run('subscribe', 5, '100,200', '群 100，200 订阅洛克王国，全部推送', '1', 'all')
   const send = bot.sendMessage
   bot.sendMessage = (id, p) => (id === '200' ? [] : send(id, p))
   await goto('08:05')
@@ -246,7 +249,9 @@ test('聊天开通后按来源会话播报，取消后停止拉取', async (t) =
 
 test('引用商店推送退订只影响当前会话，重订后旧消息无效', async (t) => {
   const { ctx, run } = await fixture(t)
-  assert.ok((await run('subscribe', 4, '100,200')).ok)
+  assert.ok(
+    (await run('subscribe', 4, '100,200', '群 100，200 订阅洛克王国，全部推送', '1', 'all')).ok,
+  )
   const source = ctx.subscriptions.source
   const target = (await source.origins()).find((r) => r.id === '100')
   const args = { feature: 'shop', target, binding: target.binding, valid: () => true }
@@ -255,6 +260,55 @@ test('引用商店推送退订只影响当前会话，重订后旧消息无效',
     (await source.origins()).map((r) => r.id),
     ['200'],
   )
-  assert.ok((await run('subscribe')).ok)
+  assert.ok((await run('subscribe', 4, undefined, '订阅本群，全部推送', '1', 'all')).ok)
   assert.equal((await source.cancel(args)).ok, false)
+})
+
+test('同轮多个群共用商品图，先关闭浏览器再投递，截图失败也回收并降级', async (t) => {
+  const { run, ctx, sent, goto } = await fixture(t)
+  await run('subscribe', 4, '100,200', '群 100，200 订阅洛克王国，全部推送', '1', 'all')
+  let launched = 0
+  let closed = 0
+  ctx.puppeteer = {
+    async launch() {
+      launched++
+      return {
+        newPage: async () => ({
+          setViewport() {},
+          setContent() {},
+          screenshot() {
+            if (launched === 2) throw Error('timeout')
+            return Buffer.from('test')
+          },
+        }),
+        close() {
+          closed++
+        },
+      }
+    },
+  }
+  ctx.subscriptions.publish = async (n) => {
+    assert.equal(closed, launched)
+    sent.push(n)
+    return { ok: true, receipts: [] }
+  }
+  await goto('08:05')
+  assert.equal(launched, 1)
+  assert.equal(closed, 1)
+  assert.equal(sent.length, 2)
+  assert.equal(sent[0].content.length, 1)
+  assert.equal(sent[0].content[0].attrs.url, 'data:image/png;base64,dGVzdA==')
+  assert.equal(sent[0].content[0], sent[1].content[0])
+  await goto('12:05')
+  assert.equal(closed, 2)
+  assert.equal(sent[2].content[0].type, 'text')
+})
+
+test('商店一次指定多群必须确认，未选策略前不落库', async (t) => {
+  const { run, ctx } = await fixture(t)
+  const ask = await run('subscribe', 4, '100,200')
+  assert.equal(ask.needsStrategy, true)
+  assert.deepEqual(await ctx.subscriptions.source.origins(), [])
+  await run('subscribe', 4, '100,200', '群 100，200 订阅洛克王国，每次随机一个', '1', 'one')
+  assert.deepEqual(await ctx.subscriptions.source.origins(), [])
 })

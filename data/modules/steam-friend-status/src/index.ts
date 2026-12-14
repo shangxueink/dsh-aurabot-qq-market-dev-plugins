@@ -1,4 +1,12 @@
-import { h, resolveSubscriptionTarget, subscriptionTargetFields } from 'aurabot'
+import {
+  h,
+  resolveSubscriptionTarget,
+  subscriptionTargetFields,
+  subscriptionChange,
+  subscriptionReply,
+  subscriptionStrategyFields,
+  type SubscriptionDecision,
+} from 'aurabot'
 
 import type {} from 'minato'
 import { randomUUID } from 'node:crypto'
@@ -21,7 +29,7 @@ export const toolSummary =
 export const name = 'Steam 好友状态订阅'
 export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   SteamApiKey: Schema.string()
     .role('secret')
@@ -55,6 +63,7 @@ type Subscription = Room & {
   gameId: string
   started: number
   revision?: number
+  mode?: 'all' | 'one'
 }
 declare module 'minato' {
   interface Tables {
@@ -101,6 +110,7 @@ export function apply(ctx: Ctx) {
       gameId: 'string',
       started: 'double',
       revision: 'double',
+      mode: { type: 'string', initial: 'all' },
     },
     {
       primary: 'id',
@@ -156,7 +166,7 @@ export function apply(ctx: Ctx) {
           })
         entries
           .get(feature)!
-          .origins.push({ ...recipient(row), selfId: row.selfId, binding: row.id })
+          .origins.push({ ...recipient(row), selfId: row.selfId, binding: row.id, mode: row.mode })
       }
       return [...entries.values()]
     },
@@ -215,6 +225,15 @@ export function apply(ctx: Ctx) {
         const rows = byPlayer.get(steamId)
         if (!rows?.length || !p.visible || !active()) continue
         const feature = playerId(steamId)
+        const changed = rows.filter((row) => change(row, p) && allowed(row))
+        const distribution = {
+          event: JSON.stringify([
+            p.gameId,
+            p.game,
+            changed.map((row) => [row.id, row.revision]).sort(),
+          ]),
+          candidates: changed.map((row) => row.id),
+        }
         for (const row of rows) {
           if (!allowed(row)) continue
           const update = change(row, p)
@@ -229,13 +248,20 @@ export function apply(ctx: Ctx) {
           const card = cards.get(cacheKey)
           await serial(async () => {
             const [current] = await db.get(table, { id: row.id })
-            if (!current || !active() || current.revision !== row.revision || !allowed(current))
+            if (
+              !current ||
+              !active() ||
+              current.revision !== row.revision ||
+              current.mode !== row.mode ||
+              !allowed(current)
+            )
               return
             const content = 'Steam · ' + p.name + ' ' + update
             const parts = [h.text(content)]
             if (card) parts.push(card)
             const receipt = await router.publish({
               feature,
+              distribution,
               source: { ...recipient(current), selfId: current.selfId },
               content: parts,
               key: JSON.stringify([row.id, current.revision, row.game, p.gameId, p.game]),
@@ -274,7 +300,7 @@ export function apply(ctx: Ctx) {
     '检查 Steam 好友状态',
   )
 
-  async function manage(turn: Turn, args: Record<string, unknown>) {
+  async function manage(turn: Turn, args: Record<string, unknown>, decide?: SubscriptionDecision) {
     const selection = await resolveSubscriptionTarget(ctx, turn, args)
     if (!selection.ok) throw new Problem(selection.message)
     const { request, target, selfId, label, valid } = selection
@@ -355,7 +381,26 @@ export function apply(ctx: Ctx) {
     if ([...ids].some((id) => !players.get(id)?.visible))
       throw new Problem('有玩家未找到或资料未公开，本次均未添加。\n' + lines.join('\n'))
     return serial(async () => {
-      const existing = new Set((await db.get(table, query)).map((r) => r.steamId))
+      const bound = await db.get(table, {
+        scope,
+        platform: target.platform,
+        botId: target.botId,
+        selfId,
+        steamId: [...ids],
+      })
+      const here = (r: Subscription) => r.kind === room.kind && r.groupId === room.groupId
+      const existing = new Set(bound.filter(here).map((r) => r.steamId))
+      const pool = bound.filter((r) => target.type !== 'private' && r.kind !== 'private')
+      const others = pool.filter((r) => !here(r))
+      const strategy =
+        target.type === 'private'
+          ? undefined
+          : decide!(
+              '该 Steam 玩家',
+              JSON.stringify([[...ids].sort(), pool.map((r) => [r.id, r.mode]).sort()]),
+              others.some((r) => !existing.has(r.steamId)),
+            )
+      check()
       const added = [...ids]
         .filter((id) => !existing.has(id))
         .map((steamId) => {
@@ -364,6 +409,7 @@ export function apply(ctx: Ctx) {
             ...room,
             steamId,
             id: randomUUID(),
+            mode: strategy === 'one' ? ('one' as const) : ('all' as const),
             requestedBy: request.userId,
             steamName: player.name,
             game: player.game,
@@ -373,9 +419,30 @@ export function apply(ctx: Ctx) {
           }
         })
       check()
-      if (added.length) await db.upsert(table, added)
+      await db.withTransaction(async (tx) => {
+        if (added.length) await tx.upsert(table, added)
+        if (strategy === 'replace' && others.length)
+          await tx.remove(table, { id: others.map((r) => r.id) })
+        if (strategy && pool.length) {
+          const retained = strategy === 'replace' ? pool.filter(here) : pool
+          if (retained.length)
+            await tx.set(
+              table,
+              { id: retained.map((r) => r.id) },
+              { mode: strategy === 'one' ? 'one' : 'all' },
+            )
+        }
+        check()
+      })
       return (
         label +
+        (strategy === 'one'
+          ? ' 已设为随机选一。'
+          : strategy === 'replace'
+            ? ' 已更换推送群。'
+            : strategy
+              ? ' 已设为全部推送。'
+              : '') +
         ' 已订阅，新增 ' +
         added.length +
         ' 位，已有 ' +
@@ -389,8 +456,9 @@ export function apply(ctx: Ctx) {
     if (
       active() &&
       s.userId !== s.bot.selfId &&
-      /steam|好友码/i.test(s.content) &&
-      /订阅|取消|退订|推送|播报|提醒|关注|状态|在玩|绑定/.test(s.content)
+      (subscriptionReply(ctx, s) ||
+        (/steam|好友码/i.test(s.content) &&
+          /订阅|取消|退订|推送|播报|提醒|关注|状态|在玩|绑定/.test(s.content)))
     )
       ctx.requestTurn?.(s)
   })
@@ -418,8 +486,11 @@ export function apply(ctx: Ctx) {
       },
     }
     const execute = (args: Record<string, unknown>) =>
-      manage(turn, args).then(
-        (message) => ({ ok: true, message }),
+      (args.action === 'subscribe'
+        ? subscriptionChange(ctx, turn, args, manage)
+        : manage(turn, args)
+      ).then(
+        (message) => (typeof message === 'string' ? { ok: true, message } : message),
         (e) => ({
           ok: false,
           message:
@@ -437,9 +508,11 @@ export function apply(ctx: Ctx) {
           action: {
             type: 'string',
             enum: ['subscribe', 'unsubscribe', 'list'],
-            description: '订阅、退订或列出订阅。订阅和退订必须提供玩家。',
+            description:
+              '订阅、退订或列出订阅。首次订阅和退订必须提供玩家。确认多群策略时仍用 subscribe，无需重填玩家。',
           },
           ...subscriptionTargetFields,
+          ...subscriptionStrategyFields(ctx, turn),
           ...playerFields,
         },
         required: ['action', 'messageId'],

@@ -1,6 +1,5 @@
 import { Schema } from 'aurabot'
 import { activeSubscriptions } from './platforms.js'
-export const ranges = ['主人私聊', '其他白名单人的私聊', '白名单群'] as const
 
 const toggle = (label: string, value = false) =>
   Schema.boolean().default(value).description(label).hidden()
@@ -33,11 +32,6 @@ export const config = Schema.object({
   vision: toggle('浏览时提取视频画面'),
   shotLibrary: limit('保留的视频帧数量', 120, 1000),
   visionFrames: limit('每个视频截取的帧数', 2, 6),
-  pushTo: Schema.array(Schema.union([...ranges]))
-    .default(['主人私聊'])
-    .role('checkbox')
-    .description('推送范围')
-    .hidden(),
   shareLimit: limit('每天最多分享几次', 3, 100),
   autoContext: toggle('将本会话最近的冲浪分享加入模型上下文', true),
   shareHistory: toggle('允许日记等插件读取本插件的自主浏览记录和视频帧'),

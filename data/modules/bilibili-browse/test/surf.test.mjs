@@ -1,3 +1,4 @@
+import { dispatcher } from './dispatcher.mjs'
 import { accountService } from './account-service.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -92,6 +93,7 @@ function fixture() {
       }),
     },
   }
+  ctx.subscriptions = dispatcher(ctx)
   ctx.platformAccounts = accountService(ctx)
   services.persona = { current: (t) => ({ id: 'fish', name: '小鱼' }) }
   return { ctx, bot, bots, services, routes, words, sent, prompts }
@@ -115,7 +117,7 @@ test('面板只保存一个机器人与内置 UID，禁用过滤器和实例覆�
   ])
     assert.ok(!keys.includes(key))
   assert.deepEqual(keys.slice(0, 4), ['robot', 'accountUid', 'subscriptions', 'interests'])
-  assert.deepEqual(fields.find((f) => f.key === 'pushTo').default, ['主人私聊'])
+  assert.ok(!keys.includes('pushTo'))
   assert.equal(fields.find((f) => f.key === 'perRun').max, 3)
   assert.equal(config({ perRun: 10 }).perRun, 3)
   assert.equal(config({ perRun: 0 }).perRun, 1)
@@ -214,58 +216,71 @@ test('账号服务接管登录态，选中的 UID 真正用于检索与详情；
   await assert.rejects(videos.list(), /离线/)
   assert.equal(calls.length, 2)
 })
-test('同一随机数下话题与好感度均能改变结果。排除跨实例、黑名单、未授权群和不喜欢的人', async (t) => {
-  const { ctx, services, bot, sent } = fixture()
-  ctx.config.pushTo = ['其他白名单人的私聊']
-  const users = ['99', 'cat', 'dog', 'blocked', 'avoid'].map((id) => ({
-    id,
-    platform: 'qq',
-    botId: 'one',
-  }))
-  users.push({ id: 'other', platform: 'qq', botId: 'two' })
-  ctx.root.config.inboundAccess.privateUsers = users
-  ctx.accessOf = (s) => (s.userId === 'blocked' ? 'blacklisted' : 'whitelisted')
-  let affinity = 60
-  services.memory = {
-    forBot: (key) => {
-      assert.equal(key.botId, 'one')
-      return {
-        personaOverview: () => [
-          { qq: 'cat', affinity, tags: ['摄影'], text: '机密内容' },
-          { qq: 'dog', affinity: 60, tags: ['音乐'] },
-        ],
-        dislikes: (id) => id === 'avoid',
-      }
-    },
+test('网上冲浪只用主人指定的订阅，追加先询问，换群清理旧目标，重载后不能恢复白名单群', async () => {
+  const { ctx, bot, sent } = fixture()
+  bot.sendMessage = bot.sendPrivateMessage
+  let tools
+  ctx.tool = (factory) => {
+    tools = factory
   }
-  const roll = t.mock.method(Math, 'random', () => 0.55)
-  const offer = async (title) => {
-    const j = new Journal(ctx.dataDir('test' + sent.length + '.json'))
-    assert.equal(
-      await sharing(
-        ctx,
-        j,
-        () => true,
-        bot,
-        () => bot,
-      ).offer({ title, thought: '有意思', bvid: 'BV1234567890', part: 1 }),
-      true,
-    )
-    assert.doesNotMatch(JSON.stringify(sent.at(-1)), /机密内容/)
-  }
-  await offer('摄影')
-  await offer('音乐')
-  await offer('游戏')
-  affinity = 100
-  await offer('游戏')
-  roll.mock.mockImplementation(() => 0.999)
-  await offer('摄影')
+  ctx.config.pushTo = ['其他白名单人的私聊', '白名单群']
+  ctx.root.config.inboundAccess.groups = ['1', '2', '3'].map((id) => ({ id, platform: 'qq' }))
+  ctx.accessOf = ({ channelId }) => (channelId === '3' ? 'blacklisted' : 'whitelisted')
+  const invoke = (id, authority = 5, mid = 'm', text = '订阅网上冲浪到本群') =>
+    tools({
+      target: { id, platform: bot.platform, botId: bot.id, type: 'group' },
+      selfId: bot.selfId,
+      session: { bot, authority, platformTurn: true },
+      sourceMessage: (key) => (key === mid ? { text, authority, userId: '99' } : undefined),
+    }).find((tool) => tool.name === 'surf_subscription')
+  const add = (id, strategy) =>
+    invoke(id).execute({ action: 'subscribe', messageId: 'm', strategy })
+  const rows = () => ctx.subscriptions.source.origins()
+  apply(ctx)
+  assert.equal(invoke('1', 4), undefined)
   assert.deepEqual(
-    sent.map((r) => r[0]),
-    ['cat', 'dog', 'dog', 'cat', 'dog'],
+    rows().map((t) => t.id),
+    ['99'],
   )
-  ctx.config.pushTo = ['白名单群']
-  assert.deepEqual(recipients(ctx, bot), [])
+  assert.equal((await add('3')).ok, false)
+  assert.ok((await add('1')).ok)
+  const ask = await add('2')
+  assert.ok(ask.needsStrategy)
+  assert.deepEqual(
+    rows().map((t) => t.id),
+    ['1'],
+  )
+  const args = {
+    action: 'subscribe',
+    messageId: 'answer',
+    strategy: 'one',
+    confirmation: ask.confirmation,
+  }
+  assert.equal((await invoke('1', 5, 'answer', '随机').execute(args)).ok, false)
+  assert.ok((await invoke('2', 5, 'answer', '随机').execute(args)).ok)
+  assert.deepEqual(
+    rows().map((t) => t.mode),
+    ['one', 'one'],
+  )
+  assert.equal((await invoke('2', 5, 'answer', '随机').execute(args)).ok, false)
+  apply(ctx)
+  assert.deepEqual(
+    rows().map((t) => t.id),
+    ['1', '2'],
+  )
+  assert.ok((await add('2', 'all')).ok)
+  assert.deepEqual(
+    rows().map((t) => t.mode),
+    ['all', 'all'],
+  )
+  assert.ok((await add('2', 'replace')).ok)
+  assert.deepEqual(
+    rows().map((t) => t.id),
+    ['2'],
+  )
+  assert.equal(sent.length, 0)
+  ctx.accessOf = () => 'blacklisted'
+  assert.deepEqual(rows(), [])
 })
 test('旧订阅只保留可用平台，全部失效后暂停，拒绝已下线平台的试读和登录', async () => {
   assert.deepEqual(config({}).subscriptions, ['B站'])
@@ -382,7 +397,7 @@ test('求助在原任务等待时发出，验证已结束则放弃过时提醒',
   for (const delayed of [false, true]) {
     const { ctx, routes, sent, bot } = fixture()
     ctx.accessOf = () => 'owner'
-    ctx.config.pushTo = []
+    ctx.config.shareLimit = 0
     const release = Promise.withResolvers()
     const blocked = Promise.withResolvers()
     let id

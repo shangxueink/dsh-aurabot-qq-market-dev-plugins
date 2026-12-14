@@ -123,7 +123,10 @@ test('权限 3、跨群未指名、伪造来源、未指定目标、黑名单均
 test('权限 4 可管本群和明确指定的群。同一博主一次关注，两群各收到一次图文，引用任一分段只取消本群', async (t) => {
   const { run, push, quote, calls, counters, deliveries, following } = await fixture(t)
   assert.equal((await run('subscribe', 4, '200', { uid, groupId: '100' })).ok, true)
-  await Promise.all([run('subscribe', 4, '200', { uid }), run('subscribe', 4, '200', { uid })])
+  await Promise.all([
+    run('subscribe', 4, '200', { uid, strategy: 'all' }, '订阅 UID 123456 到本群，全部推送'),
+    run('subscribe', 4, '200', { uid, strategy: 'all' }, '订阅 UID 123456 到本群，全部推送'),
+  ])
   assert.match((await run('list', 4, '100')).message, /123456/)
   assert.equal(counters.active, 1)
   assert.equal(calls.filter((a) => a === 'followUser').length, 1)
@@ -194,7 +197,7 @@ test('发送失败后重试，退订立即移除排队项', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const { bot, run, push, on, deliveries } = await fixture(t)
   const send = bot.sendMessage
-  await run('subscribe', 4, '200', { uid })
+  await run('subscribe', 4, '200', { uid, strategy: 'all' }, '订阅 UID 123456 到本群，全部推送')
   bot.sendMessage = async () => {
     throw Error('offline')
   }
@@ -285,7 +288,7 @@ test('按 UID 分开来源，同一作者的文字、图片和专栏只使用这
 test('同一个 UP 主分会话投递后，每个实际接收群保留各自引用回执', async (t) => {
   const { ctx, run, push, quote } = await fixture(t)
   await run('subscribe', 4, '100', { uid })
-  await run('subscribe', 4, '200', { uid })
+  await run('subscribe', 4, '200', { uid, strategy: 'all' }, '订阅 UID 123456 到本群，全部推送')
   const [entry] = ctx.subscriptions.source.features()
   assert.equal(entry.origins.length, 2)
   ctx.subscriptions.publish = async ({ source }) => ({
@@ -329,7 +332,18 @@ test('UP 主空间链接订阅到本人的私聊，群和私聊同号也能独�
 
 test('统一退订只在最后一个会话移除后撤销插件关注', async (t) => {
   const { ctx, run, following } = await fixture(t)
-  for (const group of ['100', '200']) assert.ok((await run('subscribe', 4, group, { uid })).ok)
+  for (const group of ['100', '200'])
+    assert.ok(
+      (
+        await run(
+          'subscribe',
+          4,
+          group,
+          { uid, strategy: 'all' },
+          '订阅 UID 123456 到本群，全部推送',
+        )
+      ).ok,
+    )
   const source = ctx.subscriptions.source
   const [entry] = await source.features()
   const cancel = (target) =>
@@ -341,4 +355,45 @@ test('统一退订只在最后一个会话移除后撤销插件关注', async (t
   assert.equal(following.has(uid), false)
   assert.ok((await run('subscribe', 4, one.id, { uid })).ok)
   assert.equal((await cancel(one)).ok, false)
+})
+
+test('追加同一 UP 主先询问，不触发额外关注，替换后只保留指定群', async (t) => {
+  const { run, ctx, calls, push, deliveries } = await fixture(t)
+  await run('subscribe', 5, '100', { uid })
+  const before = calls.slice()
+  const ask = await run('subscribe', 5, '200', { uid }, '本群也订阅 UID 123456')
+  assert.equal(ask.needsStrategy, true)
+  assert.deepEqual(calls, before)
+  const origins = () => ctx.subscriptions.source.features('up:' + uid)[0].origins
+  assert.deepEqual(
+    origins().map((r) => r.id),
+    ['100'],
+  )
+  assert.equal(
+    (
+      await run(
+        'subscribe',
+        5,
+        '100',
+        { uid, groupId: '200', strategy: 'one' },
+        '订阅 UID 123456 到群 200，随机一个群播报',
+      )
+    ).ok,
+    true,
+  )
+  assert.deepEqual(
+    origins().map((r) => r.mode),
+    ['one', 'one'],
+  )
+  await run('subscribe', 5, '100', { uid, strategy: 'replace' }, 'UID 123456 只在本群播报')
+  assert.deepEqual(
+    origins().map((r) => r.id),
+    ['100'],
+  )
+  await push()
+  assert.deepEqual(
+    deliveries.map((r) => r.group),
+    ['100'],
+  )
+  assert.equal(calls.includes('unfollowUser'), false)
 })

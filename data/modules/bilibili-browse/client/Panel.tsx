@@ -48,7 +48,6 @@ const url = (v: { bvid: string; part?: number; url?: string }) =>
     encodeURIComponent(v.bvid) +
     (v.part && v.part > 1 ? '?p=' + v.part : '')
 
-const destinations = ['主人私聊', '其他白名单人的私聊', '白名单群']
 type Robot = Account & { key: string; id: string; card: { id: string; name: string } }
 type Options = {
   accounts: Account[]
@@ -308,9 +307,9 @@ export default function Panel({
       <ui.Card title="分享">
         <ui.Row
           label="推送范围"
-          hint="每轮最多推送给一个对象，优先考虑关系和话题匹配。全部取消则只浏览。"
+          hint="默认只发主人私聊。主人可在群里说「订阅网上冲浪到本群」。多群可选每次随机一群或全部推送。"
         >
-          {checks('pushTo', destinations, ['主人私聊'])}
+          <span>由订阅推送中心分发</span>
         </ui.Row>
         {number('shareLimit', '每日分享上限', 3, 100)}
         {toggle('autoContext', '将本会话最近的分享加入上下文', true)}

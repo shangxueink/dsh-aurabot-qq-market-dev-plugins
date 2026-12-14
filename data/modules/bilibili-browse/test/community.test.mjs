@@ -1,3 +1,4 @@
+import { dispatcher } from './dispatcher.mjs'
 import { accountService } from './account-service.mjs'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
@@ -202,9 +203,10 @@ test('同号跨平台投递与审批重放', async () => {
       },
     },
     text: { sent: Boolean },
-    services: { get: () => ({ level: ({ platform }) => (platform === owner.platform ? 4 : 1) }) },
+    services: { get: () => ({ level: ({ platform }) => (platform === owner.platform ? 5 : 1) }) },
     h: (type, attrs) => ({ type, attrs }),
   }
+  ctx.subscriptions = dispatcher(ctx)
   let selected = ctx.bots.list()[1]
   const share = sharing(
     ctx,
@@ -236,6 +238,7 @@ test('同号跨平台投递与审批重放', async () => {
   await assert.rejects(() => share.decide(id, true), /变更/)
   assert.equal(log.length, 1)
   selected = ctx.bots.list()[0]
+  state.data.destinations = { same: [{ ...target, binding: 'g', mode: 'all' }] }
   const groupShare = sharing(
     ctx,
     state,
@@ -300,6 +303,7 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
       if (name === 'chat/quote-source') lookup = fn
     },
   }
+  ctx.subscriptions = dispatcher(ctx)
   apply(ctx)
   tools({ target })
   const key = readdirSync(dir)
@@ -450,72 +454,30 @@ test('每轮只开一个订阅，四个浏览器站点按来源保留链接，�
   }
 })
 
-test('每次只选一个收件人，按群印象加权，尊重开关、白名单和权限', async (t) => {
-  t.mock.method(Math, 'random', () => 0.6)
-  const sent = []
-  const bot = {
-    status: 'online',
-    platform: 'qq',
-    selfId: '100',
-    id: 'adapter-onebot',
-    getChannelList: async () => ['1', '2', '3'].map((id) => ({ type: 'text', id, guildId: id })),
-    sendPrivateMessage: async (id) => {
-      sent.push('私聊' + id)
-      return ['p' + id]
-    },
-    sendMessage: async (id) => {
-      sent.push('群' + id)
-      return ['g' + id]
-    },
-  }
+test('旧版白名单群开关不再授权群发，分享默认只送主人，停用订阅后不恢复', async () => {
+  const bot = { platform: 'qq', id: 'b', selfId: '10', sendPrivateMessage: () => ['p'] }
+  const journalData = journal()
   const ctx = {
-    h,
-    config: { shareLimit: 16, pushTo: ['白名单群'] },
-    text: { sent: (x) => !!x },
-    root: {
-      config: {
-        inboundAccess: { groups: ['1', '2', '3'].map((id) => ({ platform: 'qq', id })) },
-        owners: [
-          { platform: 'qq', botId: bot.id, userId: '91' },
-          { platform: 'qq', botId: 'other', userId: '92' },
-        ],
-      },
-    },
-    bots: { get: () => bot, list: () => [bot] },
+    config: { pushTo: ['白名单群'] },
+    root: { config: { owners: [{ platform: 'qq', botId: 'b', userId: '91' }] } },
     services: { get: () => ({ level: () => 5 }) },
-    accessOf: ({ channelId }) => (channelId === '3' ? 'blacklisted' : 'whitelisted'),
-    get: (name) =>
-      name === 'group-interests'
-        ? {
-            list: (key) => {
-              assert.equal(key.selfId, '100')
-              return ['新闻', '游戏', '游戏 动漫 休闲'].map((topics, i) => ({
-                id: String(i + 1),
-                type: 'group',
-                topics,
-              }))
-            },
-          }
-        : undefined,
+    accessOf: () => 'whitelisted',
+    get() {},
+    bots: { get: () => bot },
   }
+  ctx.subscriptions = dispatcher(ctx)
   const share = sharing(
     ctx,
-    journal(),
+    journalData,
     () => true,
     bot,
     () => bot,
   )
-  const entry = { title: '游戏 动漫 休闲', thought: '好', part: 1, at: Date.now(), bvid: 'BV1' }
-  await share.offer(entry)
-  ctx.root.config.inboundAccess.groups = [{ platform: 'qq', id: '1' }]
-  await share.offer({ ...entry, bvid: 'BV2' })
-  bot.getChannelList = async () => []
-  assert.equal(await share.offer({ ...entry, bvid: 'BV5' }), false)
-  ctx.config.pushTo = ['主人私聊']
-  await share.offer({ ...entry, bvid: 'BV3' })
-  ctx.config.pushTo = []
-  assert.equal(await share.offer({ ...entry, bvid: 'BV4' }), false)
-  assert.deepEqual(sent, ['群2', '群1', '私聊91'])
+  const item = { title: '游戏', thought: '好', part: 1, at: Date.now(), bvid: 'BV1' }
+  assert.ok(await share.offer(item))
+  assert.equal(journalData.data.deliveries[0].target.id, '91')
+  journalData.data.destinations = { b: [] }
+  assert.equal(await share.offer({ ...item, bvid: 'BV2' }), false)
 })
 
 test('默认只开启 B 站，每轮在去重的有效订阅中取一个', (t) => {
