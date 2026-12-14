@@ -8,11 +8,11 @@
     }
   },
   "@aurabot-plugin/database-jsonl": {
-    "version": "3.0.7",
+    "version": "3.0.8",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-database-jsonl-v3.0.7/aurabot-plugin-database-jsonl-v3.0.7.zip",
-      "sha256": "6e59cc91231d5cead8d91d0c07dc3b169db0e71bba8d86a4e44fe7a8084896fb",
-      "size": 3132
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-database-jsonl-v3.0.8/aurabot-plugin-database-jsonl-v3.0.8.zip",
+      "sha256": "0df0050bb341b0dc3d634b70057f8b75540a63e99f65198e10b8938ad33e8502",
+      "size": 3332
     }
   },
   "@aurabot-plugin/model-switch": {
@@ -152,11 +152,11 @@
     }
   },
   "@aurabot-plugin/steam-friend-status": {
-    "version": "1.0.7",
+    "version": "1.0.8",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.7/aurabot-plugin-steam-friend-status-v1.0.7.zip",
-      "sha256": "7e21310a784b0f1b1688c1ee1dbbc9f424eb0bdbd844122d52de192be502acd5",
-      "size": 27215
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.8/aurabot-plugin-steam-friend-status-v1.0.8.zip",
+      "sha256": "7ec148b20d60836a9d5be2f99880aca5106bd094aebf4533094703453c76139f",
+      "size": 29223
     }
   }
 }
