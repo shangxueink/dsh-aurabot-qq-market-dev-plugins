@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/bilibili-browse",
-  "version": "1.3.2",
+  "version": "1.3.3",
   "description": "指定一个机器人按人格兴趣浏览 B 站、抖音、小红书、小黑盒和红果短剧，通过订阅推送中心分享给主人或已订阅的群聊",
   "type": "module",
   "license": "MIT",

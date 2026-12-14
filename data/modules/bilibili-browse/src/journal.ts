@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import type { Target } from 'aurabot'
-import { link, type Video } from './video.js'
+import { link, watchLink, type Video } from './video.js'
 
 export type Quota = 'browse' | 'share'
 export interface Evidence {
@@ -195,8 +195,8 @@ export class Journal {
         row.selfId === selfId &&
         sameAccountRoom(row.target, target) &&
         (row.video
-          ? row.video.url === link(item)
-          : row.source.split('\n').includes('视频链接：' + link(item))),
+          ? [link(item), watchLink(item)].includes(row.video.url)
+          : [link(item), watchLink(item)].some(url => row.source.split('\n').includes('视频链接：' + url))),
     )
   }
   quoteSource(target: Target, selfId: string, messageId: string) {

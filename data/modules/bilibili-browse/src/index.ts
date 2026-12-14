@@ -254,7 +254,7 @@ export function apply(ctx: Ctx) {
         : latest.source.slice(0, 420)
       lines.push(
         '你在 ' + new Date(latest.at).toISOString() + ' 已向当前会话分享视频。视频资料：' + summary,
-        '可调用 bili_recent_shares 查看当前会话最近五条分享的完整来源和精选评论。',
+        '转发 B 站视频时原样使用工具返回的 mbplayer.html 播放链接，保留 bvid、p 和 autoplay 参数，不改成网页地址。可调用 bili_recent_shares 查看当前会话最近五条分享的完整来源和精选评论。',
       )
     }
     const owner =

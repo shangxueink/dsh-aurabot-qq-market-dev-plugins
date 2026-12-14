@@ -10,7 +10,7 @@ import { apply, config, filter, botScoped } from '../lib/index.js'
 import { Journal } from '../lib/journal.js'
 import { sharing, recipients, registerShares } from '../lib/share.js'
 import { Client } from '../lib/client.js'
-import { Library } from '../lib/video.js'
+import { Library, link, watchLink } from '../lib/video.js'
 import { address, feed } from '../lib/sources.js'
 import { schedule, robotKey } from '../lib/schedule.js'
 
@@ -454,4 +454,12 @@ test('冲浪分享清理旧绑定时校验会话、策略和快照，不会改�
   rows[1].mode = 'one'
   assert.equal((await source.deduplicate(request)).removed, 1)
   assert.deepEqual(source.origins().map(r => r.binding), ['A', 'C'])
+})
+
+test('B 站分享用手机播放器，浏览仍用详情页，其它站点原样保留', () => {
+  const v = { bvid: 'BV1YmPjzFETR' }
+  assert.equal(link(v), 'https://www.bilibili.com/blackboard/webplayer/mbplayer.html?bvid=BV1YmPjzFETR&p=1&autoplay=true')
+  assert.match(link({ ...v, part: 3 }), /&p=3&autoplay=true$/)
+  assert.match(watchLink(v), /\/video\//)
+  assert.equal(link({ ...v, site: '抖音', url: 'original' }), 'original')
 })

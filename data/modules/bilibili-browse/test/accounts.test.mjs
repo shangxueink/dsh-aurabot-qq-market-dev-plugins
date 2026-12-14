@@ -102,7 +102,7 @@ test('最近五条、主动上下文与引用按平台、账号、实例、私�
     shares.map((v) => v.bvid),
     [6, 5, 4, 3, 2].map((i) => video(i).bvid),
   )
-  assert.match(shares[0].url, /\?p=2$/)
+  assert.match(shares[0].url, /&p=2&autoplay=true$/)
   assert.deepEqual(shares[0].comments, ['评论 6'])
   assert.match(callbacks.prompt({ target: room }), /已向当前会话分享视频.*片名 6.*简介 6/)
   assert.match(callbacks.prompt({ target: room }), /尚无分享回执.*片名 9/)

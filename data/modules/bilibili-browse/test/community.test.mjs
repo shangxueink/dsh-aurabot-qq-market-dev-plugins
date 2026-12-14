@@ -254,7 +254,7 @@ test('同号跨平台投递与审批重放', async () => {
   for (const mid of ['out-2', 'cover']) {
     const source = state.quoteSource(target, 'bot-user', mid)
     assert.ok(source.at > 0)
-    assert.match(source.text, /BV1234567890\?p=2/)
+    assert.match(source.text, /BV1234567890&p=2/)
     assert.match(source.text, /很好看/)
     assert.match(source.text, /UP 主：春山/)
     assert.match(source.text, /BV 号：BV1234567890/)

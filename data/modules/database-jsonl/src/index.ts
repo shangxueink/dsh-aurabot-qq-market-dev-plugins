@@ -32,15 +32,23 @@ function rowMap(table: Table) {
   const keys = [table.config.primary].flat()
   return new Map(table.rows.map((row) => [JSON.stringify(keys.map((k) => row[k])), row]))
 }
-function difference(previous: Table, next: Table): Delta {
+function difference(previous: Table, next: Table) {
   const oldRows = rowMap(previous)
-  const { rows, ...table } = next
+  const { rows, ...metadata } = next
+  const table = structuredClone(metadata)
+  const snapshot: Table = { ...table, rows: [] }
   const upsert: Table['rows'] = []
   for (const [id, row] of rowMap(next)) {
-    if (!isDeepStrictEqual(oldRows.get(id), row)) upsert.push(row)
+    const previousRow = oldRows.get(id)
+    if (previousRow && isDeepStrictEqual(previousRow, row)) snapshot.rows.push(previousRow)
+    else {
+      const copy = structuredClone(row)
+      snapshot.rows.push(copy)
+      upsert.push(copy)
+    }
     oldRows.delete(id)
   }
-  return { table, upsert, remove: [...oldRows.keys()] }
+  return { snapshot, delta: { table, upsert, remove: [...oldRows.keys()] } }
 }
 
 function read(path: string) {
@@ -91,9 +99,10 @@ export function jsonlBackend(path: string) {
       } finally {
         closeSync(fd)
       }
-      if (!isDeepStrictEqual([...read(temp).values()], tables)) throw Error('JSONL 快照校验失败')
+      const verified = read(temp)
+      if (!isDeepStrictEqual([...verified.values()], tables)) throw Error('JSONL 快照校验失败')
       renameSync(temp, path)
-      saved = new Map(tables.map((t) => [t.name, t]))
+      saved = verified
       compactAfter = Math.max(8 * 1024 * 1024, statSync(path).size * 2)
     } finally {
       rmSync(temp, { force: true })
@@ -104,22 +113,25 @@ export function jsonlBackend(path: string) {
     initialized: () => existsSync(path),
     load: () => {
       saved = read(path)
-      return [...saved.values()]
+      return structuredClone([...saved.values()])
     },
     replace,
     legacyJournal: join(dirname(path), 'database.jsonl'),
     commit(put: Table[], drop: string[]) {
       saved ??= read(path)
+      const snapshots: Table[] = []
       const changes: Delta[] = []
       const create: Table[] = []
       for (const table of put) {
         const previous = saved.get(table.name)
         if (previous && isDeepStrictEqual(previous.config.primary, table.config.primary)) {
-          const delta = difference(previous, table)
+          const { snapshot, delta } = difference(previous, table)
           const { rows, ...metadata } = previous
-          if (delta.upsert.length || delta.remove.length || !isDeepStrictEqual(metadata, delta.table))
+          if (delta.upsert.length || delta.remove.length || !isDeepStrictEqual(metadata, delta.table)) {
             changes.push(delta)
-        } else create.push(table)
+            snapshots.push(snapshot)
+          }
+        } else create.push(structuredClone(table))
       }
       if (!changes.length && !create.length && !drop.length) return
       const size = existsSync(path) ? statSync(path).size : 0
@@ -135,7 +147,7 @@ export function jsonlBackend(path: string) {
         writeFileSync(fd, JSON.stringify({ version: 2, put: create, drop, changes }) + '\n')
         fsyncSync(fd)
         for (const name of drop) saved.delete(name)
-        for (const table of put) saved.set(table.name, table)
+        for (const table of [...create, ...snapshots]) saved.set(table.name, table)
       } catch (error) {
         ftruncateSync(fd, size)
         fsyncSync(fd)
