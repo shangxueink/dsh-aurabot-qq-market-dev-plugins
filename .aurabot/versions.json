@@ -152,11 +152,11 @@
     }
   },
   "@aurabot-plugin/steam-friend-status": {
-    "version": "1.0.6",
+    "version": "1.0.7",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.6/aurabot-plugin-steam-friend-status-v1.0.6.zip",
-      "sha256": "5fa1c35c0bf1831feee49d084c4f23133374b9249ea993dcb28c6d858ffd4bd9",
-      "size": 26593
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-steam-friend-status-v1.0.7/aurabot-plugin-steam-friend-status-v1.0.7.zip",
+      "sha256": "7e21310a784b0f1b1688c1ee1dbbc9f424eb0bdbd844122d52de192be502acd5",
+      "size": 27215
     }
   }
 }
