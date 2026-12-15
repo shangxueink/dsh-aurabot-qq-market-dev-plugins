@@ -1,5 +1,6 @@
 import { database } from './database.mjs'
 import { apply } from '../lib/index.js'
+import { render } from '../lib/card.js'
 import { parsePage, parseShop } from '../lib/shop.js'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -311,4 +312,96 @@ test('商店一次指定多群必须确认，未选策略前不落库', async (t
   assert.deepEqual(await ctx.subscriptions.source.origins(), [])
   await run('subscribe', 4, '100,200', '群 100，200 订阅洛克王国，每次随机一个', '1', 'one')
   assert.deepEqual(await ctx.subscriptions.source.origins(), [])
+})
+
+const png = () =>
+  new Response(
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    ),
+    { headers: { 'content-type': 'image/png' } },
+  )
+async function cardHtml(items, fetch, source = 'onebiji') {
+  let html
+  const page = {
+    setViewport() {},
+    setContent(s) {
+      html = s
+    },
+    screenshot() {
+      return Buffer.from('test')
+    },
+  }
+  const browser = { newPage: async () => page, close() {} }
+  const ctx = { http: { fetch }, logger: { warn() {} }, puppeteer: { launch: async () => browser } }
+  await render(ctx, { source, items, fetchedAt: time('16:05') })
+  return html
+}
+
+test('商品图标取自商品而非货币，全天和当轮商品分别倒计时，重复图标只请求一次', async () => {
+  const page = `<script>var index=3;var serverNow=${time('16:05') / 1000}</script>
+  <li class="show_1 show_2 show_3 show_4" onclick="showShopinfo('//img.71acg.net/a.png','网兜球','特制咕噜球','说明')">
+    <em>限购100</em><em class="shop_name">网兜球</em><em class="shop_price">价格：3000</em><img src="//res.3839pic.com/coin.png"></li>
+  <li class="show_3" data-time="${time('20:00') / 1000}"><div class="gitem"><img src="https://img.71acg.net/a.png"></div>
+  <em class="shop_name">魔力果</em><em class="shop_price">价格：0.6w</em></li>`
+  const calls = []
+  const markup = await cardHtml(parsePage(page, time('16:05')), async (url, opts) => {
+    calls.push(url)
+    assert.equal(opts.redirect, 'error')
+    return png()
+  })
+  assert.deepEqual(calls, ['https://img.71acg.net/a.png'])
+  assert.equal(markup.match(/<img src="data:image\/png;base64,/g)?.length, 2)
+  assert.match(markup, /第3轮 .*倒计时：03:55:00/)
+  assert.match(markup, /抓取时间：2026-12-12 16:05:00/)
+  assert.match(
+    markup,
+    /类型：特制咕噜球 .*限购：100 .*时段：08:00-24:00.*价格：3,000 .*剩余：07:55:00/,
+  )
+  assert.match(markup, /时段：16:00-20:00.*价格：6,000 .*剩余：03:55:00/)
+})
+
+test('洛克万事屋继承活动时段，名称取图失败后从图鉴补图，单个缺图不会让整张图降级', async () => {
+  const items = parseShop(
+    {
+      merchantActivities: [
+        {
+          start_time: time('16:00') / 1000,
+          end_time: time('20:00') / 1000,
+          get_props: [
+            { nm: '淘沙球', type: '特制咕噜球', icon_url: 'https://example.org/bad.png' },
+            { nm: '失效', icon: 'https://arkmeng.cn/invalid.png' },
+            { nm: '普通', image: '/good.png' },
+          ],
+        },
+      ],
+    },
+    time('16:05'),
+  )
+  assert.equal(items[0].start, time('16:00'))
+  assert.equal(items[0].end, time('20:00'))
+  const calls = []
+  const markup = await cardHtml(
+    items,
+    async (url) => {
+      calls.push(decodeURI(url))
+      if (url.endsWith('/good.png') || url.endsWith('/icon.png')) return png()
+      if (url.endsWith('/invalid.png'))
+        return new Response('not png', { headers: { 'content-type': 'image/png' } })
+      if (decodeURI(url) === 'https://wiki.biligame.com/rocom/淘沙球')
+        return new Response(
+          '<div class="rocom_item_page_img"><p><img src="https://patchwiki.biligame.com/images/rocom/icon.png"></p></div>',
+          { headers: { 'content-type': 'text/html; charset=utf-8' } },
+        )
+      throw Error('offline')
+    },
+    'arkmeng',
+  )
+  assert.ok(!calls.some((url) => url.includes('example.org')))
+  assert.ok(calls.includes('https://arkmeng.cn/storage/files/图片/远行商人/淘沙球.png'))
+  assert.ok(calls.includes('https://patchwiki.biligame.com/images/rocom/icon.png'))
+  assert.match(markup, /数据源：洛克万事屋/)
+  assert.match(markup, /<div class="tile">失<\/div>/)
+  assert.equal(markup.match(/<img src="data:image\/png;base64,/g)?.length, 2)
 })

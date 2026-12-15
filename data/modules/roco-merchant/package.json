@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/roco-merchant",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "查询洛克王国远行商人的在售商品，在群聊或本人私聊开启定时播报。",
   "type": "module",
   "private": true,
