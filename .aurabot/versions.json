@@ -32,11 +32,11 @@
     }
   },
   "@aurabot-plugin/playmusic": {
-    "version": "2.0.1",
+    "version": "2.0.2",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-playmusic-v2.0.1/aurabot-plugin-playmusic-v2.0.1.zip",
-      "sha256": "0577fb584fa528169ced0d02c6563054bfc42fb7de891a833f3a8ec8ddb293db",
-      "size": 22123
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-playmusic-v2.0.2/aurabot-plugin-playmusic-v2.0.2.zip",
+      "sha256": "b669b2f647703a8a28c1d038623a364dbe76199a0a23023be0045d68226827f7",
+      "size": 23010
     }
   },
   "@aurabot-plugin/qq-toolkit": {
