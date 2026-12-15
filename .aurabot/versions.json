@@ -144,11 +144,11 @@
     }
   },
   "@aurabot-plugin/roco-merchant": {
-    "version": "1.0.5",
+    "version": "1.0.6",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.5/aurabot-plugin-roco-merchant-v1.0.5.zip",
-      "sha256": "2fb1b45516b50034b7018c4186c6e0226c5dd832f814badb258f0cc183735d2c",
-      "size": 13658
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-roco-merchant-v1.0.6/aurabot-plugin-roco-merchant-v1.0.6.zip",
+      "sha256": "165206674860e4f0e6287ea4b8774b3783d92d92ea674ac292996f4296d8e6f7",
+      "size": 16216
     }
   },
   "@aurabot-plugin/steam-friend-status": {
