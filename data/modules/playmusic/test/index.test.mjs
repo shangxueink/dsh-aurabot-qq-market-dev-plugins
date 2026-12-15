@@ -311,7 +311,18 @@ function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
     })
     return true
   }
-  return { dir, exported, sentVoices, sentTexts, toolsFor, toolNamed, rules, routes, feedMessage }
+  return {
+    ctx,
+    dir,
+    exported,
+    sentVoices,
+    sentTexts,
+    toolsFor,
+    toolNamed,
+    rules,
+    routes,
+    feedMessage,
+  }
 }
 
 const groupChat = (patch = {}) => ({
@@ -470,6 +481,138 @@ test('sendsong 工具：缓存命中直接发语音条，不再下载', async ()
   assert.match(JSON.stringify(env.sentVoices[0].voice), /audio/)
   assert.match(JSON.stringify(env.sentVoices[1].voice), /多幸运.*点好了/)
   assert.equal(env.sentVoices[0].target.id, String(GROUP))
+})
+
+async function sendCached({
+  protocol = 'onebot',
+  delivery = 'voice',
+  chat = groupChat(),
+  error,
+} = {}) {
+  const env = makeEnv({}, [delivery])
+  const key = cacheKey({ platform: 'netease', key: '12345', targetSec: 600, startSec: 0 })
+  const { writeFileSync } = await import('node:fs')
+  writeFileSync(env.exported._cache.pathFor(key), Buffer.from('audio'))
+  const calls = [],
+    warnings = []
+  env.ctx.logger.warn = (...args) => warnings.push(args.join(' '))
+  const send = async (id, content, options) => {
+    calls.push({ id, content, options })
+    if (error && content.type !== 'text') throw error
+    return 'receipt'
+  }
+  const bot = env.ctx.bots.get()
+  env.ctx.bots.get = () => ({ ...bot, protocol, sendMessage: send, sendPrivateMessage: send })
+  const tool = env.toolNamed(chat, 'social', 'shangxue_playmusic_sendsong')
+  const result = await tool.execute({ platform: 'netease', id: '12345', delivery, title: '春庭雪' })
+  assert.equal(result.queued, true)
+  assert.match(result.message, /尚未确认送达/)
+  const { setTimeout: sleep } = await import('node:timers/promises')
+  for (let i = 0; i < 100 && calls.length < 2; i++) await sleep(10)
+  assert.equal(calls.length, 2)
+  assert.equal(calls[1].content.type, 'text')
+  assert.equal(calls[1].options, undefined)
+  return { audio: calls[0], notice: calls[1].content.attrs.content, warnings }
+}
+
+test('群聊语音和私聊文件都使用本地音频数据，沿用适配器的超时设置', async () => {
+  const group = await sendCached()
+  assert.equal(group.audio.options, undefined)
+  assert.equal(group.audio.content.attrs.url, 'data:audio/mpeg;base64,YXVkaW8=')
+  assert.equal(group.audio.id, String(GROUP))
+  assert.match(group.notice, /点好了/)
+  const direct = await sendCached({ delivery: 'file', chat: ownerChat() })
+  assert.equal(direct.audio.options, undefined)
+  assert.equal(direct.audio.content.attrs.url, 'data:audio/mpeg;base64,YXVkaW8=')
+  assert.equal(direct.audio.id, String(OWNER))
+  const other = await sendCached({ protocol: 'sandbox' })
+  assert.equal(other.audio.options, undefined)
+})
+
+test('OneBot 发送回执超时只提示未确认，不误报失败、不重复发歌，明确拒绝仍报错', async () => {
+  const error = Object.assign(Error('send_group_msg 失败：超时'), {
+    code: 'AURABOT_DELIVERY',
+    outcome: 'unknown',
+  })
+  const { notice, warnings } = await sendCached({ error })
+  assert.match(notice, /春庭雪.*等待回执超时.*无法确认是否送达/)
+  assert.doesNotMatch(notice, /点歌失败|点好了/)
+  assert.match(warnings.join(' '), /送达未确认.*5 字节.*耗时/)
+  const rejected = await sendCached({
+    error: Object.assign(Error('上传被拒绝'), { code: 'AURABOT_DELIVERY', outcome: 'rejected' }),
+  })
+  assert.match(rejected.notice, /点歌失败：上传被拒绝/)
+})
+
+test('首次点歌在发语音前完成本地缓存，超时后改发 MP3 不再请求音源或转码', async (t) => {
+  const { readFileSync, writeFileSync, readdirSync, rmSync } = await import('node:fs')
+  const env = makeEnv({}, ['voice', 'file'])
+  const cache = env.exported._cache
+  const key = cacheKey({ platform: 'netease', key: '12345', targetSec: 600, startSec: 0 })
+  const src = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(64, 1)])
+  const mp3 = Buffer.from('rendered-audio')
+  const original = globalThis.fetch
+  let requests = 0,
+    renders = 0
+  t.after(() => {
+    globalThis.fetch = original
+    rmSync(env.dir, { recursive: true, force: true })
+  })
+  globalThis.fetch = async (url, init) => {
+    requests++
+    if (targetOf(url, init).includes('server=netease'))
+      return jsonResponse({ url: 'https://cdn.example.com/song.mp3' })
+    return new Response(src)
+  }
+  env.ctx.ffmpeg = {
+    path: () => 'ffmpeg',
+    run: async (args) => {
+      renders++
+      assert.deepEqual(readFileSync(args[args.indexOf('-i') + 1]), src)
+      writeFileSync(args.at(-1), mp3)
+    },
+  }
+  const bot = env.ctx.bots.get()
+  const media = [],
+    notices = []
+  env.ctx.bots.get = () => ({
+    ...bot,
+    async sendMessage(_, content) {
+      if (content.type === 'text') notices.push(content.attrs.content)
+      else {
+        media.push({
+          url: content.attrs.url,
+          cache: readFileSync(cache.pathFor(key)),
+          files: readdirSync(cache.dir),
+        })
+        if (media.length === 1)
+          throw Object.assign(Error('超时'), { code: 'AURABOT_DELIVERY', outcome: 'unknown' })
+      }
+      return 'receipt'
+    },
+  })
+  const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
+  const run = async (delivery, n) => {
+    const result = await tool.execute({ platform: 'netease', id: '12345', delivery })
+    assert.ok(result.queued)
+    for (let i = 0; i < 200 && notices.length < n; i++)
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    assert.equal(notices.length, n)
+  }
+  await run('voice', 1)
+  assert.match(notices[0], /无法确认是否送达/)
+  const before = requests
+  assert.ok(before > 0)
+  await run('file', 2)
+  assert.match(notices[1], /点好了/)
+  assert.equal(requests, before)
+  assert.equal(renders, 1)
+  assert.equal(media.length, 2)
+  for (const sent of media) {
+    assert.equal(sent.url, 'data:audio/mpeg;base64,' + mp3.toString('base64'))
+    assert.deepEqual(sent.cache, mp3)
+    assert.deepEqual(sent.files, [key + '.mp3'])
+  }
 })
 
 test('sendsong 工具：platform 非法直接报错', async () => {

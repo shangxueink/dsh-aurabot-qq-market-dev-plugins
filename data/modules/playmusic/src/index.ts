@@ -72,7 +72,9 @@ function esc(text: string): string {
 
 export const toolNames = ['shangxue_playmusic_search', 'shangxue_playmusic_sendsong']
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
-  tools.includes('shangxue_playmusic_sendsong') ? '搜索歌曲、发送音乐。' : '搜索歌曲并查询候选曲目。'
+  tools.includes('shangxue_playmusic_sendsong')
+    ? '搜索歌曲、发送音乐。'
+    : '搜索歌曲并查询候选曲目。'
 
 export const name = '语音点歌'
 export const usage =
@@ -107,16 +109,14 @@ export function apply(ctx: Ctx) {
   const toolAllowed = (target?: Target): target is Target =>
     Boolean(
       target &&
-        (!s().ownerOnly ||
-          (target.type === 'private' &&
-            ctx.services
-              .get('identity-directory')
-              ?.level({
-                kind: 'user',
-                id: String(target.id),
-                platform: target.platform,
-                botId: target.botId,
-              }) >= 4)),
+      (!s().ownerOnly ||
+        (target.type === 'private' &&
+          ctx.services.get('identity-directory')?.level({
+            kind: 'user',
+            id: String(target.id),
+            platform: target.platform,
+            botId: target.botId,
+          }) >= 4)),
     )
 
   function effective(): { source: PlaySource; targetSec: number } {
@@ -271,7 +271,7 @@ export function apply(ctx: Ctx) {
       description:
         '点歌第二步：按 platform + id 下载歌曲（哔哩哔哩传 BV 号，网易云传歌曲数字 id），根据用户意图选择发送形式。' +
         '一般先用 shangxue_playmusic_search 搜到候选、挑最合适的再把它的 platform 和 id 传进来。' +
-        '工具立即返回受理状态，插件会自行发送到当前会话，请勿重复投递。',
+        'queued 仅表示已受理，插件会向当前会话发送音频并通知结果。不要重复投递、声称正在播放或猜测在给谁放歌。',
       properties: {
         platform: {
           type: 'string',
@@ -297,7 +297,11 @@ export function apply(ctx: Ctx) {
         const delivery = args.delivery === undefined ? modes[0] : args.delivery
         if (delivery !== 'voice' && delivery !== 'file')
           return { ok: false, message: 'delivery 只能是 voice 或 file' }
-        if (!toolAllowed(target) || !modes.includes(delivery) || !account.supports(delivery, target.type))
+        if (
+          !toolAllowed(target) ||
+          !modes.includes(delivery) ||
+          !account.supports(delivery, target.type)
+        )
           return { ok: false, message: '当前会话无法以这种方式发送歌曲' }
         if (platform === 'bilibili') {
           const m = key.match(/BV[0-9A-Za-z]{10}/)
@@ -312,7 +316,8 @@ export function apply(ctx: Ctx) {
           key,
           delivery,
         ])
-        if (downloads.has(job)) return { ok: true, queued: true, message: '这首歌正在下载。' }
+        if (downloads.has(job))
+          return { ok: true, queued: true, message: '本会话已有相同点歌任务，等待插件通知即可。' }
         if (downloads.size >= 4) return { ok: false, message: '点歌任务已满，请稍后再试。' }
         downloads.add(job)
         void playSong(
@@ -334,7 +339,12 @@ export function apply(ctx: Ctx) {
           })
           .catch((error) => ctx.logger.warn('后台点歌失败', String(error)))
           .finally(() => downloads.delete(job))
-        return { ok: true, queued: true, delivery, message: '已受理，插件会在实际发送后通知对方。' }
+        return {
+          ok: true,
+          queued: true,
+          delivery,
+          message: '已受理，尚未确认送达。插件会在当前会话通知结果，无需追加回复。',
+        }
       },
     })
   })
@@ -409,30 +419,38 @@ async function playSong(
   title: string,
   effective: () => { source: PlaySource; targetSec: number },
   delivery: Delivery = 'voice',
-): Promise<any> {
+): Promise<{ ok: true; title: string } | { ok: false; message: string }> {
   const label = deliveryLabel[delivery]
   if (!ctx.bots.get(target.botId, target.platform)?.supports(delivery))
     return { ok: false, message: '该机器人不支持发送' + label }
   const { targetSec } = effective()
   const ck = cacheKey({ platform, key, targetSec, startSec: 0 })
+  try {
+    const hit = cache.get(ck)
+    const track = hit
+      ? { bytes: await readFile(hit), title: title || key }
+      : await prepareSong(ctx, cache, ck, platform, key, title, targetSec)
+    const sent = await sendAudio(ctx, target, track.bytes, track.title, delivery)
+    if (!sent) return { ok: false, message: label + '没发出去（可能网关没连上）' }
+    return { ok: true, title: track.title }
+  } catch (error) {
+    if (error instanceof DeliveryUnconfirmed) return { ok: false, message: error.message }
+    return { ok: false, message: '点歌失败：' + ((error && (error as Error).message) || error) }
+  }
+}
+
+async function prepareSong(
+  ctx: Ctx,
+  cache: PlayCache,
+  ck: string,
+  platform: 'bilibili' | 'netease',
+  key: string,
+  title: string,
+  targetSec: number,
+) {
   const work = join(cache.dir, 'work-' + randomUUID())
   const out = join(work, 'rendered.mp3')
   try {
-    const hit = cache.get(ck)
-    if (hit) {
-      const sent = await sendAudio(ctx, target, hit, title || key, delivery)
-      if (sent)
-        return {
-          ok: true,
-          file: hit,
-          cached: true,
-          platform,
-          key,
-          title,
-          message: '这首歌之前点过，直接发给你了',
-        }
-      return { ok: false, message: label + '没发出去（可能网关没连上）' }
-    }
     let downloadUrl: string
     let resolvedTitle = String(title || '').trim()
     if (platform === 'bilibili') {
@@ -441,36 +459,22 @@ async function playSong(
       resolvedTitle = resolvedTitle || info.title
     } else {
       const info = await songUrlNetease(key)
-      if (!info.url) {
-        return {
-          ok: false,
-          message: '没拿到网易云的下载地址（完整音源的 Meting 后端暂时都不可用，稍后再试）',
-        }
-      }
+      if (!info.url)
+        throw Error('没拿到网易云的下载地址（完整音源的 Meting 后端暂时都不可用，稍后再试）')
       downloadUrl = info.url
     }
     const ext = platform === 'netease' ? '.mp3' : '.mp4'
     const srcFile = join(work, key.replace(/[^0-9A-Za-z]/g, '') + ext)
     await downloadTo(downloadUrl, srcFile)
     await extractAudio(ctx.ffmpeg, srcFile, out, { startSec: 0, targetSec })
-    const sent = await sendAudio(ctx, target, out, resolvedTitle || key, delivery)
-    if (!sent) return { ok: false, message: '下载好了但' + label + '没发出去（可能网关没连上）' }
-    let cached: string | null = null
+    const bytes = await readFile(out)
+    if (!bytes.length) throw Error('转码后的音频为空')
     try {
-      cached = cache.publish(ck, out)
+      cache.publish(ck, out)
     } catch (error) {
-      ctx.logger.warn('[点歌] 音频已送达，缓存保存失败', String(error))
+      ctx.logger.warn('[点歌] 本地缓存保存失败，本次仍将发送已转码的音频', String(error))
     }
-    return {
-      ok: true,
-      file: cached ?? undefined,
-      platform,
-      key,
-      title: resolvedTitle,
-      message: `点歌成功：${resolvedTitle || key}，${label}已发到聊天`,
-    }
-  } catch (error) {
-    return { ok: false, message: '点歌失败：' + ((error && (error as Error).message) || error) }
+    return { bytes, title: resolvedTitle || key }
   } finally {
     try {
       rmSync(work, { recursive: true, force: true })
@@ -478,14 +482,15 @@ async function playSong(
   }
 }
 
+class DeliveryUnconfirmed extends Error {}
+
 async function sendAudio(
   ctx: Ctx,
   target: Target,
-  file: string,
+  bytes: Buffer,
   title: string,
   delivery: Delivery,
 ) {
-  const bytes = await readFile(file)
   const src = 'data:audio/mpeg;base64,' + bytes.toString('base64')
   const filename =
     title
@@ -494,6 +499,26 @@ async function sendAudio(
       .replace(/\.mp3$/i, '')
       .slice(0, 100) || '点歌'
   const audio = delivery === 'file' ? h.file(src, filename + '.mp3') : h.voice(src, { name: title })
-  const receipt = await sendTo(ctx, target, audio)
-  return ctx.text.sent(receipt)
+  const start = Date.now()
+  try {
+    const receipt = await sendTo(ctx, target, audio)
+    return ctx.text.sent(receipt)
+  } catch (error) {
+    const unconfirmed =
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'AURABOT_DELIVERY' &&
+      'outcome' in error &&
+      error.outcome === 'unknown'
+    const timeout = error instanceof Error && /超时|timeout|timed?\s*out/i.test(error.message)
+    const status = unconfirmed ? '送达未确认' : '发送失败'
+    ctx.logger.warn(
+      `[点歌] ${target.platform}/${target.type} ${delivery} ${status}，音频 ${bytes.length} 字节，发送耗时 ${Date.now() - start} ms`,
+      timeout ? '回执超时' : error instanceof Error ? error.name : '未知错误',
+    )
+    if (!unconfirmed) throw error
+    throw new DeliveryUnconfirmed(
+      `《${title}》的${deliveryLabel[delivery]}${timeout ? '等待回执超时' : '未收到有效回执'}，暂时无法确认是否送达。请先检查聊天记录，未收到再点一次。`,
+    )
+  }
 }
