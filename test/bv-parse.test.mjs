@@ -107,8 +107,20 @@ test('指令解析短链按分 P 发送，后续中间件不会重复发送', as
   assert.equal(f.requests.length, 4)
 })
 
+test('插件默认 50 MB，下载超过全局 1 MB 的视频仍可发送，允许单独提高上限', async () => {
+  const f = fixture({ sendVideo: true }, () => new Response(Buffer.concat([bytes, Buffer.alloc(1048576)])))
+  assert.equal(f.settings.maxVideoMB, 50)
+  await f.receive()
+  assert.equal(f.sent[1][0].type, 'video')
+  const larger = fixture({ sendVideo: true, maxVideoMB: 80 }, undefined,
+    () => ({ durl: [{ url: cdn, size: 60 * 1048576 }] }))
+  await larger.receive()
+  assert.ok(larger.requests.some((url) => url.href === cdn))
+  assert.equal(larger.sent.length, 1)
+})
+
 test('超限先尝试小一档的完整 MP4，若仍过大则不下载', async () => {
-  const f = fixture({ sendVideo: true }, undefined, (url) => ({
+  const f = fixture({ sendVideo: true, maxVideoMB: 1 }, undefined, (url) => ({
     durl: [{ url: cdn, size: url.searchParams.get('qn') === '32' ? 2000000 : bytes.length }],
   }))
   await f.receive()
@@ -117,7 +129,7 @@ test('超限先尝试小一档的完整 MP4，若仍过大则不下载', async (
     f.requests.slice(1, 3).map((url) => url.searchParams.get('qn')),
     ['32', '16'],
   )
-  const big = fixture({ sendVideo: true }, undefined, () => ({
+  const big = fixture({ sendVideo: true, maxVideoMB: 1 }, undefined, () => ({
     durl: [{ url: cdn, size: 2000000 }],
   }))
   await big.receive()
@@ -131,7 +143,7 @@ test('不请求站外直链，不发送多段中的第一段或试看内容', as
     { durl: [{ url: cdn }, { url: cdn }] },
     { is_preview: 1, durl: [{ url: cdn }] },
   ]) {
-    const f = fixture({ sendVideo: true }, undefined, () => play)
+    const f = fixture({ sendVideo: true, maxVideoMB: 1 }, undefined, () => play)
     await f.receive()
     assert.equal(f.sent.length, 1)
     assert.ok(f.requests.every((url) => url.hostname === 'api.bilibili.com'))
@@ -148,7 +160,7 @@ test('错误响应、截断文件、流式超限和下载失败均保留链接�
       throw Error('secret-url')
     },
   ]) {
-    const f = fixture({ sendVideo: true }, media)
+    const f = fixture({ sendVideo: true, maxVideoMB: 1 }, media)
     await f.receive()
     assert.equal(await f.receive(), 'next')
     assert.equal(f.sent.length, 1)

@@ -21,16 +21,16 @@ import {
   type Session,
 } from 'aurabot'
 import { steam, Problem, mentionsGroup, verifyInput, type Player } from './steam.js'
-import { render } from './card.js'
+import { friend, friendPages, render, renderFriends } from './card.js'
 
-export const toolNames = ['steam_subscription', 'steam_player_status']
+export const toolNames = ['steam_subscription', 'steam_player_status', 'steam_group_friends']
 export const toolSummary =
-  '凭主页或好友码批量查询 Steam 玩家当前游戏状态，添加、查看或取消本机器人群聊和本人私聊的播报。'
+  '查看本群 Steam 好友列表图片，凭主页或好友码批量查询 Steam 玩家当前游戏状态，添加、查看或取消本机器人群聊和本人私聊的播报。'
 
 export const name = 'Steam 好友状态订阅'
 export const inject = ['database', 'http', 'subscriptions']
 export const usage =
-  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。说「订阅我的 Steam 好友码 123456」或「绑定 @群友 的 Steam 账号 123456」可按接收群的群名片播报，已有订阅也能补绑。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。在群内说「看看本群 Steam 好友列表」按游戏和在线状态分组查看所有已订阅玩家。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。说「订阅我的 Steam 好友码 123456」或「绑定 @群友 的 Steam 账号 123456」可按接收群的群名片播报，已有订阅也能补绑。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
 export const config = Schema.object({
   SteamApiKey: Schema.string()
     .role('secret')
@@ -263,15 +263,13 @@ export function apply(ctx: Ctx) {
             description: '开始、切换和结束游戏',
             origins: [],
           })
-        entries
-          .get(feature)!
-          .origins.push({
-            ...recipient(row),
-            selfId: row.selfId,
-            binding: row.id,
-            mode: row.mode,
-            memberId: row.memberId || undefined,
-          })
+        entries.get(feature)!.origins.push({
+          ...recipient(row),
+          selfId: row.selfId,
+          binding: row.id,
+          mode: row.mode,
+          memberId: row.memberId || undefined,
+        })
       }
       return [...entries.values()]
     },
@@ -498,6 +496,67 @@ export function apply(ctx: Ctx) {
     '检查 Steam 好友状态',
   )
 
+  async function showFriends(turn: Turn, args: Record<string, unknown>) {
+    if (turn.target?.type !== 'group' || Object.keys(args).some((k) => k !== 'messageId'))
+      throw new Problem('好友列表只能在当前群查看。')
+    const selection = await resolveSubscriptionTarget(ctx, turn, args)
+    if (!selection.ok) throw new Problem(selection.message)
+    const { target, selfId, valid } = selection
+    const check = () => {
+      if (!active() || !valid()) throw new Problem('当前群请求已失效。')
+    }
+    check()
+    const rows = distinct(
+      (
+        await db.get(table, {
+          scope,
+          platform: target.platform,
+          botId: target.botId,
+          selfId,
+          groupId: target.id,
+        })
+      ).filter((r) => !r.kind || r.kind === 'group'),
+    )
+    check()
+    if (!rows.length) return '本群尚未订阅 Steam 玩家。'
+    const names = await memberNames(rows)
+    const friends = []
+    for (let i = 0; i < rows.length; i += 100) {
+      check()
+      const batch = rows.slice(i, i + 100)
+      const players = await api.players(batch.map((r) => r.steamId))
+      for (const row of batch) {
+        const p = players.get(row.steamId)
+        friends.push(friend(names.get(row.id) || p?.name || row.steamName || row.steamId, p))
+      }
+    }
+    const pages = friendPages(friends)
+    for (const [index, page] of pages.entries()) {
+      check()
+      const title =
+        '本群 · ' +
+        rows.length +
+        ' 人' +
+        (pages.length > 1 ? ' · ' + (index + 1) + '/' + pages.length : '')
+      let part
+      try {
+        part = await renderFriends(ctx, page, title)
+      } catch {
+        part = h.text(
+          'Steam 好友列表 · ' +
+            title +
+            '\n' +
+            page.map((f) => f.name + ' · ' + f.detail).join('\n'),
+        )
+      }
+      check()
+      const [receipt] = await ctx.broadcastTo([target], [part])
+      if (!receipt?.ok)
+        throw new Problem('好友列表第 ' + (index + 1) + ' 页发送未确认，请勿重复发送。')
+    }
+    return '已向本群发送 Steam 好友列表，共 ' + rows.length + ' 人。无需重复发送。'
+  }
+
   async function manage(turn: Turn, args: Record<string, unknown>, decide?: SubscriptionDecision) {
     const selection = await resolveSubscriptionTarget(ctx, turn, args)
     if (!selection.ok) throw new Problem(selection.message)
@@ -676,7 +735,9 @@ export function apply(ctx: Ctx) {
       s.userId !== s.bot.selfId &&
       (subscriptionReply(ctx, s) ||
         (/steam|好友码/i.test(s.content) &&
-          /订阅|取消|退订|推送|播报|提醒|关注|状态|在玩|绑定/.test(s.content)))
+          /订阅|取消|退订|推送|播报|提醒|关注|状态|在玩|绑定|好友列表|好友名单|在线/.test(
+            s.content,
+          )))
     )
       ctx.requestTurn?.(s)
   })
@@ -703,11 +764,8 @@ export function apply(ctx: Ctx) {
           '同一条消息中的一个或多个 Steam 主页链接、好友码或 SteamID64，原样传入。与 player 二选一。',
       },
     }
-    const execute = (args: Record<string, unknown>) =>
-      (args.action === 'subscribe'
-        ? subscriptionChange(ctx, turn, args, manage)
-        : manage(turn, args)
-      ).then(
+    const respond = (task: ReturnType<typeof subscriptionChange>) =>
+      task.then(
         (message) => (typeof message === 'string' ? { ok: true, message } : message),
         (e) => ({
           ok: false,
@@ -717,7 +775,27 @@ export function apply(ctx: Ctx) {
               : 'Steam 操作未确认，请检查网络与数据库，或查询订阅名单。',
         }),
       )
+    const execute = (args: Record<string, unknown>) =>
+      respond(
+        args.action === 'subscribe'
+          ? subscriptionChange(ctx, turn, args, manage)
+          : manage(turn, args),
+      )
+    const groupTools: ToolSpec[] =
+      turn.target.type === 'group'
+        ? [
+            {
+              name: 'steam_group_friends',
+              description:
+                '用户要看本群 Steam 好友列表或谁在线、谁在玩时调用。直接向本群发送所有订阅玩家分组状态图，无法渲染时发文字。无需重复发送。',
+              properties: { messageId: subscriptionTargetFields.messageId },
+              required: ['messageId'],
+              execute: (args) => respond(showFriends(turn, args)),
+            },
+          ]
+        : []
     return [
+      ...groupTools,
       {
         name: 'steam_subscription',
         description:

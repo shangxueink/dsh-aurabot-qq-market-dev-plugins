@@ -59,12 +59,15 @@ export type Player = {
   avatar: string
   visible: boolean
   online: boolean
+  state: number
+  lastSeen: number
 }
 type RawPlayer = {
   steamid: string
   personaname: string
   communityvisibilitystate: number
   personastate: number
+  lastlogoff?: number
   gameextrainfo?: string
   gameid?: string
   avatarmedium?: string
@@ -130,6 +133,8 @@ export function steam(ctx: Ctx) {
           avatar: clean(p.avatarmedium),
           visible: p.communityvisibilitystate === 3,
           online: p.personastate > 0,
+          state: p.personastate,
+          lastSeen: Number(p.lastlogoff) || 0,
         })
       }
       return players

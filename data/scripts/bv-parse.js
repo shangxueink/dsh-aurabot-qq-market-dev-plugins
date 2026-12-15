@@ -3,7 +3,7 @@ import { Schema, h } from 'aurabot'
 export const name = 'BV 号解析'
 export const description =
   '自动解析 BV 号、哔哩哔哩视频链接或 b23.tv 短链，可保留分享标题并在链接后发送视频。'
-export const version = '1.2.0'
+export const version = '1.2.1'
 export const toolNames = []
 export const reloadOnConfig = true
 export const author = 'shangxueink'
@@ -27,9 +27,13 @@ export const config = Schema.object({
   sendVideo: Schema.boolean()
     .default(false)
     .title('是否发送视频')
-    .description(
-      '先回复解析结果，再下载并发送公开 MP4 视频。单个视频上限 50 MB，同时遵守框架的文件大小限制。',
-    ),
+    .description('先回复解析结果，再下载并发送公开 MP4 视频。'),
+  maxVideoMB: Schema.number()
+    .min(1)
+    .step(1)
+    .default(50)
+    .title('单个视频上限（MB）')
+    .description('仅用于 BV 号解析。超限时尝试更低清晰度，仍超限则只发链接。'),
   template: Schema.string()
     .role('textarea', { rows: [2, 4] })
     .default(DEFAULT_TEMPLATE)
@@ -165,7 +169,7 @@ async function downloadVideo(request, video, limit, signal) {
   const info = await api('web-interface/view')
   const cid = video.part ? info.pages?.[video.part - 1]?.cid : info.pages?.[0]?.cid || info.cid
   if (!Number.isSafeInteger(cid) || cid <= 0) throw new VideoError('未找到对应分 P')
-  // 只取音画合一的 MP4，不能把 DASH 视频轨或多段视频的第一段当成完整视频。
+
   for (const qn of [32, 16]) {
     const play = await api('player/playurl', { cid, qn, fnval: 1, platform: 'html5' })
     const file = play.durl?.[0]
@@ -185,8 +189,8 @@ export function apply(ctx, settings) {
   async function sendResult(session, video) {
     await session.send(reply(video))
     if (!settings?.sendVideo || session.bot?.supports?.('video', session.type) === false) return
-    const mb = Number(ctx.root?.config?.files?.maxMB)
-    const limit = (mb >= 1 ? Math.min(Math.floor(mb), 50) : 50) * 1024 * 1024
+    const mb = Number(settings.maxVideoMB)
+    const limit = (Number.isSafeInteger(mb) && mb >= 1 ? mb : 50) * 1024 * 1024
     let stage = '下载'
     try {
       const bytes = await ctx.scope.run(
@@ -196,7 +200,6 @@ export function apply(ctx, settings) {
       stage = '发送'
       await session.send([h.video('data:video/mp4;base64,' + bytes.toString('base64'))])
     } catch (error) {
-      // 链接已经送达，不要在失败时重发，也不记录含签名的 CDN 地址。
       if (!ctx.scope.isActive) return
       const reason =
         error instanceof VideoError

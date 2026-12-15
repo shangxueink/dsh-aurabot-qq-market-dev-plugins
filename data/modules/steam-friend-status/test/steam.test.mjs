@@ -62,6 +62,7 @@ async function fixture(t) {
     },
     tool: (f) => {
       on.tool = (turn) => f(turn)?.find((t) => t.name === 'steam_subscription') ?? null
+      on.friends = (turn) => f(turn)?.find((t) => t.name === 'steam_group_friends')
       on.status = (turn) => f(turn)?.find((t) => t.name === 'steam_player_status')
     },
     accessOf: ({ channelId }) => (channelId === '999' ? 'blacklisted' : 'whitelisted'),
@@ -643,7 +644,7 @@ test('为同一玩家追加群时先询问，拒绝同轮自选和重放，确�
 
 test('本人绑定后按接收群的名片渲染文字与图片，改名、整小时和跨小时格式与原插件一致', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
-  const { run, ctx, player, sent, on, rows } = await fixture(t)
+  const { run, ctx, player, sent, on, rows, turn } = await fixture(t)
   const db = ctx.database
   db.extend('user', {
     platform: 'string', botId: 'string', kind: 'string', id: 'string',
@@ -686,6 +687,13 @@ test('本人绑定后按接收群的名片渲染文字与图片，改名、整�
   await on.tick()
   assert.equal(sent[6].parts[0].attrs.content, '新名片 不玩 A 了，玩了 1小时，开始玩 B 了')
   assert.equal(sent[7].parts[0].attrs.content, '小鱼 不玩 A 了，玩了 1小时，开始玩 B 了')
+  const list = on.friends(turn(4, '查看本群 Steam 好友列表'))
+  assert.equal((await list.execute({ messageId: 'm' })).ok, true)
+  assert.match(pages.at(-1), />新名片</)
+  assert.doesNotMatch(pages.at(-1), />小梦</)
+  ctx.accessOf = () => 'blacklisted'
+  assert.equal((await list.execute({ messageId: 'm' })).ok, false)
+  assert.equal(sent.length, 9)
 })
 
 test('代订不会冒用发起人名片，旧订阅可凭真实 @ 补绑，不重置游玩时长', async (t) => {
@@ -799,4 +807,55 @@ test('旧的重复记录只播一次，安全合并保留最新状态、名片�
   assert.equal(keep.id, row.id)
   await on.tick()
   assert.equal(sent.length, 1)
+})
+
+test('好友列表只查本群真实请求，截图时转义内容，查询不改变播报基线', async (t) => {
+  const { ctx, run, player, on, turn, sent, rows, calls } = await fixture(t)
+  assert.equal(on.friends(turn(3)), undefined)
+  assert.equal(on.friends(turn(4, '', 'private')), undefined)
+  const tool = on.friends(turn(4, '看看本群 Steam 好友列表'))
+  const args = { messageId: 'm' }
+  assert.equal((await tool.execute({ ...args, groupId: '200' })).ok, false)
+  assert.equal((await tool.execute({ messageId: 'x' })).ok, false)
+  assert.match((await tool.execute(args)).message, /尚未订阅/)
+  assert.equal(calls.length, 0)
+  assert.equal((await run()).ok, true)
+  const other = turn(4, '看看 Steam 好友列表')
+  other.target.id = '200'
+  assert.match((await on.friends(other).execute(args)).message, /尚未订阅/)
+  const previous = await rows()
+  player.gameextrainfo = 'A & B'
+  player.personaname = '鱼<猫>'
+  let html, closed = 0
+  ctx.puppeteer = {
+    launch: async () => ({
+      newPage: async () => ({
+        setContent: (page) => { html = page },
+        screenshot: () => Buffer.from('image'),
+      }),
+      close: async () => { closed++ },
+    }),
+  }
+  assert.equal((await tool.execute(args)).ok, true)
+  assert.equal(closed, 1)
+  assert.match(html, /A &amp; B/)
+  assert.match(html, /鱼&lt;猫&gt;/)
+  assert.equal(sent[0].parts[0].type, 'image')
+  assert.equal(sent[0].target.id, '100')
+  assert.deepEqual(await rows(), previous)
+  delete ctx.puppeteer
+  player.communityvisibilitystate = 1
+  assert.equal((await tool.execute(args)).ok, true)
+  assert.match(sent[1].parts[0].attrs.content, /资料未公开/)
+  assert.doesNotMatch(sent[1].parts[0].attrs.content, /A & B/)
+})
+
+test('好友按游戏、在线、离线和未知分组，超过 24 位时分页', async () => {
+  const { friend, friendPages } = await import('../lib/card.js')
+  const p = { visible: true }
+  const friends = [friend('a'), friend('b', p), friend('c', { ...p, online: true, state: 3 }),
+    ...Array.from({ length: 22 }, (_, i) => friend(String(i), { ...p, game: 'Test' }))]
+  const pages = friendPages(friends)
+  assert.deepEqual(pages.map((page) => page.length), [24, 1])
+  assert.deepEqual(pages.flat().slice(-4).map((f) => f.detail), ['正在玩 Test', '离开', '离线', '暂时无法查询'])
 })
