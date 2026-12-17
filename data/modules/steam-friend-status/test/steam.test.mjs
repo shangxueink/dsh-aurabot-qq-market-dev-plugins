@@ -696,6 +696,118 @@ test('本人绑定后按接收群的名片渲染文字与图片，改名、整�
   assert.equal(sent.length, 9)
 })
 
+function dialogue(f) {
+  const { bot, on, turn } = f
+  return (messageId, text, userId = 'u', id = '100', authority = 4) => {
+    const where = turn(authority, text)
+    where.target.id = id
+    where.sourceMessage = mid => mid === messageId ? { text, authority, userId, replyId: 'bot-reply' } : undefined
+    on.message({ bot, target: where.target, userId, messageId, content: text, authority,
+      elements: [{ type: 'quote', attrs: { content: '999999' } }, { type: 'at', attrs: { id: bot.selfId } },
+        { type: 'text', attrs: { content: text } }] })
+    return (args = {}) => on.tool(where).execute({ messageId, action: 'subscribe', memberId: 'self', ...args })
+  }
+}
+
+test('那我呢，我也要订阅：自定义主页和标明的好友码指向本人时，直接用数字', async t => {
+  const f = await fixture(t)
+  const text = '那我呢？我也要订阅 ' + vanity + ' 好友码是这个 123456'
+  const send = dialogue(f)
+  const result = await send('m1', text)({ player: vanity })
+  assert.ok(result.ok, result.message)
+  assert.equal(f.calls.length, 1)
+  assert.equal(f.calls[0].u.searchParams.get('steamids'), steamId)
+  assert.equal((await f.rows())[0].memberId, 'u')
+  const both = await send('m2', text)({ players: [vanity, '123456'], memberId: undefined })
+  assert.ok(both.ok, both.message)
+  assert.equal((await f.rows()).length, 1)
+})
+
+test('分条补充数字、好友码、引用确认归属，期间有人插话仍只绑定本人', async t => {
+  const f = await fixture(t)
+  const send = dialogue(f)
+  const wakes = []
+  f.ctx.requestTurn = s => wakes.push(s.messageId)
+  send('a', '帮我订阅 Steam 好友码 123456')
+  send('recap', '还有这三个Steam订阅')
+  send('b', '123456')
+  send('c', '好友码')
+  assert.equal((await send('d', '是我的好友码', 'other')({ player: '123456' })).ok, false)
+  assert.equal((await send('e', '是我的好友码', 'u', '200')()).ok, false)
+  const confirm = send('f', '是我的好友码')
+  assert.ok(wakes.includes('f'))
+  assert.equal((await confirm({ player: '999999' })).ok, false)
+  const result = await confirm()
+  assert.ok(result.ok, result.message)
+  const [row] = await f.rows()
+  assert.equal(row.memberId, 'u')
+  assert.equal(row.steamId, steamId)
+  assert.equal((await send('g', '是我的好友码')()).ok, false)
+})
+
+test('上一条已经说订阅自己的 Steam，下一条只给号码也可绑定', async t => {
+  const f = await fixture(t)
+  const send = dialogue(f)
+  send('a', '那我呢？我也要订阅 ' + vanity)
+  send('b', '123456')
+  const result = await send('c', '好友码')({ player: '123456' })
+  assert.ok(result.ok, result.message)
+  assert.equal((await f.rows())[0].memberId, 'u')
+})
+
+test('分条确认后需要再确认多群策略时，仍使用原请求核对好友码', async t => {
+  const f = await fixture(t)
+  assert.ok((await f.run('subscribe', '123456', '200', 5)).ok)
+  const send = dialogue(f)
+  send('a', '帮我订阅 Steam 好友码 123456')
+  const ask = await send('b', '是我的好友码')()
+  assert.equal(ask.needsStrategy, true)
+  const result = await send('c', '全部推送')({ confirmation: ask.confirmation, strategy: 'all' })
+  assert.ok(result.ok, result.message)
+  const rows = await f.rows()
+  assert.equal(rows.length, 2)
+  assert.equal(rows.find(r => r.groupId === '100').memberId, 'u')
+})
+
+test('已按 Steam 昵称订阅后可以口语化补绑，不重复添加或串用其他群的撤回事件', async t => {
+  const f = await fixture(t)
+  const send = dialogue(f)
+  const added = await send('a', '帮我订阅 Steam 好友码 123456')({ memberId: undefined, player: '123456' })
+  assert.ok(added.ok, added.message)
+  const [before] = await f.rows()
+  assert.ok(!before.memberId)
+  f.on['message-deleted']({ type: 'group', platform: 'qq', botId: 'b1', selfId: '88', channelId: '200', messageId: 'a' })
+  const result = await send('b', '是我的好友码')()
+  assert.ok(result.ok, result.message)
+  const rows = await f.rows()
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].id, before.id)
+  assert.equal(rows[0].memberId, 'u')
+})
+
+test('拒绝从过期、撤回、否定、冲突或无权限的消息延续绑定', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const f = await fixture(t)
+  const send = dialogue(f)
+  const start = id => send(id, '帮我订阅 Steam 好友码 123456')
+  start('a')
+  t.mock.timers.tick(121000)
+  assert.equal((await send('b', '是我的好友码')()).ok, false)
+  start('c')
+  f.on['message-deleted']({ type: 'group', platform: 'qq', botId: 'b1', selfId: '88', channelId: '100', messageId: 'c' })
+  assert.equal((await send('d', '是我的好友码')()).ok, false)
+  start('e')
+  send('f', '987654')
+  assert.equal((await send('g', '是我的好友码')()).ok, false)
+  send('h', '帮我订阅 Steam 好友码 123456', 'u', '100', 3)
+  assert.equal((await send('i', '是我的好友码')()).ok, false)
+  assert.equal((await send('j', '不是我的好友码，帮我订阅 Steam 123456')({ player: '123456' })).ok, false)
+  send('k', '帮我订阅 Steam 好友码 123456 和 987654')
+  assert.equal((await send('l', '是我的好友码')()).ok, false)
+  assert.equal(f.calls.length, 0)
+  assert.deepEqual(await f.rows(), [])
+})
+
 test('代订不会冒用发起人名片，旧订阅可凭真实 @ 补绑，不重置游玩时长', async (t) => {
   const { run, on, turn, rows, player, sent, ctx } = await fixture(t)
   ctx.database.extend('user', {

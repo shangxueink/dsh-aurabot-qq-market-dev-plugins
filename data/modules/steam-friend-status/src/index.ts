@@ -20,8 +20,9 @@ import {
   type SubscriptionSubject,
   type Session,
 } from 'aurabot'
-import { steam, Problem, mentionsGroup, verifyInput, type Player } from './steam.js'
+import { steam, Problem, identity, mentionsGroup, verifyInput, type Player } from './steam.js'
 import { friend, friendPages, render, renderFriends } from './card.js'
+import { followups, friendCode, mine } from './followup.js'
 
 export const toolNames = ['steam_subscription', 'steam_player_status', 'steam_group_friends']
 export const toolSummary =
@@ -125,15 +126,11 @@ function change(row: Subscription, p: Player, observedAt: number) {
   return [stopped, started].filter(Boolean).join('，')
 }
 
-function binding(request: ToolSourceMessage, value: unknown, count: number, selfId: string) {
-  const mine =
-    /我(?:自己)?的\s*(?:steam(?!\s*(?:好友(?!码)|朋友))|游戏状态|游戏动态|好友码|游戏播报)|绑定我自己/i.test(
-      request.text,
-    )
-  if (value == null && (!mine || count !== 1 || request.mentionIds?.length)) return
+function binding(request: ToolSourceMessage, value: unknown, count: number, selfId: string, own: boolean) {
+  if (value == null && (!own || count !== 1 || request.mentionIds?.length)) return
   if (count !== 1) throw new Problem('绑定群名片时，请一次只提供一个 Steam 玩家。')
   if (value == null || value === 'self') {
-    if (!mine) throw new Problem('请让发言人明确说明这是自己的 Steam 账号。')
+    if (!own) throw new Problem('群名片归属还不明确。若只是订阅可省略 memberId；需要绑定时简短问「这个是你的吗？」即可，不要求重复号码或固定句式。')
     return request.userId
   }
   if (value === 'none' && /解除绑定|解绑|取消绑定|使用\s*Steam\s*(?:昵称|名)/i.test(request.text))
@@ -146,6 +143,9 @@ function binding(request: ToolSourceMessage, value: unknown, count: number, self
 export function apply(ctx: Ctx) {
   const db = ctx.database!
   const api = steam(ctx)
+  const replies = followups()
+  ctx.on('message-deleted', notice => replies.revoke(notice))
+  ctx.on('message-updated', notice => replies.revoke(notice))
   db.extend(
     table,
     {
@@ -572,16 +572,20 @@ export function apply(ctx: Ctx) {
       groupId: target.type === 'group' ? target.id : target.type + ':' + target.id,
       kind: target.type,
     }
+    const personal = action === 'subscribe' && target.type === 'group' &&
+      turn.target?.type === 'group' && turn.target.id === target.id &&
+      !request.mentionIds?.length && (args.memberId == null || args.memberId === 'self')
+    const reply = personal ? replies.find(target, selfId, request, String(args.steamRequestId)) : undefined
     function check() {
-      if (!active() || !valid()) throw new Problem('当前请求已失效。')
+      if (!active() || !valid() || (reply && !reply.valid())) throw new Problem('当前请求已失效。')
     }
     check()
     if (!['list', 'subscribe', 'unsubscribe', 'status'].includes(action))
       throw new Problem('请选择有效操作。')
-    const inputs = args.players ?? (args.player ? [args.player] : [])
-    if (!Array.isArray(inputs) || inputs.length > 20 || (args.players && args.player))
+    const provided = args.players ?? (args.player ? [args.player] : [])
+    if (!Array.isArray(provided) || provided.length > 20 || (args.players && args.player))
       throw new Problem('一次最多提供 20 位玩家，请勿混用 player 和 players。')
-    if (action === 'list' || (action === 'status' && !inputs.length)) {
+    if (action === 'list' || (action === 'status' && !provided.length)) {
       const rows = distinct(await db.get(table, room))
       check()
       if (!rows.length) return label + ' 尚未订阅 Steam 玩家。'
@@ -601,6 +605,12 @@ export function apply(ctx: Ctx) {
       }
       return label + ' 的 Steam 状态：\n' + lines.join('\n')
     }
+    const own = !!reply || (!request.mentionIds?.length && mine(request.text))
+    const code = reply?.code || (personal && own ? friendCode(request.text) : undefined)
+    const inputs = code && provided.length <= 2 && provided.every(value => {
+      const input = String(value).trim()
+      return input === code || verifyInput(input, request.text).vanity
+    }) ? [code] : provided
     if (!inputs.length) throw new Problem('请提供 Steam 玩家主页或好友码。')
     const identities = inputs.map((value) => {
       const input = String(value).trim()
@@ -610,6 +620,7 @@ export function apply(ctx: Ctx) {
         !mentionsGroup(request.text, target.id, input)
       )
         throw new Problem('请将好友码与目标群号分开写明。')
+      if (reply && inputs.length === 1 && input === reply.code) return identity(reply.code)
       return verifyInput(input, request.text)
     })
     const ids = new Set<string>()
@@ -630,7 +641,7 @@ export function apply(ctx: Ctx) {
       })
     const memberId =
       action === 'subscribe' && target.type !== 'private'
-        ? binding(request, args.memberId, inputs.length, selfId)
+        ? binding(request, args.memberId, inputs.length, selfId, own)
         : undefined
     const players = await api.players([...ids])
     check()
@@ -706,6 +717,7 @@ export function apply(ctx: Ctx) {
         }
         check()
       })
+      reply?.done()
       return (
         label +
         (memberId === undefined
@@ -730,14 +742,12 @@ export function apply(ctx: Ctx) {
     })
   }
   ctx.on('message', (s: Session) => {
+    if (!active() || s.userId === s.bot.selfId) return
+    const followup = replies.observe(s)
     if (
-      active() &&
-      s.userId !== s.bot.selfId &&
-      (subscriptionReply(ctx, s) ||
-        (/steam|好友码/i.test(s.content) &&
-          /订阅|取消|退订|推送|播报|提醒|关注|状态|在玩|绑定|好友列表|好友名单|在线/.test(
-            s.content,
-          )))
+      subscriptionReply(ctx, s) || followup ||
+      (/steam|好友码/i.test(s.content) &&
+        /订阅|取消|退订|推送|播报|提醒|关注|状态|在玩|绑定|好友列表|好友名单|在线/.test(s.content))
     )
       ctx.requestTurn?.(s)
   })
@@ -778,7 +788,8 @@ export function apply(ctx: Ctx) {
     const execute = (args: Record<string, unknown>) =>
       respond(
         args.action === 'subscribe'
-          ? subscriptionChange(ctx, turn, args, manage)
+          // 多群策略确认时框架会替换 messageId，保留发起请求的消息 ID 用来校验分条补充。
+          ? subscriptionChange(ctx, turn, { ...args, steamRequestId: args.messageId }, manage)
           : manage(turn, args),
       )
     const groupTools: ToolSpec[] =
@@ -799,20 +810,20 @@ export function apply(ctx: Ctx) {
       {
         name: 'steam_subscription',
         description:
-          '仅按用户明确要求添加、取消、列出 Steam 游戏播报订阅。权限 4 起，仅当前机器人。不要仅因分享链接就订阅。不要索要 API 密钥。',
+          '仅按用户明确要求添加、取消、列出 Steam 游戏播报订阅。权限 4 起，仅当前机器人。仅分享链接不订阅。不要索要 API 密钥。本人同时提供自定义主页和好友码时优先传好友码。同一人分条补充或引用确认时，用最新回复的 messageId，可省略 player 让插件核对最近的好友码，不要求照念或重发。',
         properties: {
           action: {
             type: 'string',
             enum: ['subscribe', 'unsubscribe', 'list'],
             description:
-              '订阅、退订或列出订阅。首次订阅和退订必须提供玩家。确认多群策略时仍用 subscribe，无需重填玩家。',
+              '订阅、退订或列出订阅。首次请求和退订须提供玩家。分条确认本人好友码或多群策略时仍用 subscribe，可省略玩家。',
           },
           ...subscriptionTargetFields,
           ...subscriptionStrategyFields(ctx, turn),
           memberId: {
             type: 'string',
             description:
-              '仅单人群订阅时可用。发言人明确说是自己的 Steam 账号填 self；明确要求绑定原消息中 @ 的群友时填该群友的平台 ID；明确解绑改用 Steam 昵称填 none。其余省略。已有订阅也用 subscribe 补绑或解绑，解绑保留订阅。不要把代订者当玩家。',
+              '仅单人群订阅时可用。「那我呢，我也要订阅」「是我的好友码」等本人表达填 self。绑定原消息中 @ 的群友时填该群友的平台 ID；解绑改用 Steam 昵称填 none。其余省略，代订不绑定发起人。已有订阅也用 subscribe 补绑或解绑，解绑保留订阅。',
           },
           ...playerFields,
         },
