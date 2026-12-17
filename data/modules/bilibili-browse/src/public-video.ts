@@ -1,4 +1,4 @@
-import { Client, mediaUrl } from './client.js'
+import { Client, mediaUrl } from './public-client.js'
 
 interface RawVideo {
   bvid: string

@@ -122,7 +122,15 @@ const detailSelectors = {
 
 export async function readDetail(page: PlatformPage, item: Candidate, frames: number) {
   const site = item.site!
-  await page.goto(detailUrls.get(item) || item.url!)
+  const url = detailUrls.get(item) || item.url!
+  try {
+    await page.goto(url)
+  } catch (error) {
+    // 只重试一次瞬时导航错误，账号和验证状态交给平台账号服务处理。
+    if (site !== '抖音' || !/net::ERR_(?:CONNECTION_RESET|TIMED_OUT|NETWORK_CHANGED)|Navigation timeout|HTTP 50[234]\b/i.test(String(error)))
+      throw error
+    await page.goto(url)
+  }
   const [body, comment, author] = detailSelectors[site]
   await page.waitForSelector(body + ',video,' + comment, { timeout: 4500 }).catch(() => {})
   const data = await page.evaluate<{
@@ -138,6 +146,16 @@ export async function readDetail(page: PlatformPage, item: Candidate, frames: nu
       const images = []
       let played = false
       const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+      if (${site === '抖音'} && video && !document.querySelector(comment)) {
+        const visible = el => el.getClientRects().length && !el.disabled
+        const toggle = document.querySelector('[data-e2e="video-comment"],[data-e2e="detail-video-comment"]')
+          || Array.from(document.querySelectorAll('button,[role="button"]')).find(el =>
+            visible(el) && /^评论(?:\s*[\d.]+[万亿]?)?$/.test((el.getAttribute('aria-label') || el.innerText || '').trim()))
+        if (toggle && visible(toggle) && toggle.getAttribute('aria-expanded') !== 'true') {
+          toggle.click()
+          await wait(500)
+        }
+      }
       if(video){
         video.muted=true
         const start=video.currentTime
@@ -183,7 +201,7 @@ export async function feed(
   onBlocked?: (state: 'login' | 'verify') => void,
 ): Promise<Candidate[]> {
   const accounts = ctx.platformAccounts
-  if (!accounts) throw Error('请先启用内置「平台账号管理」。')
+  if (!accounts) throw Error('请先启用「网上冲浪 → 管理平台账号」。')
   const images = new Map<Candidate, string[]>()
   const result = await accounts.withPage(
     site,

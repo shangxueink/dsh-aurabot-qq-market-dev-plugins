@@ -64,6 +64,22 @@ function fixture(options = {}, media = () => new Response(bytes), play) {
   return env
 }
 
+test('分享附带问题、引用或 @ 时留给模型处理，解析插件不抢答也不下载', async () => {
+  const f = fixture({ sendVideo: true })
+  for (const content of ['帮我看看 ' + link, 'https://b23.tv/abc 讲了什么？', id + ' 里的人是谁？']) {
+    f.session.content = content
+    assert.equal(await f.receive(), 'next')
+  }
+  f.session.content = link
+  f.session.elements = [{ type: 'at', attrs: { id: '1' } }]
+  assert.equal(await f.receive(), 'next')
+  f.session.elements = []
+  f.session.replyTo = '42'
+  assert.equal(await f.receive(), 'next')
+  assert.equal(f.sent.length, 0)
+  assert.equal(f.requests.length, 0)
+})
+
 test('默认只回复原链接，不查询视频接口；当前会话不支持视频时也不下载', async () => {
   const f = fixture()
   assert.equal(f.settings.sendVideo, false)

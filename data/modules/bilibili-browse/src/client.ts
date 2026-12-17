@@ -1,5 +1,5 @@
 import type { Ctx } from 'aurabot'
-import { Client as PublicClient } from '../../bilibili/src/client.js'
+import { Client as PublicClient } from './public-client.js'
 
 export function biliAccounts(ctx: Ctx) {
   return (
@@ -55,4 +55,4 @@ export class Client extends PublicClient {
     return super.get<T>(path, query, signed)
   }
 }
-export { mediaUrl } from '../../bilibili/src/client.js'
+export { mediaUrl } from './public-client.js'

@@ -410,14 +410,14 @@ export function sharing(
     if (Date.now() - (notices[site] || 0) < 86400000) return
     const biliLogin = site === 'B站' && reason === 'login'
     const task = biliLogin
-      ? '请主人在「平台账号管理」扫码登录哔哩哔哩'
+      ? '请主人在「网上冲浪 → 管理平台账号」扫码登录哔哩哔哩'
       : reason === 'login'
         ? '请主人在运行 AuraBot 的电脑上打开浏览器窗口登录'
         : reason === 'verify'
           ? '请主人在运行 AuraBot 的电脑上切到原浏览器窗口，亲自完成验证'
           : '当前网络访问受限，说明已暂停，稍后再试，不要求扫码'
     const fallback = biliLogin
-      ? '主人，B站账号需要登录了。能帮我在「平台账号管理」里扫个码吗？'
+      ? '主人，B站账号需要登录了。能帮我在「网上冲浪 → 管理平台账号」里扫个码吗？'
       : reason === 'restricted'
         ? '主人，我刷' + site + '时遇到网络限制了，我先歇会儿，晚点再试。'
         : '主人，我刚想刷' +

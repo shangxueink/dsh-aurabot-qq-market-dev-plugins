@@ -9,7 +9,7 @@ import { Client } from '../lib/client.js'
 import { Library } from '../lib/video.js'
 import { Journal } from '../lib/journal.js'
 import { sharing } from '../lib/share.js'
-import { pickSite, subscriptions } from '../lib/sources.js'
+import { pickSite, subscriptions, readDetail } from '../lib/sources.js'
 import { browse } from '../lib/browse.js'
 import { frames } from '../lib/frames.js'
 import { h } from 'aurabot'
@@ -336,7 +336,7 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
   images = false
   assert.deepEqual(
     tools({ target }).map((tool) => tool.name),
-    ['bili_recent_shares'],
+    ['bili_watch', 'bili_search', 'bili_recent_shares'],
   )
   assert.equal((await shot.execute({ query: bvid })).ok, false)
   assert.equal(delivered.length, 0)
@@ -491,5 +491,31 @@ test('默认只开启 B 站，每轮在去重的有效订阅中取一个', (t) =
   for (let i = 0; i < subscriptions.length; i++) {
     roll.mock.mockImplementation(() => (i + 0.5) / subscriptions.length)
     assert.equal(pickSite(subscriptions), subscriptions[i])
+  }
+})
+
+test('抖音详情仅重试一次瞬时导航故障，保留评论文字兜底，不重试登录和限流', async () => {
+  const item = { site: '抖音', url: 'https://www.douyin.com/video/123456' }
+  let attempts = 0
+  const page = {
+    async goto(url) {
+      assert.equal(url, item.url)
+      if (++attempts === 1) throw Error('net::ERR_CONNECTION_RESET')
+    },
+    async waitForSelector() {},
+    async evaluate(script) {
+      assert.match(script, /aria-label/)
+      assert.match(script, /评论/)
+      return { comments: ['已展开'], played: true }
+    },
+  }
+  await readDetail(page, item, 0)
+  assert.equal(attempts, 2)
+  assert.deepEqual(item.comments, ['已展开'])
+  for (const message of ['请登录', 'HTTP 429', '人工验证', 'HTTP 503']) {
+    attempts = 0
+    page.goto = async () => { attempts++; throw Error(message) }
+    await assert.rejects(readDetail(page, item, 0), { message })
+    assert.equal(attempts, message === 'HTTP 503' ? 2 : 1)
   }
 })

@@ -3,13 +3,13 @@ import { Schema, h } from 'aurabot'
 export const name = 'BV 号解析'
 export const description =
   '自动解析 BV 号、哔哩哔哩视频链接或 b23.tv 短链，可保留分享标题并在链接后发送视频。'
-export const version = '1.2.1'
+export const version = '1.2.2'
 export const toolNames = []
 export const reloadOnConfig = true
 export const author = 'shangxueink'
 export const tags = ['哔哩哔哩', '链接解析', '实用工具']
 export const usage =
-  '发送 BV 号、视频链接或 `b23.tv` 短链即可解析。默认只回复播放链接。开启「是否发送视频」后，指令和自动解析都会在原回复后单独发送对应分 P 的视频。受限、超大或下载失败时保留原回复。'
+  '单独发送 BV 号、视频链接或 `b23.tv` 短链即可解析。带提问、引用或 @ 机器人的分享会留给聊天处理。默认只回复播放链接。开启「是否发送视频」后，指令和自动解析都会在原回复后单独发送对应分 P 的视频。受限、超大或下载失败时保留原回复。'
 
 const DEFAULT_TEMPLATE =
   '{{TITLE}}bilibili.com/blackboard/webplayer/mbplayer.html?bvid={{BV}}&p={{P}}&autoplay=true'
@@ -47,6 +47,14 @@ const short =
 const directLink =
   /(?:https?:\/\/)?(?:(?:www\.|m\.)?bilibili\.com\/video\/)?\b(BV[0-9A-Za-z]{10})\b/i
 const shareTitle = /(【[^】\r\n]+】)\s*$/
+
+// A question with a link belongs to chat. Only intercept a standalone share.
+function standaloneShare(session) {
+  if (session.quote || session.replyTo || session.elements?.some((el) => el.type === 'at' || el.type === 'quote'))
+    return false
+  const text = String(session.content || '').trim().replace(/^【[^】\r\n]+】\s*/, '')
+  return /^(?:BV[\da-z]{10}|(?:https?:\/\/)?(?:(?:www|m)\.)?bilibili\.com\/video\/BV[\da-z]{10}|(?:https?:\/\/)?(?:www\.)?(?:b23\.tv|bili(?:22|23|33|2233)\.cn)\/[\da-z]+)\/?(?:[?#][\x21-\x7e]*)?$/i.test(text)
+}
 
 function partOf(rest) {
   const query = /^\?([^\s#]*)/.exec(rest)?.[1]
@@ -220,6 +228,7 @@ export function apply(ctx, settings) {
       async (session, next) => {
         if (commands.has(session) || session.author?.isBot || session.userId === session.selfId)
           return next()
+        if (!standaloneShare(session)) return next()
         const video = await lookup(String(session.content || ''))
         if (!video) return next()
         const key = JSON.stringify([

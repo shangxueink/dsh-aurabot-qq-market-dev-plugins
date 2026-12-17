@@ -1,4 +1,4 @@
-import { link as biliLink } from '../../bilibili/src/video.js'
+import { link as biliLink } from './public-video.js'
 export const watchLink = (v: Parameters<typeof biliLink>[0] & { url?: string }) =>
   v.url || biliLink(v)
 export const link = (v: Parameters<typeof watchLink>[0] & { site?: string }) =>
@@ -9,4 +9,4 @@ export const link = (v: Parameters<typeof watchLink>[0] & { site?: string }) =>
       (Number.isSafeInteger(v.part) && Number(v.part) > 0 ? v.part : 1) +
       '&autoplay=true'
     : watchLink(v)
-export * from '../../bilibili/src/video.js'
+export * from './public-video.js'

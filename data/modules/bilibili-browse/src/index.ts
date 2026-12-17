@@ -1,3 +1,4 @@
+import { registerAccounts } from './accounts.js'
 import { subscriptionReply, h } from 'aurabot'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,8 +15,9 @@ import { browse } from './browse.js'
 import { accountKey, archiveLegacy, adoptLegacy, type Account, type Legacy } from './migration.js'
 
 export { config } from './settings.js'
-export const inject = { required: ['subscriptions'], optional: ['platform-accounts', 'bilibili'] }
+export const inject = { required: ['subscriptions'], optional: ['puppeteer'] }
 export const toolNames = [
+  'bili_watch', 'bili_search',
   'bili_recent_shares',
   'bili_send_shot',
   'surf_browse',
@@ -23,6 +25,7 @@ export const toolNames = [
 ]
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   [
+    tools.includes('bili_watch') ? '搜索 B 站视频，查看分 P、简介、字幕和热评。' : '',
     '回顾本会话的网上冲浪分享。',
     tools.includes('surf_subscription') ? '主人可管理网上冲浪分享订阅和多群推送策略。' : '',
     tools.includes('surf_browse') ? '按主人要求浏览指定平台，返回标题和链接。' : '',
@@ -33,7 +36,7 @@ export const name = '网上冲浪'
 export const botScoped = false
 export const filter = false
 export const usage =
-  '一个在线机器人每天在北京时间 11:15、16:45 各浏览一轮。账号由「平台账号管理」共享，每轮随机选一个已订阅平台，最多浏览 3 条，值得分享时默认发主人私聊。主人可说「订阅网上冲浪到本群」，多个群可全部推送、每次随机一群或更换目标。登录验证只私聊主人。'
+  '一个在线机器人每天在北京时间 11:15、16:45 各浏览一轮。账号由「网上冲浪 → 管理平台账号」共享，每轮随机选一个已订阅平台，最多浏览 3 条，值得分享时默认发主人私聊。主人可说「订阅网上冲浪到本群」，多个群可全部推送、每次随机一群或更换目标。登录验证只私聊主人。'
 const settings = [
   'autoBrowse',
   'perRun',
@@ -47,6 +50,7 @@ const settings = [
   'shareHistory',
 ]
 export function apply(ctx: Ctx) {
+  const managed = !!registerAccounts(ctx)
   const api = new Client(ctx)
   const videos = new Library(api)
   const scheduler = schedule(ctx)
@@ -159,7 +163,7 @@ export function apply(ctx: Ctx) {
   const sharingEnabled = (a: Account) => !!ctx.config.shareHistory && !!a?.selfId && !!a.platform
   const previews = new Map<string, { item: Candidate; at: number }>()
   async function openLogin(site: Site) {
-    if (!ctx.platformAccounts) throw Error('请先启用平台账号管理。')
+    if (!ctx.platformAccounts) throw Error('请先启用网上冲浪的共享账号。')
     await ctx.platformAccounts.openLogin(site)
   }
   ctx.provide('bilibili-browse', {
@@ -190,7 +194,7 @@ export function apply(ctx: Ctx) {
       if (action === 'login') {
         if (value === 'B站') {
           const status = await api.status()
-          return status.loggedIn ? 'B站已登录。' : 'B站未登录，请前往「平台账号管理」扫码登录。'
+          return status.loggedIn ? 'B站已登录。' : 'B站未登录，请前往「网上冲浪 → 管理平台账号」扫码登录。'
         }
         await openLogin(value as Site)
         return '请在运行 AuraBot 的电脑上查看浏览器窗口，完成登录后可最小化。'
@@ -298,7 +302,25 @@ export function apply(ctx: Ctx) {
     const selfId = target && findSelf(target)
     if (!target || !selfId) return null
     const { journal, shots } = profile({ platform: target.platform, selfId })
+    const field = (description: string) => ({ type: 'string', description })
+    const video = field('视频地址或 BV 号，可带 ?p=2')
+    const publicTools: ToolSpec[] = ctx.get('bilibili-legacy-browsing') ? [] : [
+      {
+        name: 'bili_watch',
+        description: '查看 B 站视频资料、指定分 P、字幕和热评',
+        properties: { link: video },
+        required: ['link'],
+        execute: ({ link }) => videos.watch(String(link)),
+      },
+      {
+        name: 'bili_search',
+        description: '搜索 B 站视频，可不填关键词查看热门',
+        properties: { query: field('关键词') },
+        execute: ({ query }) => videos.list(String(query || '')).then((list) => list.slice(0, 8)),
+      },
+    ]
     const tools: ToolSpec[] = [
+      ...publicTools,
       ...shareTools(turn),
       {
         name: 'bili_recent_shares',
@@ -438,6 +460,7 @@ export function apply(ctx: Ctx) {
         key: robotKey(b),
         card: currentCard(ctx, b),
       })),
+      managed,
       accountsEnabled: !!ctx.platformAccounts,
       uids: biliAccounts(ctx)?.accounts?.() || [],
     }

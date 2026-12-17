@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Client } from '../lib/client.js'
-import { Library } from '../lib/video.js'
+import { Client } from '../lib/public-client.js'
+import { Library } from '../lib/public-video.js'
 
 const bvid = 'BV1234567890'
 const detail = {

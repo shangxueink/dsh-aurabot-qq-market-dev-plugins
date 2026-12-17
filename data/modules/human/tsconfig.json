@@ -10,6 +10,7 @@
     "declaration": false,
     "sourceMap": false,
     "strict": true,
+    "noImplicitAny": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,

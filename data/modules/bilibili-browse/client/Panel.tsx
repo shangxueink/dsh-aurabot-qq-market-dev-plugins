@@ -1,3 +1,4 @@
+import { PlatformAccountsPanel } from './Accounts'
 import React from 'react'
 import { subscriptions as sites } from '../src/platforms.js'
 import styles from './panel.css'
@@ -52,6 +53,7 @@ type Robot = Account & { key: string; id: string; card: { id: string; name: stri
 type Options = {
   accounts: Account[]
   robots: Robot[]
+  managed?: boolean
   accountsEnabled?: boolean
   uids: string[]
   selected: string
@@ -92,7 +94,8 @@ export default function Panel({
   const account = options.accounts.find((a) => identity(a) === history) || robot
   const card = robot?.card
   const uid = cfg.accountUid || (options.uids.length === 1 ? options.uids[0] : '')
-  const open = () => go('ext:platform-accounts')
+  const [expanded, expand] = React.useState(false)
+  const open = () => options.managed ? expand(!expanded) : go('ext:platform-accounts')
   const ready =
     !!robot &&
     key === options.selected &&
@@ -244,7 +247,7 @@ export default function Panel({
             </ui.Btn>
           </div>
         </ui.Row>
-        <ui.Row label="哔哩哔哩账号" hint="使用内置账号服务。未登录时只读取公开内容。">
+        <ui.Row label="哔哩哔哩账号" hint="使用共享账号。未登录时只读取公开内容。">
           <div className="account-actions">
             {options.uids.length > 0 && (
               <ui.Select
@@ -256,7 +259,7 @@ export default function Panel({
               />
             )}
             <ui.Btn small onClick={open}>
-              {options.uids.length ? '添加账号' : '点击前往登录'}
+              {expanded ? '收起共享账号' : '管理平台账号'}
             </ui.Btn>
           </div>
         </ui.Row>
@@ -264,8 +267,9 @@ export default function Panel({
         {!!key && !robot && <p>已选机器人离线，请等待上线或重新选择。</p>}
         {uid && !options.uids.includes(uid) && <p>所选哔哩哔哩账号已离线，请重新登录或选择。</p>}
       </ui.Card>
+      {expanded && <PlatformAccountsPanel go={go} toast={toast} refresh={refresh} uids={options.uids} />}
       <ui.Card title="浏览偏好">
-        {options.accountsEnabled === false && <p>浏览其他四个平台前，请先启用「平台账号管理」。</p>}
+        {options.accountsEnabled === false && <p>共享账号服务尚未就绪，请检查框架和插件版本。</p>}
         <ui.Row label="订阅平台" hint="每轮随机选择一个已勾选的平台。全部取消后暂停浏览。抖音和红果短剧可能每隔几小时要求人机验证，默认不选。无桌面环境不建议启用网页浏览。">
           {checks('subscriptions', sites, ['B站'])}
         </ui.Row>
@@ -328,9 +332,7 @@ export default function Panel({
             options={sites.map((s) => ({ value: s, label: s }))}
             onChange={setSite}
           />
-          <ui.Btn small onClick={open}>
-            平台账号管理
-          </ui.Btn>
+
           <ui.Btn small disabled={busy || !ready} onClick={() => act('/preview')}>
             试读公开内容
           </ui.Btn>
