@@ -61,7 +61,7 @@ export class Client {
   private key?: { value: string; expires: number }
   constructor(
     private readonly credentials: () => string,
-    readonly fetcher: typeof fetch = fetch,
+    readonly fetcher: (url: string | URL, init?: RequestInit) => Promise<Response>,
     private readonly stop?: AbortSignal,
   ) {}
   signal() {

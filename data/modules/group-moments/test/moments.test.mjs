@@ -19,9 +19,7 @@ function fixture() {
     },
   }
   apply({
-    prompt: (fn) => {
-      prompt = fn
-    },
+    prompt: { section(_, fn) { prompt = fn } },
     tool: (fn) => {
       tools = fn
     },

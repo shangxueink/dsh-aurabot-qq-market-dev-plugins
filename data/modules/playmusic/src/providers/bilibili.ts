@@ -1,3 +1,4 @@
+import type { Transport } from '../utils/fetch-race.js'
 import { EmptyResponseError, fetchRace } from '../utils/fetch-race.js'
 
 const SEARCH_API =
@@ -42,6 +43,7 @@ function parseLoose(text: string): any {
 }
 
 export async function fetchJson(
+  http: Transport,
   url: string,
   {
     timeoutMs = 20_000,
@@ -54,6 +56,7 @@ export async function fetchJson(
   for (let i = 0; i < retries; i += 1) {
     try {
       const res = await fetchRace(
+        http,
         url,
         { headers: { 'user-agent': UA, referer: 'https://www.bilibili.com/' } },
         {
@@ -131,13 +134,13 @@ export interface SearchOptions {
   proxy?: string
 }
 
-export async function searchBili(song: string, opts: SearchOptions = {}): Promise<BiliCandidate[]> {
+export async function searchBili(http: Transport, song: string, opts: SearchOptions = {}): Promise<BiliCandidate[]> {
   const base = String(song || '').trim()
   if (!base) return []
   const limit = Math.max(1, opts.limit || 5)
   const proxy = opts.proxy
   const url = `${SEARCH_API}?${new URLSearchParams({ msg: base.replace(/\s+/g, ''), n: '20' })}`
-  const data = await fetchJson(url, { proxy, requireData: true, retries: 2 }).catch(() => null)
+  const data = await fetchJson(http, url, { proxy, requireData: true, retries: 2 }).catch(() => null)
   if (!Array.isArray(data?.data)) return []
   const seen = new Set<string>()
   const items: Array<{
@@ -174,11 +177,12 @@ export async function searchBili(song: string, opts: SearchOptions = {}): Promis
 }
 
 export async function resolveBili(
+  http: Transport,
   bvid: string,
   { proxy }: { proxy?: string } = {},
 ): Promise<{ url: string; title: string }> {
   const url = `${PARSE_API}?${new URLSearchParams({ url: `https://www.bilibili.com/video/${bvid}` })}`
-  const data = await fetchJson(url, { proxy })
+  const data = await fetchJson(http, url, { proxy })
   if (Number(data?.code ?? -1) !== 0)
     throw new Error(`解析失败 code=${data?.code} ${data?.msg || ''}`)
   const video = data?.data?.video || {}
@@ -202,7 +206,7 @@ function mediaHeader(bytes: Uint8Array) {
   )
 }
 
-export async function downloadTo(url: string, dest: string): Promise<string> {
+export async function downloadTo(http: Transport, url: string, dest: string): Promise<string> {
   const { dirname } = await import('node:path')
   const { mkdir, rename, rm } = await import('node:fs/promises')
   const { createWriteStream } = await import('node:fs')
@@ -216,6 +220,7 @@ export async function downloadTo(url: string, dest: string): Promise<string> {
     const file = dest + '.' + randomUUID() + '.part'
     try {
       const response = await fetchRace(
+        http,
         url,
         {
           headers: { 'user-agent': UA, referer: 'https://www.bilibili.com/' },
@@ -251,7 +256,8 @@ export async function downloadTo(url: string, dest: string): Promise<string> {
       throw error
     }
   }
-  const downloads = [download('direct'), download('proxy')]
+  const downloads = [download('direct')]
+  if (!http.profileRoute) downloads.push(download('proxy'))
   try {
     const file = await Promise.any(downloads)
     stop.abort()

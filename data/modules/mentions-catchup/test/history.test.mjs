@@ -53,6 +53,11 @@ test('无模型记录、重启查询、引用去重、账号与群隔离及过�
   await query({}, { quote: true })
   await query({}, { quote: true })
   assert.deepEqual(sent, [['100', [h.quote('m1'), h.text('这条消息提到了你。')]]])
+  ctx.profileScope = () => ({partition:'other'})
+  apply(ctx)
+  assert.match((await query()).message, /没有/)
+  ctx.profileScope = () => ({partition:''})
+  assert.deepEqual(JSON.parse((await query()).message), data)
   const future = Date.now() + 8 * 86400000
   t.mock.method(Date, 'now', () => future)
   assert.match((await query()).message, /没有/)

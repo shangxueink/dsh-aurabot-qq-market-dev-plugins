@@ -13,9 +13,9 @@ export const usage =
 const ttl = 7 * 86400000
 type Mention = { id: string; from: string; name: string; to: string[]; text: string; at: number }
 type Host = Ctx
-function identity(target: Target, self: string) {
+function identity(target: Target, self: string, partition = '') {
   return createHash('sha256')
-    .update(JSON.stringify([target.platform, target.botId, self, target.type, target.id]))
+    .update(JSON.stringify([target.platform, target.botId, self, target.type, target.id, ...(partition ? [partition] : [])]))
     .digest('hex')
 }
 function mentioned(elements: Session['elements'], ids: Set<string>) {
@@ -58,7 +58,7 @@ export function apply(ctx: Host) {
     const ids = new Set<string>()
     mentioned(session.elements, ids)
     if (ids.size && messageId) {
-      const { rows, save } = history(identity(target, bot.selfId))
+      const { rows, save } = history(identity(target, bot.selfId, ctx.profileScope?.(target).partition))
       if (!rows.some((row) => row.id === messageId)) {
         rows.push({
           id: messageId,
@@ -84,7 +84,7 @@ export function apply(ctx: Host) {
     const bot = ctx.bots.get(target.botId, target.platform)
     if (!bot?.selfId || (turn.selfId && bot.selfId !== turn.selfId)) return []
     const self = bot.selfId
-    const room = identity(target, self)
+    const room = identity(target, self, ctx.profileScope?.(target).partition)
     return {
       name: 'mention_history',
       description:

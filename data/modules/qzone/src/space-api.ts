@@ -48,6 +48,7 @@ interface RawFeed {
 }
 
 export function spaceApi(
+  http: Pick<NonNullable<import('aurabot').Ctx['http']>, 'fetch'>,
   uin: string,
   session: SessionProvider,
   checkActive: () => void,
@@ -59,7 +60,7 @@ export function spaceApi(
     method: 'GET' | 'POST',
     parser?: typeof parseFeeds,
   ) {
-    const client = await openSession(uin, session, checkActive, signal)
+    const client = await openSession(http, uin, session, checkActive, signal)
     const result = await client.request(url, new URLSearchParams(params), method, parser)
     if (Number(result.code) !== 0 || result.code == null) throw Error('QQ 空间回执缺少成功状态')
     return result

@@ -59,7 +59,7 @@ function fixture() {
     inject() {},
     on() {},
     tool() {},
-    prompt() {},
+    prompt: { context() {} },
     setInterval(fn) {
       routes.timer = fn
     },
@@ -102,7 +102,7 @@ function fixture() {
 test('面板只保存一个机器人与内置 UID，禁用过滤器和实例覆盖，移除旧输入项', () => {
   assert.deepEqual(schemaDefaults(config).subscriptions, ['B站'])
   assert.equal(filter, false)
-  assert.equal(botScoped, false)
+  assert.equal(botScoped, true)
   const fields = schemaToSettings(config)
   const keys = fields.map((f) => f.key)
   for (const key of [

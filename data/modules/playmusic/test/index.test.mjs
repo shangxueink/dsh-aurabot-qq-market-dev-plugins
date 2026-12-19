@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { apply } from '../lib/index.js'
-import { toSeconds, scoreCandidate, fetchJson, searchBili } from '../lib/providers/bilibili.js'
+import { toSeconds, scoreCandidate, fetchJson, searchBili, downloadTo } from '../lib/providers/bilibili.js'
 import { searchNetease, songUrlNetease } from '../lib/providers/netease.js'
 import { cacheKey, PlayCache } from '../lib/cache/store.js'
 import {
@@ -57,7 +57,7 @@ test('fetchJson：能从 HTML 错误页里抠出 JSON', async () => {
   globalThis.fetch = async () =>
     new Response('<br />错误 <br />{"code":0,"data":[1,2]}', { status: 200 })
   try {
-    const j = await fetchJson('http://x', { retries: 1 })
+    const j = await fetchJson({ fetch }, 'http://x', { retries: 1 })
     assert.equal(j.code, 0)
     assert.deepEqual(j.data, [1, 2])
   } finally {
@@ -81,7 +81,7 @@ test('fetchRace：直连失败时用 apifox 代理的结果', async () => {
     return new Response('boom', { status: 502 })
   }
   try {
-    const res = await fetchRace('https://api.example.com/x', {}, { timeoutMs: 2000 })
+    const res = await fetchRace({ fetch }, 'https://api.example.com/x', {}, { timeoutMs: 2000 })
     assert.deepEqual(await res.json(), { ok: true })
   } finally {
     globalThis.fetch = realFetch
@@ -94,7 +94,7 @@ test('fetchRace：空响应不算成功，全部为空时抛 EmptyResponseError'
     new Response('   ', { status: 200, headers: { 'content-type': 'text/plain' } })
   try {
     await assert.rejects(
-      () => fetchRace('https://api.example.com/x', {}, { timeoutMs: 2000 }),
+      () => fetchRace({ fetch }, 'https://api.example.com/x', {}, { timeoutMs: 2000 }),
       (error) => error instanceof EmptyResponseError,
     )
   } finally {
@@ -110,6 +110,7 @@ test('fetchRace：validate 不过关的结果被丢弃，换另一条通道', as
   }
   try {
     const res = await fetchRace(
+      { fetch },
       'https://api.example.com/x',
       {},
       {
@@ -157,7 +158,7 @@ test('searchBili：搜索词仅去空格，过滤翻唱并优先匹配标题', a
     return new Response(JSON.stringify(payload), { status: 200 })
   }
   try {
-    const rows = await searchBili('多幸运 韩雪', { limit: 5, proxy: 'direct' })
+    const rows = await searchBili({ fetch }, '多幸运 韩雪', { limit: 5, proxy: 'direct' })
     assert.deepEqual(queries, ['多幸运韩雪'])
     assert.equal(rows[0].bvid, 'BV1aaaaaaaaa', '应选官方原唱')
     assert.ok(!rows.some((r) => r.bvid === 'BV2bbbbbbbbb'), '翻唱被排除')
@@ -192,7 +193,7 @@ test('searchNetease：走公开搜索接口，不发 Cookie', async () => {
     })
   }
   try {
-    const rows = await searchNetease('晴天 原唱')
+    const rows = await searchNetease({ fetch }, '晴天 原唱')
     assert.equal(rows.length, 1)
     assert.equal(rows[0].id, 5)
     assert.equal(rows[0].artists, '周杰伦')
@@ -228,7 +229,7 @@ test('songUrlNetease：从 Meting 返回的 JSON 里取直链', async () => {
     throw new Error('unexpected ' + u)
   }
   try {
-    const r = await songUrlNetease(5)
+    const r = await songUrlNetease({ fetch }, 5)
     assert.equal(r.url, 'https://cdn.example.com/a.mp3')
     assert.equal(r.type, 'mp3')
   } finally {
@@ -263,6 +264,7 @@ function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
     type: chat.kind,
   })
   const ctx = {
+    http: { fetch: (...args) => globalThis.fetch(...args) },
     config: settingsPatch,
     logger: { info() {}, warn() {} },
     tempDir: () => join(dir, 'temp'),
@@ -882,7 +884,7 @@ test('双通道下载丢弃 HTML，只落盘有效媒体', async (t) => {
     return new Response('<html>not an audio file</html>')
   }
   const file = join(dir, 'song.mp3')
-  await downloadTo('https://example.org/audio', file)
+  await downloadTo({ fetch }, 'https://example.org/audio', file)
   assert.deepEqual(readFileSync(file), bytes)
   assert.deepEqual(readdirSync(dir), ['song.mp3'])
   assert.equal(calls.length, 2)
@@ -912,4 +914,24 @@ test('点歌缓存按数量、大小和最近使用时间淘汰，未完成文�
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('运行方案下搜索和媒体下载只走提供的 HTTP 服务', async t => {
+  const calls = []
+  const dir = mkdtempSync(join(tmpdir(), 'profile-music-'))
+  const { rmSync } = await import('node:fs')
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  t.mock.method(globalThis, 'fetch', () => assert.fail('不得绕过框架 HTTP'))
+  const http = {
+    profileRoute: true,
+    async fetch(url) {
+      calls.push(String(url))
+      return String(url).endsWith('/music')
+        ? new Response(Buffer.from('ID3xxxxxxxxxxxxxxxxxxxxxxxx'))
+        : Response.json({code: 0, data: {result: []}})
+    },
+  }
+  await fetchJson(http, 'https://example.test/search')
+  await downloadTo(http, 'https://example.test/music', join(dir,'music.mp3'))
+  assert.deepEqual(calls, ['https://example.test/search', 'https://example.test/music'])
 })

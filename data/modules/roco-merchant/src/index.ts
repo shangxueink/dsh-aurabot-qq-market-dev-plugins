@@ -91,14 +91,26 @@ export function apply(ctx: Ctx) {
     },
     { primary: 'id' },
   )
-  const scope = ctx.instanceId
+  const storage = (target: Target) => ctx.profileScope?.(target).storageKey ?? ctx.instanceId
+  function scoped<T>(target: Target, fn: () => T): T {
+    return ctx.withProfile ? ctx.withProfile(target, fn) : fn()
+  }
+  const scopes = () => ctx.storageScopes?.() ?? [ctx.instanceId]
+  const recipient = (row: Group): Target => ({
+    platform: row.platform, botId: row.botId, type: row.kind || 'group', id: row.groupId,
+  })
+  async function subscriptions() {
+    const keys = scopes()
+    const rows = await db.get(table, { scope: keys.length === 1 ? keys[0] : keys })
+    return rows.filter(g => g.scope === storage(recipient(g)))
+  }
   const router = ctx.subscriptions!
   router.register({
     name: '洛克王国',
     features: [{ id: 'shop', name: '远行商人', description: '商店刷新后发布本轮在售商品' }],
     cancel({ feature, target, binding, valid }) {
       return serial(async () => {
-        const { id } = group(target, target.selfId, target.id)
+        const { id, scope } = group(target, target.selfId, target.id)
         const [row] = await db.get(table, { scope, id })
         if (
           feature !== 'shop' ||
@@ -113,7 +125,7 @@ export function apply(ctx: Ctx) {
       })
     },
     origins: async () =>
-      (await db.get(table, { scope })).map((g) => ({
+      (await subscriptions()).map((g) => ({
         platform: g.platform,
         botId: g.botId,
         selfId: g.selfId,
@@ -133,7 +145,7 @@ export function apply(ctx: Ctx) {
   })
   function allowed(row: Group) {
     const bot = ctx.bots.get(row.botId, row.platform)
-    if (!active() || !bot || bot.status !== 'online' || bot.selfId !== row.selfId) return
+    if (row.scope !== storage(recipient(row)) || !active() || !bot || bot.status !== 'online' || bot.selfId !== row.selfId) return
     if (
       ctx.accessOf({
         bot,
@@ -145,14 +157,17 @@ export function apply(ctx: Ctx) {
     )
       return bot
   }
-  const times = new Set<number>()
-  for (const value of ctx.config.scheduleTimes ?? defaults) {
-    if (!/^(0[89]|1\d|2[0-3]):[0-5]\d$/.test(value)) {
-      ctx.logger.warn('忽略无效商店播报时间：' + value)
-      continue
+  function timesForProfile() {
+    const times = new Set<number>()
+    for (const value of ctx.config.scheduleTimes ?? defaults) {
+      if (!/^(0[89]|1\d|2[0-3]):[0-5]\d$/.test(value)) {
+        ctx.logger.warn('忽略无效商店播报时间：' + value)
+        continue
+      }
+      const [hour, minute] = value.split(':').map(Number)
+      times.add(hour * 60 + minute)
     }
-    const [hour, minute] = value.split(':').map(Number)
-    times.add(hour * 60 + minute)
+    return times
   }
   function serial<T>(fn: () => Promise<T>) {
     const result = chain.then(fn)
@@ -165,7 +180,32 @@ export function apply(ctx: Ctx) {
   async function tick() {
     const now = Date.now()
     const round = clock(now)
-    const due = [...times].filter(
+    if (!active()) return
+    const batches = new Map<string, Group[]>()
+    for (const row of await subscriptions()) {
+      if (row.lastRound === round.key || !allowed(row)) continue
+      const key = JSON.stringify([row.platform, row.botId, ctx.profileScope?.(recipient(row)).id])
+      if (!batches.has(key)) batches.set(key, [])
+      batches.get(key)!.push(row)
+    }
+    const candidates = new Map<string, string[]>()
+    const pending = []
+    for (const rows of batches.values()) {
+      const batch = scoped(recipient(rows[0]), () => dueBatch(rows, now, round))
+      if (!batch) continue
+      pending.push(batch)
+      const scope = batch.groups[0].scope
+      if (!candidates.has(scope)) candidates.set(scope, [])
+      for (const g of batch.groups) candidates.get(scope)!.push(g.binding || String(g.since))
+    }
+    for (const { groups, scheduled } of pending) {
+      await scoped(recipient(groups[0]), () =>
+        tickBatch(groups, scheduled, round, candidates.get(groups[0].scope)!),
+      ).catch(() => ctx.logger.warn('远行商人播报检查失败，将在本次播报窗口内重试。'))
+    }
+  }
+  function dueBatch(rows: Group[], now: number, round: ReturnType<typeof clock>) {
+    const due = [...timesForProfile()].filter(
       (time) =>
         time <= round.minute &&
         time + 10 > round.minute &&
@@ -173,10 +213,12 @@ export function apply(ctx: Ctx) {
     )
     if (!active() || !due.length) return
     const scheduled = Math.floor(now / 60000) * 60000 - (round.minute - Math.max(...due)) * 60000
-    const groups = (await db.get(table, { scope })).filter(
+    const groups = rows.filter(
       (g) => g.lastRound !== round.key && g.since < scheduled + 60000 && allowed(g),
     )
-    if (!groups.length) return
+    if (groups.length) return { groups, scheduled }
+  }
+  async function tickBatch(groups: Group[], scheduled: number, round: ReturnType<typeof clock>, candidates: string[]) {
     const result = await shop()
     if (result.key !== round.key) return
     const card = await render(ctx, result).catch(() => {
@@ -184,8 +226,8 @@ export function apply(ctx: Ctx) {
       return undefined
     })
     const distribution = {
-      event: round.key,
-      candidates: groups.map((g) => g.binding || String(g.since)),
+      event: groups[0].scope === ctx.instanceId ? round.key : JSON.stringify([groups[0].scope, round.key]),
+      candidates,
     }
     for (const g of groups)
       await serial(async () => {
@@ -215,7 +257,7 @@ export function apply(ctx: Ctx) {
             distribution,
             source: { ...target, selfId: row.selfId },
             content,
-            key: 'shop:' + round.key,
+            key: 'shop:' + distribution.event,
             expiresAt: scheduled + 600000,
           })
           if (!receipt?.ok) throw Error('未收到回执')
@@ -252,6 +294,7 @@ export function apply(ctx: Ctx) {
   })
   function group(target: Target, selfId: string, groupId: string): Group {
     const { platform, botId } = target
+    const scope = storage({ ...target, id: groupId })
     const id = createHash('sha256')
       .update(
         JSON.stringify([
@@ -318,9 +361,10 @@ export function apply(ctx: Ctx) {
     if (rows.some((row) => !allowed(row)))
       return refuse('请确认机器人在线、所有目标群均允许接收消息。本次未添加订阅。')
     const added = rows.filter((row) => !existing.some((g) => g.id === row.id))
-    const { botId, platform, selfId } = rows[0]
+    const { botId, platform, selfId, scope } = rows[0]
+    if (rows.some(r => r.scope !== scope)) return refuse('目标群使用不同的独立订阅库，请分别订阅。')
     const pool = (await db.get(table, { scope, botId, platform, selfId })).filter(
-      (g) => g.kind !== 'private',
+      (g) => g.kind !== 'private' && g.scope === storage(recipient(g)),
     )
     const others = pool.filter((g) => !keys.includes(g.id))
     const strategy =

@@ -87,7 +87,7 @@ function billing(subscription: any, usage: any, status: any) {
 }
 
 export function apply(ctx: Ctx) {
-  const cfg = ctx.config
+
   async function request(raw: string, key: string, user = '', relay = false) {
     const http = ctx.http
     if (!http) return 'HTTP 服务未启用'
@@ -123,64 +123,63 @@ export function apply(ctx: Ctx) {
       }
       const { body, error } = await get(url.href)
       if (error) return error
-      return parse(body, cfg.quotaPerDollar ?? 500000) || '未识别余额，请检查接口配置'
+      return parse(body, ctx.config.quotaPerDollar ?? 500000) || '未识别余额，请检查接口配置'
     } catch {
       return '查询失败，请检查连接和接口配置'
     }
   }
   async function query(source?: string) {
     const tasks: Promise<string>[] = []
-    const official = cfg.deepseekKey?.trim()
-    const relay = cfg.relayKey?.trim()
+    const official = ctx.config.deepseekKey?.trim()
+    const relay = ctx.config.relayKey?.trim()
     if (source !== 'relay' && official)
       tasks.push(
         request('https://api.deepseek.com/user/balance', official).then((v) => 'DeepSeek · ' + v),
       )
-    if (source !== 'official' && relay && cfg.relayUrl?.trim())
+    if (source !== 'official' && relay && ctx.config.relayUrl?.trim())
       tasks.push(
-        request(cfg.relayUrl.trim(), relay, cfg.relayUser?.trim(), true).then(
+        request(ctx.config.relayUrl.trim(), relay, ctx.config.relayUser?.trim(), true).then(
           (v) => '中转站 · ' + v,
         ),
       )
-    else if (source !== 'official' && (relay || cfg.relayUrl?.trim()))
+    else if (source !== 'official' && (relay || ctx.config.relayUrl?.trim()))
       tasks.push(Promise.resolve('请补全中转站地址和令牌'))
     if (!tasks.length) return '请在查余额插件中设置所选账户的密钥。'
     return (await Promise.all(tasks)).join('\n')
   }
-  if (cfg.registerCommand)
+  if (ctx.config.registerCommand)
     ctx
       .command('余额')
       .alias('查余额')
       .authority(4)
       .description('查询账户余额')
       .action(async ({ session }) => {
-        if (!cfg.registerCommand || session.type !== 'private' || !(session.authority >= 4)) return
+        if (!ctx.config.registerCommand || session.type !== 'private' || !(session.authority >= 4)) return
         await session.send(await query())
       })
-  if (cfg.provideTool !== false)
-    ctx.tool((turn) => {
-      const allowed = () =>
-        cfg.provideTool !== false &&
-        turn.target?.type === 'private' &&
-        (turn.session?.authority ?? 0) >= 4
-      if (!allowed()) return []
-      return {
-        name: 'balance_now',
-        description: '查询当前已配置账户的可用余额，按返回币种回答。不得将额度上限当作剩余余额。',
-        properties: {
-          source: {
-            type: 'string',
-            enum: ['official', 'relay', 'all'],
-            description:
-              'official 仅查 DeepSeek 官方，relay 仅查中转站，all 或省略查全部已配置账户。',
-          },
+  ctx.tool((turn) => {
+    const allowed = () =>
+      ctx.config.provideTool !== false &&
+      turn.target?.type === 'private' &&
+      (turn.session?.authority ?? 0) >= 4
+    if (!allowed()) return []
+    return {
+      name: 'balance_now',
+      description: '查询当前已配置账户的可用余额，按返回币种回答。不得将额度上限当作剩余余额。',
+      properties: {
+        source: {
+          type: 'string',
+          enum: ['official', 'relay', 'all'],
+          description:
+            'official 仅查 DeepSeek 官方，relay 仅查中转站，all 或省略查全部已配置账户。',
         },
-        async execute({ source } = {} as { source?: string }) {
-          if (!allowed()) return { ok: false, message: '无权限' }
-          if (source !== undefined && !['official', 'relay', 'all'].includes(source))
-            return { ok: false, message: '账户来源无效' }
-          return { message: await query(source) }
-        },
-      }
-    })
+      },
+      async execute({ source } = {} as { source?: string }) {
+        if (!allowed()) return { ok: false, message: '无权限' }
+        if (source !== undefined && !['official', 'relay', 'all'].includes(source))
+          return { ok: false, message: '账户来源无效' }
+        return { message: await query(source) }
+      },
+    }
+  })
 }

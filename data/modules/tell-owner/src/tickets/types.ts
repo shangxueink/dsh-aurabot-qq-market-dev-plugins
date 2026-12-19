@@ -11,6 +11,7 @@ export interface TicketMedia {
 }
 
 export interface Ticket {
+  partition?: string
   target: Target
 
   id: string

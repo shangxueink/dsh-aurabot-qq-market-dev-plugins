@@ -1,3 +1,4 @@
+import type { Transport } from '../utils/fetch-race.js'
 import { EmptyResponseError, fetchRace, raceFirst } from '../utils/fetch-race.js'
 
 const UA =
@@ -19,6 +20,7 @@ export interface NeteaseCandidate {
 }
 
 export async function searchNetease(
+  http: Transport,
   keyword: string,
   { limit = 5, proxy }: { limit?: number; proxy?: string } = {},
 ): Promise<NeteaseCandidate[]> {
@@ -30,6 +32,7 @@ export async function searchNetease(
   let text: string
   try {
     const res = await fetchRace(
+      http,
       url,
       {
         headers: {
@@ -100,12 +103,13 @@ function parseUrlText(text: string): string {
   return ''
 }
 
-async function askMeting(api: string, id: number | string): Promise<string> {
+async function askMeting(http: Transport, api: string, id: number | string): Promise<string> {
   const base = String(api || '')
     .trim()
     .replace(/\/+$/, '')
   const target = `${base}?server=netease&type=url&id=${encodeURIComponent(String(id))}`
   const res = await fetchRace(
+    http,
     target,
     { headers: { 'user-agent': UA } },
     { channels: ['direct'], timeoutMs: 6000, readBody: false },
@@ -125,10 +129,10 @@ function extOf(url: string): string {
   return match ? match[1].toLowerCase() : 'mp3'
 }
 
-export async function songUrlNetease(id: number | string): Promise<{ url: string; type: string }> {
+export async function songUrlNetease(http: Transport, id: number | string): Promise<{ url: string; type: string }> {
   try {
     const url = await raceFirst(
-      FULL_METING_APIS.map((api) => () => askMeting(api, id)),
+      FULL_METING_APIS.map((api) => () => askMeting(http, api, id)),
       (value) => Boolean(value),
     )
     return { url, type: extOf(url) }

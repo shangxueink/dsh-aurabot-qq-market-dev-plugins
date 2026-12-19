@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { registerAccounts } from './accounts.js'
 import { subscriptionReply, h } from 'aurabot'
 import { readFileSync, existsSync, readdirSync } from 'node:fs'
@@ -33,7 +34,7 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   ].join('')
 
 export const name = '网上冲浪'
-export const botScoped = false
+export const botScoped = true
 export const filter = false
 export const usage =
   '一个在线机器人每天在北京时间 11:15、16:45 各浏览一轮。账号由「网上冲浪 → 管理平台账号」共享，每轮随机选一个已订阅平台，最多浏览 3 条，值得分享时默认发主人私聊。主人可说「订阅网上冲浪到本群」，多个群可全部推送、每次随机一群或更换目标。登录验证只私聊主人。'
@@ -70,15 +71,15 @@ export function apply(ctx: Ctx) {
   const dirs = (...parts: string[]) => ctx.dataDir(...parts)
   const archive = dirs('legacy')
   const known = new Map<string, ReturnType<typeof open>>()
-  function open(account: Account) {
-    const key = accountKey(account)
+  function open(account: Account, key: string) {
     const journal = new Journal(dirs('account-' + key + '.json'))
     if (!journal.data.account) {
       journal.data.account = { platform: account.platform, selfId: account.selfId }
       journal.save()
     }
     const shots = frames(ctx, api, key)
-    const share = sharing(ctx, journal, active, account, scheduler.selected)
+    const share = sharing(ctx, journal, active, account, scheduler.selected,
+      target => profile(account, target).journal, () => profile(account, null).journal)
     const scope = () => {
       const bot = findBot(account)
       if (!bot) throw Error('请先选择在线的冲浪机器人并保存')
@@ -106,16 +107,19 @@ export function apply(ctx: Ctx) {
     })
     return { journal, shots, share, duty }
   }
-  function profile(account: Account) {
+  function profile(account: Account, target?: Target | null): ReturnType<typeof open> {
     if (!account?.selfId || !account.platform) throw Error('请选择机器人账号')
-    const key = accountKey(account)
+    const partition = target === null ? '' : ctx.profileScope?.(target).partition
+    const base = accountKey(account)
+    const key = partition ? base + '-' + createHash('sha256')
+      .update(JSON.stringify([partition, target?.botId ?? ctx.botScope().botId])).digest('hex') : base
     let result = known.get(key)
     if (!result) {
-      result = open({ platform: account.platform, selfId: account.selfId })
+      result = open({ platform: account.platform, selfId: account.selfId }, key)
       known.set(key, result)
     }
     const legacyFile = join(archive, 'journal.json')
-    if (!result.journal.data.migrated && existsSync(archive)) {
+    if (!partition && !result.journal.data.migrated && existsSync(archive)) {
       const info = new Journal(dirs('migration.json')).data
       const old = new Journal(legacyFile)
 
@@ -170,7 +174,7 @@ export function apply(ctx: Ctx) {
     async check(session: Session, action: string, value: string) {
       const account = { platform: session.platform, selfId: session.selfId }
       const key = accountKey(account)
-      const scope = JSON.stringify([key, session.bot.id, session.userId])
+      const scope = JSON.stringify([ctx.profileId, key, session.bot.id, session.userId])
       const valid = () =>
         !!account.selfId &&
         session.type === 'private' &&
@@ -234,17 +238,17 @@ export function apply(ctx: Ctx) {
   })
   ctx.on('chat/quote-source', ({ target, selfId, messageId }) =>
     selfId && ctx.scope.isActive
-      ? profile({ platform: target.platform, selfId }).journal.quoteSource(
+      ? profile({ platform: target.platform, selfId }, target).journal.quoteSource(
           target,
           selfId,
           messageId,
         )
       : undefined,
   )
-  ctx.prompt(({ target }) => {
+  ctx.prompt.context('shares', ({ target }) => {
     const selfId = target && findSelf(target)
     if (!target || !selfId || ctx.config.autoContext === false) return
-    const { journal } = profile({ platform: target.platform, selfId })
+    const { journal } = profile({ platform: target.platform, selfId }, target)
     const latest = journal.recent(target, selfId)[0]
     const lines: string[] = []
     if (latest) {
@@ -287,7 +291,7 @@ export function apply(ctx: Ctx) {
     }
     return lines.length ? lines.join('\n') : undefined
   })
-  const shareTools = registerShares(ctx, scheduler.selected, (bot) => profile(bot).journal, active)
+  const shareTools = registerShares(ctx, scheduler.selected, (bot) => profile(bot, null).journal, active)
   ctx.on('message', (s: Session) => {
     if (
       active() &&
@@ -301,7 +305,7 @@ export function apply(ctx: Ctx) {
     const { target, session } = turn
     const selfId = target && findSelf(target)
     if (!target || !selfId) return null
-    const { journal, shots } = profile({ platform: target.platform, selfId })
+    const { journal, shots } = profile({ platform: target.platform, selfId }, target)
     const field = (description: string) => ({ type: 'string', description })
     const video = field('视频地址或 BV 号，可带 ?p=2')
     const publicTools: ToolSpec[] = ctx.get('bilibili-legacy-browsing') ? [] : [
@@ -356,7 +360,7 @@ export function apply(ctx: Ctx) {
         async execute({ site }) {
           if (!canBrowse() || !subscriptions.includes(site)) return { ok: false }
           try {
-            const result = await profile({ platform: target.platform, selfId }).duty.run(
+            const result = await profile({ platform: target.platform, selfId }, target).duty.run(
               true,
               true,
               site,
@@ -429,11 +433,15 @@ export function apply(ctx: Ctx) {
   })
   ctx.setInterval(
     async () => {
-      if (!active() || !ctx.config.autoBrowse) return
+      if (!active()) return
       const bot = scheduler.selected()
       if (!bot || !scheduler.due(Date.now()) || ctx.root.config.debug) return
       try {
-        await profile(bot).duty.run()
+        const run = async () => {
+          if (ctx.config.autoBrowse) await profile(bot, home(bot)).duty.run()
+        }
+        if (ctx.withProfile) await ctx.withProfile(home(bot), run)
+        else await run()
       } catch (error) {
         ctx.logger.warn('网上冲浪失败', bot.platform, bot.selfId, error)
       }
@@ -445,7 +453,8 @@ export function apply(ctx: Ctx) {
     const body = await ctx.server.body(req)
     const a = accounts().find((a) => a.platform === body.platform && a.selfId === body.selfId)
     if (!a) throw Error('请选择已有机器人账号')
-    return { body, a, ...profile(a) }
+    const bot = findBot(a)
+    return { body, a, ...profile(a, bot ? home(bot) : undefined) }
   }
   ctx.server.get('/accounts', () => {
     const selected = scheduler.selected()
@@ -489,7 +498,8 @@ export function apply(ctx: Ctx) {
   ctx.server.post('/browse', async (req) => {
     const body = await ctx.server.body(req)
     const bot = requireRobot(body)
-    return profile(bot).duty.run(true, true)
+    const run = () => profile(bot, home(bot)).duty.run(true, true)
+    return ctx.withProfile ? ctx.withProfile(home(bot), run) : run()
   })
   ctx.server.post('/preview', async (req) => {
     const body = await ctx.server.body(req)
@@ -500,9 +510,12 @@ export function apply(ctx: Ctx) {
       await openLogin(site as Site)
       return { ok: true, opened: true }
     }
-    const term = topics(ctx, currentCard(ctx, bot).id, profile(bot).journal.data.interests)[0] || ''
-    const rows: Candidate[] =
-      site === 'B站' ? await videos.list(term) : await feed(ctx, site as Site, term)
+    const preview = () => {
+      const journal = profile(bot, home(bot)).journal
+      const term = topics(ctx, currentCard(ctx, bot).id, journal.data.interests)[0] || ''
+      return site === 'B站' ? videos.list(term) : feed(ctx, site as Site, term)
+    }
+    const rows: Candidate[] = await (ctx.withProfile ? ctx.withProfile(home(bot), preview) : preview())
     requireRobot(body)
     if (!rows.length) throw Error(site + ' 没有可读取的内容')
     return { ok: true, items: rows.slice(0, 3).map((v) => ({ title: v.title, url: link(v) })) }

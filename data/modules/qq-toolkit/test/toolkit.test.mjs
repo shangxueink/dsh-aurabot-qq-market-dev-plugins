@@ -54,7 +54,7 @@ function host({ owner = true, settings = {}, calls = [], sent = [] } = {}) {
     turnFromOwner: () => owner,
     text: { clean: strip, sent: (receipt) => Boolean(receipt) },
     tool: (fn) => factories.push(fn),
-    prompt() {},
+    prompt: { turn() {} },
     rule() {},
     middleware(fn) {
       middleware.push(fn)

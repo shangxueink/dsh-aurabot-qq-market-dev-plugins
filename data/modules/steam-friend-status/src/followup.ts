@@ -32,11 +32,12 @@ type Pending = {
 }
 const room = (target: Target, selfId: string) =>
   JSON.stringify([target.platform, target.botId, selfId, target.type, target.id])
-const key = (target: Target, selfId: string, user: string) =>
-  JSON.stringify([room(target, selfId), user])
+
 
 // Never use numbers from quoted text, model output or another participant.
-export function followups() {
+export function followups(partition: (t: Target) => string = () => '') {
+  const key = (target: Target, selfId: string, user: string) =>
+    JSON.stringify([room(target, selfId), user, partition(target)])
   const pending = new Map<string, Pending>()
   function observe(s: Session) {
     if (s.target?.type !== 'group' || !s.messageId || !s.userId || !s.bot.selfId) return false

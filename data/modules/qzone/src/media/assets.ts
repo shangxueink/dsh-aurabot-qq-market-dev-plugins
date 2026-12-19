@@ -21,10 +21,10 @@ const extension: Record<string, string> = {
 }
 
 export function createAssets(ctx: Ctx) {
-  const dir = ctx.dataDir('images')
+  const dir = () => ctx.profileScope?.().partition ? ctx.botScope().dataDir('images') : ctx.dataDir('images')
   function path(id: string) {
     if (!/^[0-9a-f]{64}\.(jpg|png|gif|webp)$/.test(id)) throw Error('图片编号无效')
-    return join(dir, id)
+    return join(dir(), id)
   }
   function local(root: string, file: string) {
     const stat = lstatSync(file)
@@ -44,7 +44,7 @@ export function createAssets(ctx: Ctx) {
     if (!width || !height || !extension[mime] || bytes.length > limit)
       throw Error('配图格式或大小不受支持')
     const id = createHash('sha256').update(bytes).digest('hex') + '.' + extension[mime]
-    mkdirSync(dir, { recursive: true })
+    mkdirSync(dir(), { recursive: true })
     if (!existsSync(path(id))) writeFileSync(path(id), bytes, { flag: 'wx' })
     return {
       id,

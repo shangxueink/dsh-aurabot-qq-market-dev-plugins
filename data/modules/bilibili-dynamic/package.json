@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/bilibili-dynamic",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "description": "按 UP 主订阅哔哩哔哩图文动态，支持群聊、本人私聊及引用推送退订。",
   "type": "module",
   "private": true,

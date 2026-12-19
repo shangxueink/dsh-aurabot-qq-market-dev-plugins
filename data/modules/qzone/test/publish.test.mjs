@@ -27,7 +27,7 @@ test('图片上传成功后一次性提交正文、图片与指定名单', async
         )
       : Response.json({ code: 0, t1_tid: 'tid1' })
   })
-  assert.equal((await publishQzone(uin, post, session, () => {})).tid, 'tid1')
+  assert.equal((await publishQzone({ fetch }, uin, post, session, () => {})).tid, 'tid1')
   assert.equal(calls.length, 2)
   assert.equal(calls[0].url.hostname, 'up.qzone.qq.com')
   assert.equal(calls[0].body.get('picfile'), 'YWJj')
@@ -41,16 +41,16 @@ test('图片上传成功后一次性提交正文、图片与指定名单', async
 test('名单无效、账号错配或上传失败时不提交说说', async (t) => {
   const request = t.mock.method(globalThis, 'fetch', async () => Response.json({ code: -1 }))
   await assert.rejects(
-    publishQzone(uin, { ...post, target_uins: [] }, session, () => {}),
+    publishQzone({ fetch }, uin, { ...post, target_uins: [] }, session, () => {}),
     /名单/,
   )
   await assert.rejects(
-    publishQzone('88888', post, session, () => {}),
+    publishQzone({ fetch }, '88888', post, session, () => {}),
     /账号/,
   )
   assert.equal(request.mock.callCount(), 0)
   await assert.rejects(
-    publishQzone(uin, post, session, () => {}),
+    publishQzone({ fetch }, uin, post, session, () => {}),
     /错误/,
   )
   assert.equal(request.mock.callCount(), 1)

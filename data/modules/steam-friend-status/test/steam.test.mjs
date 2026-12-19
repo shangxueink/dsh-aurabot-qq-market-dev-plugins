@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { database } from './database.mjs'
@@ -594,7 +595,7 @@ test('按播报来源删除玩家，只退对应群且旧记录不能删除重�
 })
 
 test('为同一玩家追加群时先询问，拒绝同轮自选和重放，确认后可随机或替换', async (t) => {
-  const { run, rows, on, turn, ctx, bot } = await fixture(t)
+  const { run, rows, on, turn, ctx, bot, player } = await fixture(t)
   await run()
   const ask = await run('subscribe', '123456', '200', 5)
   assert.equal(ask.needsStrategy, true)
@@ -635,6 +636,19 @@ test('为同一玩家追加群时先询问，拒绝同轮自选和重放，确�
     ['one', 'one'],
   )
   assert.equal((await confirm()).ok, false)
+  // 共用数据但代理不同，两个分批的同一事件必须给订阅中心完全相同的抽选集合。
+  const draws = []
+  ctx.profileScope = target => ({ id: target.id, partition: '', storageKey: ctx.instanceId })
+  ctx.subscriptions.publish = async ({distribution}) => {
+    draws.push(distribution)
+    return {ok: true, receipts: []}
+  }
+  player.gameextrainfo = '新游戏'
+  player.gameid = '1'
+  await on.tick()
+  assert.equal(draws.length, 2)
+  assert.equal(draws[0].candidates.length, 2)
+  assert.deepEqual(draws[0], draws[1])
   await run('subscribe', '123456', '200', 5, '订阅 Steam 123456 只改到群 200', 'replace')
   assert.deepEqual(
     (await rows()).map((r) => r.groupId),
@@ -970,4 +984,31 @@ test('好友按游戏、在线、离线和未知分组，超过 24 位时分页'
   const pages = friendPages(friends)
   assert.deepEqual(pages.map((page) => page.length), [24, 1])
   assert.deepEqual(pages.flat().slice(-4).map((f) => f.detail), ['正在玩 Test', '离开', '离线', '暂时无法查询'])
+})
+
+test('同一适配器按运行方案分开轮询并保留已切走的订阅', async t => {
+  const {run,ctx,calls,sent,rows,on,player}=await fixture(t)
+  const route={'100':'a','200':'b'}
+  const active=new AsyncLocalStorage()
+  const key=id=>JSON.stringify([ctx.instanceId,id])
+  ctx.profileScope=t=>{const id=route[t.id];return {id,partition:id,storageKey:key(id)}}
+  ctx.storageScopes=()=>[ctx.instanceId,...['a','b','c'].map(key)]
+  ctx.withProfile=(t,fn)=>active.run(route[t.id],fn)
+  Object.defineProperty(ctx,'config',{get:()=>({SteamApiKey: active.getStore() || '',broadcastWithImage:false})})
+  assert.equal((await run()).ok,true)
+  assert.equal((await run('subscribe','123456','200')).ok,true)
+  assert.equal((await rows()).length,2)
+  calls.length=0
+  player.gameextrainfo='游戏'
+  player.gameid='1'
+  await on.tick()
+  assert.deepEqual(calls.map(c=>c.init.headers['x-webapi-key']).sort(),['a','b'])
+  assert.deepEqual(sent.map(s=>s.target.id).sort(),['100','200'])
+  route['100']='c'
+  assert.doesNotMatch((await run('list')).message,/7656/)
+  calls.length=0
+  await on.tick()
+  assert.deepEqual(calls.map(c=>c.init.headers['x-webapi-key']),['b'])
+  route['100']='a'
+  assert.match((await run('list')).message,/小鱼.*7656/)
 })

@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/balance",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "在受信任的私聊里查询 DeepSeek 官方和中转站账户余额。",
   "type": "module",
   "private": true,

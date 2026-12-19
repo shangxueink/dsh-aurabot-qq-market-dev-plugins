@@ -4,6 +4,7 @@ function parseJson(source: string) {
 
 export type SessionProvider = () => Promise<{ cookies: string }>
 export async function openSession(
+  http: Pick<NonNullable<import('aurabot').Ctx['http']>, 'fetch'>,
   uin: string,
   session: SessionProvider,
   checkActive: () => void,
@@ -43,7 +44,7 @@ export async function openSession(
       throw Error('非 QQ 空间接口')
     if (method === 'GET') endpoint.search = params.toString()
     endpoint.searchParams.set('g_tk', String(token & 0x7fffffff))
-    const response = await fetch(endpoint, {
+    const response = await http.fetch(endpoint, {
       method,
       body: method === 'POST' ? params : undefined,
       headers,

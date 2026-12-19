@@ -103,7 +103,7 @@ export function apply(ctx: Context) {
   }
 
   for (const engine of Object.keys(engines) as Engine[]) {
-    if (!(ctx.config[engine] ?? engine === 'bing')) continue
+    const enabled = () => ctx.config[engine] ?? engine === 'bing'
     const source = engines[engine]
     const tool = defineTool({
       name: source.tool,
@@ -111,6 +111,6 @@ export function apply(ctx: Context) {
       args: Schema.object({ query: Schema.string().required().description('搜索关键词') }),
       run: ({ query }) => run(engine, query),
     })
-    ctx.tool(() => ctx.puppeteer ? tool : null)
+    ctx.tool(() => enabled() && ctx.puppeteer ? tool : null)
   }
 }

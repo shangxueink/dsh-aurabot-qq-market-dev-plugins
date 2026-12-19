@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/qq-toolkit",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "权限 4 及以上可使用 QQ 群管、资料、好友与入群申请工具。",
   "type": "module",
   "license": "MIT",
@@ -13,7 +13,7 @@
       "filesystem",
       "plugin-config"
     ],
-    "minPluginVersion": "2.0.0-beta.26",
+    "minPluginVersion": "2.0.0-beta.50",
     "api": 3,
     "platforms": [
       "qq",

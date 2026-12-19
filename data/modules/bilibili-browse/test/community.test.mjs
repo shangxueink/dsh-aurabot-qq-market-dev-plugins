@@ -291,7 +291,7 @@ test('仅发送视频帧时按真实消息回执登记，旧帧兼容，重新�
     h: { image: (url) => ({ type: 'image', attrs: { url } }) },
     get() {},
     inject() {},
-    prompt() {},
+    prompt: { context() {} },
     middleware() {},
     provide() {},
     setInterval() {},

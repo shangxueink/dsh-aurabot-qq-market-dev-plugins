@@ -21,7 +21,7 @@ export function createRoles(ctx: Ctx) {
   const key = (bot: Bot, groupId: string) =>
     JSON.stringify([bot.platform, bot.id, bot.selfId, groupId])
 
-  async function fetch(bot: Bot, groupId: string): Promise<Role> {
+  async function fetchRole(bot: Bot, groupId: string): Promise<Role> {
     if (!supportsAction(bot, 'get_group_member_info')) return ''
     const info = await bot.internal<{ role?: string }>(
       'get_group_member_info',
@@ -42,7 +42,7 @@ export function createRoles(ctx: Ctx) {
     if (!pending.has(id))
       pending.set(
         id,
-        fetch(bot, groupId)
+        fetchRole(bot, groupId)
           .catch((error): Role => {
             cache.delete(id)
             ctx.logger.debug(`查群 ${groupId} 里的身份失败：`, error.message)
@@ -148,7 +148,7 @@ export function useAdmin(ctx: Ctx) {
     }
     return next()
   })
-  ctx.prompt((context) => {
+  ctx.prompt.turn('group-admin', (context) => {
     const where = ctx.config.groupAdmin && resolve(ctx, context)
     if (
       !where ||

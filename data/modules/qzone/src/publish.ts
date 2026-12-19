@@ -12,6 +12,7 @@ const publishUrl =
   'https://h5.qzone.qq.com/proxy/domain/taotao.qzone.qq.com/cgi-bin/emotion_cgi_publish_v6'
 
 export async function publishQzone(
+  http: Pick<NonNullable<import('aurabot').Ctx['http']>, 'fetch'>,
   uin: string,
   post: SpacePost,
   session: () => Promise<{ cookies: string }>,
@@ -33,7 +34,7 @@ export async function publishQzone(
     post.images.some((bytes) => !bytes.length || bytes.length > 16 * 1024 * 1024)
   )
     throw Error('配图为空或超过大小限制')
-  const { fields, key, headers, request } = await openSession(uin, session, checkActive, signal)
+  const { fields, key, headers, request } = await openSession(http, uin, session, checkActive, signal)
   const pictures: string[] = []
   for (const bytes of post.images) {
     const response = await request(

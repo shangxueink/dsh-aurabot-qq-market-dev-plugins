@@ -163,9 +163,10 @@ export function createShop(ctx: Ctx) {
     }
     throw Error('暂时没有可确认的本轮商品')
   }
-  let pending: ReturnType<typeof load> | undefined
-  return () =>
-    (pending ??= load().finally(() => {
-      pending = undefined
-    }))
+  const pending = new Map<string, ReturnType<typeof load>>()
+  return () => {
+    const key = JSON.stringify([ctx.profileId, ctx.botScope?.().key])
+    if (!pending.has(key)) pending.set(key, load().finally(() => pending.delete(key)))
+    return pending.get(key)!
+  }
 }

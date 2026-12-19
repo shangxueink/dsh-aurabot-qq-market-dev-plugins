@@ -22,7 +22,7 @@ export function install(ctx: Ctx, operate: ReturnType<typeof driver>) {
   ctx.tool((turn) => {
     const { target, sessionId, session } = turn
     if (!ctx.config.allowControl || target?.type !== 'private' || !session) return []
-    const owner = JSON.stringify([sessionId, target.platform, target.botId, turn.selfId, target.id])
+    const owner = JSON.stringify([ctx.profileScope?.(target).id, sessionId, target.platform, target.botId, turn.selfId, target.id])
     const allowed = () =>
       ctx.scope.isActive &&
       ctx.config.allowControl === true &&

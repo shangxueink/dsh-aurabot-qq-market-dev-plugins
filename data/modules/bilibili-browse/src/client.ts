@@ -21,7 +21,7 @@ export class Client extends PublicClient {
     super(
       () => '',
       (url, init) =>
-        ctx.scope.run((signal) => fetch(url, { ...init, signal }), init?.signal ?? undefined),
+        ctx.http!.fetch(url, init),
     )
   }
   async status() {

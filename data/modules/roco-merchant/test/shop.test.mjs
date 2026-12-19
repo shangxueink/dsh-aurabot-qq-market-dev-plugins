@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { database } from './database.mjs'
 import { apply } from '../lib/index.js'
 import { render } from '../lib/card.js'
@@ -404,4 +405,28 @@ test('洛克万事屋继承活动时段，名称取图失败后从图鉴补图�
   assert.match(markup, /数据源：洛克万事屋/)
   assert.match(markup, /<div class="tile">失<\/div>/)
   assert.equal(markup.match(/<img src="data:image\/png;base64,/g)?.length, 2)
+})
+
+test('两个群使用不同方案的时间与 HTTP 路径，定时任务不会串用上一个群的配置', async (t) => {
+  const { ctx, run, goto, sent } = await fixture(t)
+  const active = new AsyncLocalStorage()
+  ctx.withProfile = (target, fn) => active.run(target.id, fn)
+  ctx.profileScope = (target) => ({ id: target.id, partition: '', storageKey: ctx.instanceId })
+  Object.defineProperty(ctx, 'config', {
+    get: () => ({ scheduleTimes: [active.getStore() === '100' ? '08:05' : '08:06'] }),
+  })
+  const request = ctx.http.fetch
+  const routes = []
+  ctx.http.fetch = async (url) => {
+    routes.push(active.getStore())
+    return request(url)
+  }
+  const result = await run('subscribe', 4, '100，200', '群 100，200 订阅洛克王国，全部推送', '1', 'all')
+  assert.ok(result.ok)
+  await goto('08:05')
+  assert.deepEqual(routes, ['100', '100'])
+  assert.deepEqual(sent.map(([id]) => id), ['100'])
+  await goto('08:06')
+  assert.deepEqual(routes, ['100', '100', '200', '200'])
+  assert.deepEqual(sent.map(([id]) => id), ['100', '200'])
 })

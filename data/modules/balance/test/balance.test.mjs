@@ -87,7 +87,7 @@ test('仅指令模式直接请求，密钥按站点隔离，单个来源失败�
       return { data: { quota: 250000 } }
     },
   )
-  assert.equal(h.tool, undefined)
+  assert.deepEqual(h.tool(h.chat()), [])
   await h.run(h.chat(5, 'group'))
   await h.run(h.chat(2))
   assert.equal(h.calls.length, 0)
@@ -110,7 +110,10 @@ test('禁止重定向和不安全地址，不把上限当作余额，两种入�
   h.settings.relayUrl = 'https://example.org'
   assert.match((await h.tool(h.chat()).execute()).message, /额度上限 20.00 USD/)
   assert.equal(h.calls[0][1].redirect, 'error')
-  assert.equal(host({ provideTool: false }).tool, undefined)
+  const disabled = host({ provideTool: false })
+  assert.deepEqual(disabled.tool(disabled.chat()), [])
+  disabled.settings.provideTool = true
+  assert.equal(disabled.tool(disabled.chat()).name, 'balance_now')
 })
 
 test('验收时官方和中转账户分别只访问一个接口', async () => {

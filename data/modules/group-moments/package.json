@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/group-moments",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "群聊接梗，把本群刚刚说过的原话排成一张手机聊天截图。",
   "type": "module",
   "private": true,
@@ -11,7 +11,7 @@
     "displayName": "群聊黑历史",
     "category": "social",
     "capabilities": [],
-    "minPluginVersion": "2.0.0-beta.42",
+    "minPluginVersion": "2.0.0-beta.50",
     "api": 3,
     "platforms": [
       "*"

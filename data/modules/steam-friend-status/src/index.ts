@@ -143,7 +143,7 @@ function binding(request: ToolSourceMessage, value: unknown, count: number, self
 export function apply(ctx: Ctx) {
   const db = ctx.database!
   const api = steam(ctx)
-  const replies = followups()
+  const replies = followups(t => ctx.profileScope?.(t).partition || '')
   ctx.on('message-deleted', notice => replies.revoke(notice))
   ctx.on('message-updated', notice => replies.revoke(notice))
   db.extend(
@@ -171,7 +171,16 @@ export function apply(ctx: Ctx) {
       unique: [['scope', 'platform', 'botId', 'selfId', 'kind', 'groupId', 'steamId']],
     },
   )
-  const scope = ctx.instanceId
+  const storage = (target: Target) => ctx.profileScope?.(target).storageKey ?? ctx.instanceId
+  function scoped<T>(target: Target, fn: () => T): T {
+    return ctx.withProfile ? ctx.withProfile(target, fn) : fn()
+  }
+  const scopes = () => ctx.storageScopes?.() ?? [ctx.instanceId]
+  async function subscriptions(steamId?: string) {
+    const keys = scopes()
+    const rows = await db.get(table, { scope: keys.length === 1 ? keys[0] : keys, ...(steamId ? { steamId } : {}) })
+    return rows.filter(r => r.scope === storage(recipient(r)))
+  }
   const router = ctx.subscriptions!
   const playerId = (steamId: string) => 'steam:' + steamId
   router.register({
@@ -184,7 +193,7 @@ export function apply(ctx: Ctx) {
         let removed = 0
         await db.withTransaction(async (tx) => {
           const query = {
-            scope,
+            scope: storage(target),
             platform: target.platform,
             botId: target.botId,
             selfId: target.selfId,
@@ -224,6 +233,7 @@ export function apply(ctx: Ctx) {
     },
     cancel({ feature, target, binding, valid }) {
       return serial(async () => {
+        const scope = storage(target)
         const [row] = await db.get(table, { scope, id: binding })
         const dest = row && recipient(row)
         if (
@@ -248,10 +258,7 @@ export function apply(ctx: Ctx) {
     },
     async features(id) {
       const entries = new Map<string, SubscriptionSubject>()
-      const rows = await db.get(
-        table,
-        id ? { scope, steamId: id.slice('steam:'.length) } : { scope },
-      )
+      const rows = await subscriptions(id?.slice('steam:'.length))
       for (const row of distinct(rows, true)) {
         const feature = playerId(row.steamId)
         if (id && id !== feature) continue
@@ -285,7 +292,7 @@ export function apply(ctx: Ctx) {
     const target = recipient(r)
     const bot = ctx.bots.get(r.botId, r.platform)
     return (
-      active() &&
+      r.scope === storage(target) && active() &&
       bot?.status === 'online' &&
       bot.selfId === r.selfId &&
       ctx.accessOf({
@@ -384,7 +391,27 @@ export function apply(ctx: Ctx) {
   }
 
   async function poll() {
-    const records = distinct((await db.get(table, { scope })).filter(allowed))
+    const batches = new Map<string, Subscription[]>()
+    for (const row of distinct((await subscriptions()).filter(allowed))) {
+      const key = JSON.stringify([row.platform, row.botId, ctx.profileScope?.(recipient(row)).id])
+      if (!batches.has(key)) batches.set(key, [])
+      batches.get(key)!.push(row)
+    }
+    // 查询按方案走各自的密钥和代理。共用订阅库的同一事件只抽取一次投递目标。
+    const candidates = new Map<string, Subscription[]>()
+    const deliveries: Array<() => Promise<void>> = []
+    for (const rows of batches.values()) {
+      await scoped(recipient(rows[0]), async () => {
+        if (String(ctx.config.SteamApiKey ?? '').trim()) await pollBatch(rows, candidates, deliveries)
+      })
+    }
+    for (const deliver of deliveries) await deliver()
+  }
+  async function pollBatch(
+    records: Subscription[],
+    candidates: Map<string, Subscription[]>,
+    deliveries: Array<() => Promise<void>>,
+  ) {
     const byPlayer = new Map<string, Subscription[]>()
     for (const row of records) {
       if (!byPlayer.has(row.steamId)) byPlayer.set(row.steamId, [])
@@ -392,7 +419,7 @@ export function apply(ctx: Ctx) {
     }
     const ids = [...byPlayer.keys()]
     for (let start = 0; start < ids.length && active(); start += 100) {
-      let players
+      let players: Map<string, Player>
       try {
         players = await api.players(ids.slice(start, start + 100))
       } catch (e) {
@@ -413,76 +440,88 @@ export function apply(ctx: Ctx) {
           changedRows.push(row)
         }
       }
-      const names = await memberNames(changedRows)
-      const cards = new Map<string, Awaited<ReturnType<typeof render>>>()
-      for (const [steamId, p] of players) {
-        const rows = byPlayer.get(steamId)
-        if (!rows?.length || !p.visible || !active()) continue
-        const feature = playerId(steamId)
-        const changed = rows.filter((row) => updates.has(row.id))
-        const distribution = {
-          event: JSON.stringify([
-            p.gameId,
-            p.game,
-            changed.map((row) => [row.id, row.revision]).sort(),
-          ]),
-          candidates: changed.map((row) => row.id),
-        }
-        for (const row of rows) {
-          if (!allowed(row)) continue
-          const update = updates.get(row.id)
-          if (!update) {
-            if (row.steamName !== p.name || p.gameId !== row.gameId)
-              await db.set(table, { id: row.id }, { steamName: p.name, gameId: p.gameId })
-            continue
-          }
-          const displayName = names.get(row.id) || p.name
-          const cacheKey = JSON.stringify([p.steamId, row.game, displayName])
-          if (!cards.has(cacheKey))
-            cards.set(cacheKey, await renderCard({ ...p, name: displayName }, row.game))
-          const card = cards.get(cacheKey)
-          await serial(async () => {
-            const [current] = await db.get(table, { id: row.id })
-            if (
-              !current ||
-              !active() ||
-              current.revision !== row.revision ||
-              current.mode !== row.mode ||
-              current.memberId !== row.memberId ||
-              !allowed(current)
-            )
-              return
-            const content = displayName + ' ' + update
-            const parts = [h.text(content)]
-            if (card) parts.push(card)
-            const receipt = await router.publish({
-              feature,
-              distribution,
-              source: { ...recipient(current), selfId: current.selfId },
-              content: parts,
-              key: JSON.stringify([row.id, current.revision, row.game, p.gameId, p.game]),
-            })
-            if (!receipt.ok) throw Error('平台未确认')
-            await db.set(
-              table,
-              { id: row.id },
-              {
-                steamName: p.name,
-                game: p.game,
-                gameId: p.gameId,
-                revision: Date.now(),
-                started: p.game ? observedAt : 0,
-              },
-            )
-          }).catch(() => ctx.logger.warn('Steam 群播报未确认，将在下次检查时重新核对。'))
-        }
+      const eventKey = (row: Subscription, p: Player) =>
+        JSON.stringify([row.scope, row.platform, row.botId, row.selfId, row.steamId, p.gameId, p.game])
+      for (const row of changedRows) {
+        const key = eventKey(row, players.get(row.steamId)!)
+        if (!candidates.has(key)) candidates.set(key, [])
+        candidates.get(key)!.push(row)
       }
+      const target = recipient(records[0])
+      const route = ctx.profileScope?.(target).id
+      deliveries.push(() => scoped(target, async () => {
+        if (route !== ctx.profileScope?.(target).id) return
+        const names = await memberNames(changedRows)
+        const cards = new Map<string, Awaited<ReturnType<typeof render>>>()
+        for (const [steamId, p] of players) {
+          const rows = byPlayer.get(steamId)
+          if (!rows?.length || !p.visible || !active()) continue
+          const feature = playerId(steamId)
+          const changed = candidates.get(eventKey(rows[0], p)) ?? []
+          const distribution = {
+            event: JSON.stringify([
+              p.gameId,
+              p.game,
+              changed.map((row) => [row.id, row.revision]).sort(),
+            ]),
+            candidates: changed.map((row) => row.id),
+          }
+          for (const row of rows) {
+            if (!allowed(row) || ctx.profileScope?.(recipient(row)).id !== route) continue
+            const update = updates.get(row.id)
+            if (!update) {
+              if (row.steamName !== p.name || p.gameId !== row.gameId)
+                await db.set(table, { id: row.id }, { steamName: p.name, gameId: p.gameId })
+              continue
+            }
+            const displayName = names.get(row.id) || p.name
+            const cacheKey = JSON.stringify([p.steamId, row.game, displayName])
+            if (!cards.has(cacheKey))
+              cards.set(cacheKey, await renderCard({ ...p, name: displayName }, row.game))
+            const card = cards.get(cacheKey)
+            await serial(async () => {
+              const [current] = await db.get(table, { id: row.id })
+              if (
+                !current ||
+                !active() ||
+                current.revision !== row.revision ||
+                current.mode !== row.mode ||
+                current.memberId !== row.memberId ||
+                !allowed(current)
+              )
+                return
+              const content = displayName + ' ' + update
+              const parts = [h.text(content)]
+              if (card) parts.push(card)
+              const receipt = await router.publish({
+                feature,
+                distribution,
+                source: { ...recipient(current), selfId: current.selfId },
+                content: parts,
+                key: JSON.stringify([row.id, current.revision, row.game, p.gameId, p.game]),
+              })
+              if (!receipt.ok) throw Error('平台未确认')
+              await db.set(
+                table,
+                { id: row.id },
+                {
+                  steamName: p.name,
+                  game: p.game,
+                  gameId: p.gameId,
+                  revision: Date.now(),
+                  started: p.game ? observedAt : 0,
+                },
+              )
+            }).catch(() => ctx.logger.warn('Steam 群播报未确认，将在下次检查时重新核对。'))
+          }
+        }
+      }))
     }
   }
   let busy = false
   ctx.setInterval(
     async () => {
-      if (!active() || busy || !String(ctx.config.SteamApiKey ?? '').trim()) return
+      if (!active() || busy) return
       busy = true
       try {
         await poll()
@@ -509,7 +548,7 @@ export function apply(ctx: Ctx) {
     const rows = distinct(
       (
         await db.get(table, {
-          scope,
+          scope: storage(target),
           platform: target.platform,
           botId: target.botId,
           selfId,
@@ -524,7 +563,7 @@ export function apply(ctx: Ctx) {
     for (let i = 0; i < rows.length; i += 100) {
       check()
       const batch = rows.slice(i, i + 100)
-      const players = await api.players(batch.map((r) => r.steamId))
+      const players = await scoped(target, () => api.players(batch.map((r) => r.steamId)))
       for (const row of batch) {
         const p = players.get(row.steamId)
         friends.push(friend(names.get(row.id) || p?.name || row.steamName || row.steamId, p))
@@ -564,6 +603,7 @@ export function apply(ctx: Ctx) {
     const action = String(args.action)
     if (action === 'unsubscribe' && request.replyId)
       throw new Problem('引用播报请使用 subscription_cancel，只传当前请求的 messageId。')
+    const scope = storage(target)
     const room = {
       scope,
       platform: target.platform,
@@ -577,7 +617,7 @@ export function apply(ctx: Ctx) {
       !request.mentionIds?.length && (args.memberId == null || args.memberId === 'self')
     const reply = personal ? replies.find(target, selfId, request, String(args.steamRequestId)) : undefined
     function check() {
-      if (!active() || !valid() || (reply && !reply.valid())) throw new Problem('当前请求已失效。')
+      if (!active() || !valid() || scope !== storage(target) || (reply && !reply.valid())) throw new Problem('当前请求已失效。')
     }
     check()
     if (!['list', 'subscribe', 'unsubscribe', 'status'].includes(action))
@@ -596,7 +636,7 @@ export function apply(ctx: Ctx) {
       const lines: string[] = []
       for (let i = 0; i < rows.length; i += 100) {
         const batch = rows.slice(i, i + 100)
-        const players = await api.players(batch.map((r) => r.steamId))
+        const players = await scoped(target, () => api.players(batch.map((r) => r.steamId)))
         check()
         for (const r of batch) {
           const p = players.get(r.steamId)
@@ -625,7 +665,7 @@ export function apply(ctx: Ctx) {
     })
     const ids = new Set<string>()
     for (const identity of identities) {
-      ids.add(identity.steamId ?? (await api.resolve(identity.vanity!)))
+      ids.add(identity.steamId ?? (await scoped(target, () => api.resolve(identity.vanity!))))
       check()
     }
     const query = { ...room, steamId: [...ids] }
@@ -643,7 +683,7 @@ export function apply(ctx: Ctx) {
       action === 'subscribe' && target.type !== 'private'
         ? binding(request, args.memberId, inputs.length, selfId, own)
         : undefined
-    const players = await api.players([...ids])
+    const players = await scoped(target, () => api.players([...ids]))
     check()
     const lines = [...ids].map((id) => {
       const player = players.get(id)
@@ -664,7 +704,7 @@ export function apply(ctx: Ctx) {
         (r.kind || 'group') === room.kind && r.groupId === room.groupId
       const existing = new Set(bound.filter(here).map((r) => r.steamId))
       if (memberId === '' && !existing.size) throw new Problem('当前会话尚未订阅这位玩家。')
-      const pool = bound.filter((r) => target.type !== 'private' && r.kind !== 'private')
+      const pool = bound.filter((r) => target.type !== 'private' && r.kind !== 'private' && r.scope === storage(recipient(r)))
       const others = pool.filter((r) => !here(r))
       const strategy =
         target.type === 'private'

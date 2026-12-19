@@ -52,6 +52,7 @@ export function apply(ctx: Context) {
       .command('倒放GIF')
       .description('把下一条 GIF 动图倒放并以图片发回')
       .action(async ({ session }) => {
+        if (ctx.config.commandEnabled === false) return
         if (!ctx.ffmpeg?.path()) return session.send('请先在控制台启用并配置 FFmpeg。')
         const reply = await session.prompt(60000, { question: '请发送动图', elements: true })
         if (!reply) return
@@ -64,35 +65,33 @@ export function apply(ctx: Context) {
         }
       })
   }
-  if (ctx.config.toolEnabled !== false) {
-    ctx.tool(({ target }) => {
-      if (!target || !ctx.ffmpeg?.path()) return []
-      const bot = ctx.bots.get(target.botId, target.platform)
-      if (!bot || bot.status !== 'online' || !bot.supports('image', target.type)) return []
-      const self = bot.selfId
-      const current = () => ctx.scope.isActive && bot.status === 'online' && bot.selfId === self &&
-        ctx.bots.get(target.botId, target.platform) === bot && bot.supports('image', target.type)
-      return ctx.defineTool({
-        name: 'reverse_gif',
-        description: '倒放用户提供的 GIF 原图并把结果作为图片发送到当前聊天。',
-        properties: { url: { type: 'string', description: '用户提供的 GIF 原图 URL' } },
-        required: ['url'],
-        async execute({ url }) {
-          try {
-            if (!current()) return { ok: false, message: '账号或图片发送能力已变化' }
-            const image = await render(h.image(String(url)))
-            if (!current()) return { ok: false, message: '账号或图片发送能力已变化' }
-            const receipt =
-              target.type === 'private'
-                ? await bot.sendPrivateMessage(target.id, image)
-                : await bot.sendMessage(target.id, image)
-            const sent = ctx.text.sent(receipt)
-            return { ok: sent, message: sent ? '已发送倒放动图' : '发送失败' }
-          } catch (error) {
-            return { ok: false, message: reason(error) }
-          }
-        },
-      })
+  ctx.tool(({ target }) => {
+    if (ctx.config.toolEnabled === false || !target || !ctx.ffmpeg?.path()) return []
+    const bot = ctx.bots.get(target.botId, target.platform)
+    if (!bot || bot.status !== 'online' || !bot.supports('image', target.type)) return []
+    const self = bot.selfId
+    const current = () => ctx.config.toolEnabled !== false && ctx.scope.isActive && bot.status === 'online' && bot.selfId === self &&
+      ctx.bots.get(target.botId, target.platform) === bot && bot.supports('image', target.type)
+    return ctx.defineTool({
+      name: 'reverse_gif',
+      description: '倒放用户提供的 GIF 原图并把结果作为图片发送到当前聊天。',
+      properties: { url: { type: 'string', description: '用户提供的 GIF 原图 URL' } },
+      required: ['url'],
+      async execute({ url }) {
+        try {
+          if (!current()) return { ok: false, message: '账号或图片发送能力已变化' }
+          const image = await render(h.image(String(url)))
+          if (!current()) return { ok: false, message: '账号或图片发送能力已变化' }
+          const receipt =
+            target.type === 'private'
+              ? await bot.sendPrivateMessage(target.id, image)
+              : await bot.sendMessage(target.id, image)
+          const sent = ctx.text.sent(receipt)
+          return { ok: sent, message: sent ? '已发送倒放动图' : '发送失败' }
+        } catch (error) {
+          return { ok: false, message: reason(error) }
+        }
+      },
     })
-  }
+  })
 }

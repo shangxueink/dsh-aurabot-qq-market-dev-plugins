@@ -4,6 +4,7 @@ import { spaceApi } from '../lib/space-api.js'
 
 const api = () =>
   spaceApi(
+    { fetch },
     '12345',
     async () => ({ cookies: 'uin=o12345; p_skey=test' }),
     () => {},

@@ -65,9 +65,7 @@ function start(directory, actors, config = {}) {
     tool: (f) => {
       callbacks.tool = f
     },
-    prompt: (f) => {
-      callbacks.prompt = f
-    },
+    prompt: { context(_, f) { callbacks.prompt = f } },
     text: { sent },
   }
   ctx.subscriptions = dispatcher(ctx)

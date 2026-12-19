@@ -15,6 +15,8 @@ type Room = { title: string; lines: Line[]; sent: number; busy: boolean }
 const ttl = 10 * 60000
 
 export function apply(ctx: Ctx) {
+  const scopedRoom = (t: Target, self: string) =>
+    JSON.stringify([roomKey(t, self), ctx.profileScope?.(t).partition || ''])
   const rooms = new Map<string, Room>()
   const fresh = (l: Line) => Date.now() - l.at <= ttl
   ctx.setInterval(() => {
@@ -23,12 +25,12 @@ export function apply(ctx: Ctx) {
       if (!room.lines.length && !room.busy && Date.now() - room.sent >= 60000) rooms.delete(key)
     }
   }, 60000)
-  ctx.prompt(({ target }) => (target?.type === 'group' ? prompt : ''))
+  ctx.prompt.section('moments', ({ target }) => (target?.type === 'group' ? prompt : ''))
   ctx.on('message', (s) => {
     const { target, bot, messageId: id, userId: uid } = s
     if (target?.type !== 'group' || !id || id === '0' || !uid || !bot.selfId || uid === bot.selfId)
       return
-    const key = roomKey(target, bot.selfId)
+    const key = scopedRoom(target, bot.selfId)
     const room: Room = rooms.get(key) || { title: '', lines: [], sent: 0, busy: false }
     if (room.lines.some((l) => l.id === id)) return
     const text = s.elements
@@ -63,15 +65,16 @@ export function apply(ctx: Ctx) {
         { platform: e.platform, botId: e.botId, type: 'group', id: e.channelId },
         e.selfId,
       )
-      const room = rooms.get(key)
-      if (room) room.lines = room.lines.filter((l) => l.id !== e.messageId)
+      // A withdrawal also invalidates the previous profile after a binding change.
+      for (const [scoped, room] of rooms)
+        if (JSON.parse(scoped)[0] === key) room.lines = room.lines.filter((l) => l.id !== e.messageId)
     })
   ctx.tool(({ target, selfId }: ToolContext) => {
     if (!target || target.type !== 'group') return []
     const bot = ctx.bots.get(target.botId, target.platform)
     if (!bot?.selfId || (selfId && bot.selfId !== selfId)) return []
     const self = bot.selfId
-    const key = roomKey(target, self)
+    const key = scopedRoom(target, self)
     return {
       name: toolNames[0],
       description:
@@ -99,7 +102,7 @@ export function apply(ctx: Ctx) {
           ctx.bots.get(target.botId, target.platform) === bot &&
           bot.selfId === self &&
           bot.status === 'online' &&
-          rooms.get(key) === room &&
+          key === scopedRoom(target, self) && rooms.get(key) === room &&
           lines.every((l) => l.text && fresh(l) && room.lines.includes(l))
         if (!valid() || lines.length > 6 || lines.reduce((n, l) => n + l.text.length, 0) > 700)
           return { ok: false, message: '消息过长、已失效或不在本群' }

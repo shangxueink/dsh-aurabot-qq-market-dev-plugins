@@ -1,3 +1,4 @@
+export type Transport = Pick<NonNullable<import('aurabot').Ctx['http']>, 'fetch'> & { profileRoute?: boolean }
 export const APIFOX_PROXY = 'https://web-proxy.apifox.cn/api/v1/request'
 
 const DEFAULT_UA =
@@ -47,12 +48,13 @@ export interface RaceOptions {
 }
 
 export async function fetchRace(
+  http: Transport,
   url: string | URL,
   init: RequestInit = {},
   options: RaceOptions = {},
 ): Promise<Response> {
   const target = String(url)
-  const config = resolveProxy(options.proxy)
+  const config = resolveProxy(http.profileRoute ? 'direct' : options.proxy)
   const channels = options.channels && options.channels.length ? options.channels : config.channels
   const timeoutMs = Math.max(500, Number(options.timeoutMs) || 8000)
   const readBody = options.readBody !== false || Boolean(options.validate)
@@ -66,6 +68,7 @@ export async function fetchRace(
       let pending = channels.length
       channels.forEach((channel, index) => {
         requestChannel(
+          http,
           target,
           init,
           channel,
@@ -150,6 +153,7 @@ export function prefixUrl(proxy: string | undefined, originalUrl: string): strin
 }
 
 async function requestChannel(
+  http: Transport,
   target: string,
   init: RequestInit,
   channel: Channel,
@@ -166,7 +170,7 @@ async function requestChannel(
   let response: Response
 
   if (channel === 'proxy' && config.kind === 'apifox') {
-    response = await fetch(config.endpoint, {
+    response = await http.fetch(config.endpoint, {
       method: 'POST',
       signal,
       headers: {
@@ -180,7 +184,7 @@ async function requestChannel(
     const headers = new Headers(init.headers as any)
     if (!headers.has('user-agent')) headers.set('user-agent', DEFAULT_UA)
     const finalUrl = channel === 'proxy' ? prefixUrl(config.endpoint, target) : target
-    response = await fetch(finalUrl, { ...init, method: init.method || 'GET', headers, signal })
+    response = await http.fetch(finalUrl, { ...init, method: init.method || 'GET', headers, signal })
   }
 
   if (!response.ok) {

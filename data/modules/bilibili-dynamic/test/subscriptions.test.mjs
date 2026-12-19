@@ -407,3 +407,23 @@ test('追加同一 UP 主先询问，不触发额外关注，替换后只保留�
   )
   assert.equal(calls.includes('unfollowUser'), false)
 })
+
+test('同群切换方案后隔离关注、推送与引用，切回可恢复', async t=>{
+  const {ctx,run,push,quote,deliveries,on}=await fixture(t)
+  let id='a'
+  ctx.profileScope=()=>({id,partition:id})
+  assert.equal((await run('subscribe',4,'100',{uid})).ok,true)
+  await push({sourceProfile:'a'})
+  assert.equal(deliveries.length,1)
+  assert.ok(quote('m1','100'))
+  id='b'
+  on.config()
+  assert.doesNotMatch((await run('list',4,'100')).message,/123456/)
+  assert.ok(!quote('m1','100'))
+  await push({sourceProfile:'a',dynamicId:'2'})
+  assert.equal(deliveries.length,1)
+  id='a'
+  on.config()
+  assert.match((await run('list',4,'100')).message,/123456/)
+  assert.ok(quote('m1','100'))
+})

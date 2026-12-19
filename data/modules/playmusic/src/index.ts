@@ -76,6 +76,14 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
     ? '搜索歌曲、发送音乐。'
     : '搜索歌曲并查询候选曲目。'
 
+// 方案已指定出站路径，避免再向第三方转发同一份请求。
+function transport(ctx: Ctx): import('./utils/fetch-race.js').Transport {
+  return {
+    profileRoute: Boolean(ctx.profileId),
+    fetch: (url, init) => ctx.http!.fetch(url, init),
+  }
+}
+
 export const name = '语音点歌'
 export const usage =
   '说「点歌 晴天」会收到语音条，说「我想下载晴天」会收到可保存的 **MP3 文件**。请先确认 **FFmpeg** 服务可用。'
@@ -106,6 +114,11 @@ export function apply(ctx: Ctx) {
           createHash('sha256').update(ctx.dataDir()).digest('hex').slice(0, 24),
       )
   const cache = new PlayCache(root)
+  const cacheFor = (target: Target) => {
+    if (!ctx.profileScope?.(target).partition) return cache
+    const scope = ctx.botScope(target)
+    return scope.state('songs', () => new PlayCache(scope.tempDir()))
+  }
   const toolAllowed = (target?: Target): target is Target =>
     Boolean(
       target &&
@@ -146,7 +159,7 @@ export function apply(ctx: Ctx) {
     const jobs: Array<Promise<void>> = []
     if (wantBili) {
       jobs.push(
-        searchBili(song, { limit: PER_LIMIT }).then(
+        searchBili(transport(ctx), song, { limit: PER_LIMIT }).then(
           (rows) => {
             bili = rows
           },
@@ -158,7 +171,7 @@ export function apply(ctx: Ctx) {
     }
     if (wantNetease) {
       jobs.push(
-        searchNetease(song, { limit: PER_LIMIT }).then(
+        searchNetease(transport(ctx), song, { limit: PER_LIMIT }).then(
           (rows) => {
             netease = rows
           },
@@ -308,6 +321,7 @@ export function apply(ctx: Ctx) {
           if (m) key = m[0]
         }
         const job = JSON.stringify([
+          ctx.profileId,
           target.platform,
           target.botId,
           target.type,
@@ -322,7 +336,7 @@ export function apply(ctx: Ctx) {
         downloads.add(job)
         void playSong(
           ctx,
-          cache,
+          cacheFor(target),
           target,
           platform,
           key,
@@ -357,6 +371,7 @@ export function apply(ctx: Ctx) {
       .command(command + ' [song:text]')
       .description('搜索歌曲并发送语音')
       .action(async ({ session, rawArgs: args }) => {
+        if (!s().commandEnabled) return
         if (s().ownerOnly && !(session.authority >= 4)) return
         const song = args.trim()
         if (!song) return session.send('点歌用法：/' + command + ' 歌名（可带歌手）')
@@ -367,7 +382,7 @@ export function apply(ctx: Ctx) {
         const result = bili[0]
           ? await playSong(
               ctx,
-              cache,
+              cacheFor(session.target),
               session.target,
               'bilibili',
               bili[0].bvid,
@@ -376,7 +391,7 @@ export function apply(ctx: Ctx) {
             )
           : await playSong(
               ctx,
-              cache,
+              cacheFor(session.target),
               session.target,
               'netease',
               String(netease[0].id),
@@ -454,18 +469,18 @@ async function prepareSong(
     let downloadUrl: string
     let resolvedTitle = String(title || '').trim()
     if (platform === 'bilibili') {
-      const info = await resolveBili(key)
+      const info = await resolveBili(transport(ctx), key)
       downloadUrl = info.url
       resolvedTitle = resolvedTitle || info.title
     } else {
-      const info = await songUrlNetease(key)
+      const info = await songUrlNetease(transport(ctx), key)
       if (!info.url)
         throw Error('没拿到网易云的下载地址（完整音源的 Meting 后端暂时都不可用，稍后再试）')
       downloadUrl = info.url
     }
     const ext = platform === 'netease' ? '.mp3' : '.mp4'
     const srcFile = join(work, key.replace(/[^0-9A-Za-z]/g, '') + ext)
-    await downloadTo(downloadUrl, srcFile)
+    await downloadTo(transport(ctx), downloadUrl, srcFile)
     await extractAudio(ctx.ffmpeg, srcFile, out, { startSec: 0, targetSec })
     const bytes = await readFile(out)
     if (!bytes.length) throw Error('转码后的音频为空')

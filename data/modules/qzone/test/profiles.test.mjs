@@ -73,6 +73,7 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   let factory
   apply({
     config: { profiles },
+    http: { fetch },
     root: { config: { enabled: true } },
     bots: { list: () => bots, get: (id, platform) => bots.find((bot) => bot.id === id && bot.platform === platform) },
     on(event, fn) {

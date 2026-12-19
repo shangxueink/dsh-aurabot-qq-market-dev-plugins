@@ -54,7 +54,7 @@ export function apply(ctx: Ctx) {
   }
   const recent = new Map<string, Inbound>()
   const pending = new Set<string>()
-  const key = (target: Target, user: string) => JSON.stringify([roomKey(target), user])
+  const key = (target: Target, user: string) => JSON.stringify([ctx.profileScope?.(target).partition, roomKey(target), user])
   const ownerOf = (t: Target) => {
     const owners: { platform: string; userId: string; botId?: string }[] =
       ctx.root.config.owners || []
@@ -122,6 +122,7 @@ export function apply(ctx: Ctx) {
         )
       }
       ticket = store.add({
+        partition: ctx.profileScope?.(t).partition,
         target: t,
         chatId: roomKey(t),
         chatKind: t.type,
@@ -158,7 +159,9 @@ export function apply(ctx: Ctx) {
       const senders = ctx.chat.turnSenders(sessionId) ?? []
       return senders.length === 1 ? senders[0] : ''
     }
-    const visible = (ticket: Ticket) => sameAccount(target, ticket.target)
+    const visible = (ticket: Ticket) =>
+      sameAccount(target, ticket.target) &&
+      (isOwner(target) || (ticket.partition || '') === (ctx.profileScope?.(target).partition || ''))
     const tools = []
     if (accepts(target))
       tools.push(

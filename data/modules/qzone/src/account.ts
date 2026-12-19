@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { ConnectedBot as Bot, Ctx } from 'aurabot'
@@ -26,7 +27,10 @@ export function account(
   const key = createHash('sha256')
     .update(JSON.stringify(bot.platform === 'qq' ? [bot.id, selfId] : [bot.platform, bot.id, selfId]))
     .digest('hex')
-  const file = (name: string) => ctx.dataDir(key + '-' + name + '.json')
+  const file = (name: string) => {
+    const path = key + '-' + name + '.json'
+    return ctx.profileScope?.().partition ? join(ctx.botScope(bot).dataDir(), path) : ctx.dataDir(path)
+  }
   function checkActive() {
     if (
       !active() ||
@@ -42,16 +46,17 @@ export function account(
     if (bot.nativeActions && !bot.nativeActions.includes(action))
       throw Error('当前网关没有公布空间所需接口 ' + action)
   }
+  const http = { fetch: (url: string | URL, init?: RequestInit) => ctx.http!.fetch(url, init) }
   const session = () => {
     checkAction('get_cookies')
     return bot.internal<{ cookies: string }>('get_cookies', { domain: 'qzone.qq.com' })
   }
   return {
     bot,
-    space: spaceApi(selfId, session, checkActive, ctx.signal),
+    space: spaceApi(http, selfId, session, checkActive, ctx.signal),
     settings,
     publish(post) {
-      return publishQzone(selfId, post, session, checkActive, ctx.signal)
+      return publishQzone(http, selfId, post, session, checkActive, ctx.signal)
     },
     call(action, params, timeoutMs = 20_000) {
       checkAction(action)
