@@ -272,7 +272,7 @@ function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
     services: { get: () => ({ level: ({ id }) => (String(id) === String(OWNER) ? 4 : 1) }) },
     tool: (fn) => toolBuilders.push(fn),
     defineTool: (x) => x,
-    rule: (fn) => rules.push(fn),
+    prompt: { section: (id, fn) => { assert.equal(id, 'playmusic'); rules.push(fn) } },
     command: (name) => ({
       description: () => ({ action: (fn) => commands.set(name.split(' ')[0], fn) }),
     }),
@@ -666,21 +666,21 @@ test('sendsong 工具：整条 B 站链接也能抠出 BV 号', async () => {
   })
 })
 
-test('rule：默认提示词含两个工具名并替换 {{source}} 等变量', () => {
+test('固定分区：默认提示词含两个工具名并替换 {{source}} 等变量', () => {
   const env = makeEnv({ source: 'both' })
-  const text = env.rules[0]('social')
+  const text = env.rules[0]({ target: { platform: 'qq', botId: 'bot', type: 'group', id: '1' } })
   assert.match(text, /shangxue_playmusic_search/)
   assert.match(text, /shangxue_playmusic_sendsong/)
   assert.match(text, /哔哩哔哩 \+ 网易云/, '{{source}} 已替换为当前来源')
   assert.ok(!/\{\{/.test(text), '不应残留未替换的 {{变量}}')
 })
 
-test('rule：用户自定义提示词里的 {{变量}} 也会被替换', () => {
+test('固定分区：用户自定义提示词里的 {{变量}} 也会被替换', () => {
   const env = makeEnv({
     source: 'netease',
     prompt: '来源={{source}} 搜={{searchTool}} 放={{sendTool}} 每平台={{perLimit}}条',
   })
-  const text = env.rules[0]('social')
+  const text = env.rules[0]({ target: { platform: 'qq', botId: 'bot', type: 'group', id: '1' } })
   assert.equal(
     text,
     '来源=仅网易云 搜=shangxue_playmusic_search 放=shangxue_playmusic_sendsong 每平台=5条',
@@ -856,7 +856,7 @@ test('/status 路由：返回指令开关与指令名', async () => {
 
 test('默认提示词：只点原唱、含工具名与判断维度', () => {
   const env = makeEnv({ commandEnabled: true })
-  const text = env.rules[0]('social')
+  const text = env.rules[0]({ target: { platform: 'qq', botId: 'bot', type: 'group', id: '1' } })
   assert.match(text, /只点原唱/, '应说明只点原唱')
   assert.match(text, /不做翻唱\/变声/, '应说明不做翻唱/变声')
   assert.match(text, /shangxue_playmusic_search/)
@@ -934,4 +934,12 @@ test('运行方案下搜索和媒体下载只走提供的 HTTP 服务', async t 
   await fetchJson(http, 'https://example.test/search')
   await downloadTo(http, 'https://example.test/music', join(dir,'music.mp3'))
   assert.deepEqual(calls, ['https://example.test/search', 'https://example.test/music'])
+})
+
+test('固定分区跟随点歌的目标权限，不在后台宣告工具', () => {
+  const fn = makeEnv({ ownerOnly: true }).rules[0]
+  assert.equal(fn({}), '')
+  assert.equal(fn({ target: { type: 'group', id: '99' } }), '')
+  assert.equal(fn({ target: { type: 'private', id: '99' } }), '')
+  assert.match(fn({ target: { type: 'private', id: OWNER } }), /shangxue_playmusic_search/)
 })

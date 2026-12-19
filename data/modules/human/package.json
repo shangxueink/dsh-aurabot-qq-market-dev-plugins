@@ -1,17 +1,17 @@
 {
   "name": "@aurabot-plugin/human",
-  "version": "1.0.0",
-  "description": "让聊天回复先回答问题，保留角色口吻，用自然的中文说清楚。",
+  "version": "1.1.0",
+  "description": "为不同机器人选择一份或多份本地 Markdown，作为固定系统提示词。",
   "type": "module",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
   "author": "shangxueink",
   "main": "lib/index.js",
   "aurabot": {
-    "displayName": "说人话",
-    "category": "social",
+    "displayName": "说人话 · 系统提示词",
+    "category": "prompt",
     "capabilities": [],
-    "minPluginVersion": "2.0.0-beta.48",
+    "minPluginVersion": "2.0.0-beta.51",
     "api": 3,
     "platforms": [
       "*"

@@ -519,3 +519,13 @@ test('抖音详情仅重试一次瞬时导航故障，保留评论文字兜底�
     assert.equal(attempts, message === 'HTTP 503' ? 2 : 1)
   }
 })
+
+test('已有同名服务时网上冲浪明确报告注册冲突，不能静默跳过其他账号服务', async () => {
+  const { registerAccounts } = await import('../lib/accounts.js')
+  const conflict = new Error('bilibili 已有提供者')
+  assert.throws(() => registerAccounts({
+    get: () => ({}),
+    createPlatformAccountBackend: () => ({ profileRoot: () => '', provider: {} }),
+    provide: (name) => { assert.equal(name, 'bilibili'); throw conflict },
+  }), error => error === conflict)
+})

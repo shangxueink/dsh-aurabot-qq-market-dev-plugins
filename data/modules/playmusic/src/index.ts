@@ -401,7 +401,7 @@ export function apply(ctx: Ctx) {
         if (!result.ok) await session.send(result.message)
       })
   }
-  ctx.rule((kind) => (kind === 'social' && s().ownerOnly ? '' : renderPrompt()))
+  ctx.prompt.section('playmusic', ({ target }) => toolAllowed(target) ? renderPrompt() : '')
 
   ctx.server.get('/status', async () => {
     const bin = ctx.ffmpeg?.path()

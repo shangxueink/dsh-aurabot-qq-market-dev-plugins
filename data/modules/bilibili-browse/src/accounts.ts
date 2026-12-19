@@ -4,13 +4,13 @@ import { createSessions, desktopAvailable } from './sessions.js'
 import { assertSite, platforms } from './sites.js'
 
 export function registerAccounts(ctx: Ctx) {
-  // Older hosts already provide these services.
-  if (!ctx.createPlatformAccountBackend || ctx.get('platform-accounts') || ctx.get('bilibili'))
-    return
+  // Only hosts predating the backend factory own the account services.
+  // Let the registry reject collisions instead of reporting a partial startup.
+  if (!ctx.createPlatformAccountBackend) return
   const backend = ctx.createPlatformAccountBackend()
+  const provider = registerBilibili(ctx, backend)
   const sessions = createSessions(ctx, backend.profileRoot)
   const { status, withPage, check, openLogin } = sessions
-  const provider = registerBilibili(ctx, backend)
   ctx.provide('platform-accounts', {
     status,
     withPage,
