@@ -9,11 +9,12 @@ import { toSeconds, scoreCandidate, fetchJson, searchBili, downloadTo } from '..
 import { searchNetease, songUrlNetease } from '../lib/providers/netease.js'
 import { cacheKey, PlayCache } from '../lib/cache/store.js'
 import {
-  APIFOX_PROXY,
   EmptyResponseError,
   fetchRace,
   resolveProxy,
 } from '../lib/utils/fetch-race.js'
+
+const APIFOX_PROXY = 'mock:apifox'
 
 function targetOf(url, init) {
   const headers = (init && init.headers) || {}
@@ -57,7 +58,7 @@ test('fetchJson：能从 HTML 错误页里抠出 JSON', async () => {
   globalThis.fetch = async () =>
     new Response('<br />错误 <br />{"code":0,"data":[1,2]}', { status: 200 })
   try {
-    const j = await fetchJson({ fetch }, 'http://x', { retries: 1 })
+    const j = await fetchJson({ fetch, apifox }, 'http://x', { retries: 1 })
     assert.equal(j.code, 0)
     assert.deepEqual(j.data, [1, 2])
   } finally {
@@ -81,7 +82,7 @@ test('fetchRace：直连失败时用 apifox 代理的结果', async () => {
     return new Response('boom', { status: 502 })
   }
   try {
-    const res = await fetchRace({ fetch }, 'https://api.example.com/x', {}, { timeoutMs: 2000 })
+    const res = await fetchRace({ fetch, apifox }, 'https://api.example.com/x', {}, { timeoutMs: 2000 })
     assert.deepEqual(await res.json(), { ok: true })
   } finally {
     globalThis.fetch = realFetch
@@ -94,7 +95,7 @@ test('fetchRace：空响应不算成功，全部为空时抛 EmptyResponseError'
     new Response('   ', { status: 200, headers: { 'content-type': 'text/plain' } })
   try {
     await assert.rejects(
-      () => fetchRace({ fetch }, 'https://api.example.com/x', {}, { timeoutMs: 2000 }),
+      () => fetchRace({ fetch, apifox }, 'https://api.example.com/x', {}, { timeoutMs: 2000 }),
       (error) => error instanceof EmptyResponseError,
     )
   } finally {
@@ -110,7 +111,7 @@ test('fetchRace：validate 不过关的结果被丢弃，换另一条通道', as
   }
   try {
     const res = await fetchRace(
-      { fetch },
+      { fetch, apifox },
       'https://api.example.com/x',
       {},
       {
@@ -158,7 +159,7 @@ test('searchBili：搜索词仅去空格，过滤翻唱并优先匹配标题', a
     return new Response(JSON.stringify(payload), { status: 200 })
   }
   try {
-    const rows = await searchBili({ fetch }, '多幸运 韩雪', { limit: 5, proxy: 'direct' })
+    const rows = await searchBili({ fetch, apifox }, '多幸运 韩雪', { limit: 5, proxy: 'direct' })
     assert.deepEqual(queries, ['多幸运韩雪'])
     assert.equal(rows[0].bvid, 'BV1aaaaaaaaa', '应选官方原唱')
     assert.ok(!rows.some((r) => r.bvid === 'BV2bbbbbbbbb'), '翻唱被排除')
@@ -193,7 +194,7 @@ test('searchNetease：走公开搜索接口，不发 Cookie', async () => {
     })
   }
   try {
-    const rows = await searchNetease({ fetch }, '晴天 原唱')
+    const rows = await searchNetease({ fetch, apifox }, '晴天 原唱')
     assert.equal(rows.length, 1)
     assert.equal(rows[0].id, 5)
     assert.equal(rows[0].artists, '周杰伦')
@@ -229,7 +230,7 @@ test('songUrlNetease：从 Meting 返回的 JSON 里取直链', async () => {
     throw new Error('unexpected ' + u)
   }
   try {
-    const r = await songUrlNetease({ fetch }, 5)
+    const r = await songUrlNetease({ fetch, apifox }, 5)
     assert.equal(r.url, 'https://cdn.example.com/a.mp3')
     assert.equal(r.type, 'mp3')
   } finally {
@@ -264,7 +265,7 @@ function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
     type: chat.kind,
   })
   const ctx = {
-    http: { fetch: (...args) => globalThis.fetch(...args) },
+    http: { apifox, fetch: (...args) => globalThis.fetch(...args) },
     config: settingsPatch,
     logger: { info() {}, warn() {} },
     tempDir: () => join(dir, 'temp'),
@@ -877,14 +878,14 @@ test('双通道下载丢弃 HTML，只落盘有效媒体', async (t) => {
   const calls = []
   globalThis.fetch = async (url, init) => {
     calls.push(url)
-    if (init.method === 'POST') {
+    if (String(url) === APIFOX_PROXY) {
       await new Promise((resolve) => setTimeout(resolve, 10))
       return new Response(bytes)
     }
     return new Response('<html>not an audio file</html>')
   }
   const file = join(dir, 'song.mp3')
-  await downloadTo({ fetch }, 'https://example.org/audio', file)
+  await downloadTo({ fetch, apifox }, 'https://example.org/audio', file)
   assert.deepEqual(readFileSync(file), bytes)
   assert.deepEqual(readdirSync(dir), ['song.mp3'])
   assert.equal(calls.length, 2)
@@ -943,3 +944,7 @@ test('固定分区跟随点歌的目标权限，不在后台宣告工具', () =>
   assert.equal(fn({ target: { type: 'private', id: '99' } }), '')
   assert.match(fn({ target: { type: 'private', id: OWNER } }), /shangxue_playmusic_search/)
 })
+
+function apifox(target, init) {
+  return globalThis.fetch(APIFOX_PROXY, { ...init, headers: { 'api-u': target } })
+}

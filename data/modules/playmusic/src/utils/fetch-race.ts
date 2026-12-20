@@ -1,5 +1,4 @@
-export type Transport = Pick<NonNullable<import('aurabot').Ctx['http']>, 'fetch'> & { profileRoute?: boolean }
-export const APIFOX_PROXY = 'https://web-proxy.apifox.cn/api/v1/request'
+export type Transport = Pick<NonNullable<import('aurabot').Ctx['http']>, 'fetch' | 'apifox'> & { profileRoute?: boolean }
 
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
@@ -24,9 +23,9 @@ export interface ProxyConfig {
 export function resolveProxy(proxy?: string): ProxyConfig {
   const raw = String(proxy == null ? '' : proxy).trim()
   if (raw && OFF_WORDS.has(raw.toLowerCase())) {
-    return { channels: ['direct'], kind: 'apifox', endpoint: APIFOX_PROXY }
+    return { channels: ['direct'], kind: 'apifox', endpoint: '' }
   }
-  if (!raw) return { channels: ['direct', 'proxy'], kind: 'apifox', endpoint: APIFOX_PROXY }
+  if (!raw) return { channels: ['direct', 'proxy'], kind: 'apifox', endpoint: '' }
   if (/web-proxy\.apifox\.cn/i.test(raw)) {
     return { channels: ['direct', 'proxy'], kind: 'apifox', endpoint: raw }
   }
@@ -170,16 +169,7 @@ async function requestChannel(
   let response: Response
 
   if (channel === 'proxy' && config.kind === 'apifox') {
-    response = await http.fetch(config.endpoint, {
-      method: 'POST',
-      signal,
-      headers: {
-        'api-u': target,
-        'api-o0': `method=GET, timings=true, timeout=${Math.round(timeoutMs)}`,
-        'content-type': 'application/json',
-      },
-      body: '{}',
-    })
+    response = await http.apifox(target, { signal })
   } else {
     const headers = new Headers(init.headers as any)
     if (!headers.has('user-agent')) headers.set('user-agent', DEFAULT_UA)

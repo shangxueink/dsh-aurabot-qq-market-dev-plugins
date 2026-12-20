@@ -80,6 +80,7 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
 function transport(ctx: Ctx): import('./utils/fetch-race.js').Transport {
   return {
     profileRoute: Boolean(ctx.profileId),
+    apifox: (input, init) => ctx.http!.apifox(input, init),
     fetch: (url, init) => ctx.http!.fetch(url, init),
   }
 }
