@@ -138,3 +138,22 @@ test('日记预览不写历史和记忆，发送才记入对应账号', async ()
   assert.equal(f.diary.history()[0].tid, 'published')
   assert.equal(f.memory[0].source, 'diary')
 })
+
+test('空间回复忽略独立沉默标记，保留正文里的斜杠', async () => {
+  for (const answer of ['/', '<message> / </message>', '[沉默]', '路径 A/B']) {
+    const f = fixture({ commentFriends: false }, (action) =>
+      action === 'get_qzone_msg_list'
+        ? { msglist: [{ tid: 'post', time: Date.now() / 1000, comment_num: 1 }] }
+        : action === 'get_qzone_msg_detail'
+          ? { comments: [{ comment_id: 'c', name: '朋友', uin: 12345, time: Date.now() / 1000, content: '好' }] }
+          : {},
+    )
+    f.ctx.background.think = async () => answer
+    const social = createSocial(f.ctx, f.account)
+    await social.run()
+    await social.run()
+    const replies = f.calls.filter((c) => c.action === 'comment_qzone')
+    assert.deepEqual(replies.map((c) => c.params.content), answer === '路径 A/B' ? ['回复 朋友：路径 A/B'] : [])
+    assert.equal(social.state().count, replies.length)
+  }
+})

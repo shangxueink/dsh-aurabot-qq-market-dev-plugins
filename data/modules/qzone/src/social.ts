@@ -140,7 +140,7 @@ export function createSocial(ctx: Ctx, account: Account) {
       .replace(/\|\|\|/g, ' ')
       .replace(/<[^>]+>/g, '')
       .trim()
-    return ctx.text.isSilence(text)
+    return text === '/' || ctx.text.isSilence(text)
       ? ''
       : text.split(/\n+/).filter(Boolean).slice(0, 2).join(' ').slice(0, 60)
   }

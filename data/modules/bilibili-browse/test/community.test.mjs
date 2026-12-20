@@ -529,3 +529,61 @@ test('已有同名服务时网上冲浪明确报告注册冲突，不能静默�
     provide: (name) => { assert.equal(name, 'bilibili'); throw conflict },
   }), error => error === conflict)
 })
+
+test('冲浪静默时仍记录浏览，不搜索标记也不推送', async () => {
+  for (const marker of ['[SILENT]', '[沉默]', '/']) {
+    const state = journal()
+    const queries = []
+    const answers = ['春天\n' + marker, '<message>' + marker + '</message>']
+    const video = { bvid, title: '春日', author: '山', at: Date.now(), part: 1 }
+    const task = browse(
+      { bots: [{}], config: { perRun: 1 }, background: { think: async () => answers.shift() },
+        text: { isSilence: (s) => s === '[沉默]', clean: (s) => s } },
+      { list: async (word) => { queries.push(word); return [video] }, watch: async () => video },
+      state, { describe: async () => '' }, { offer: assert.fail }, () => true,
+    )
+    assert.equal((await task.run(true)).count, 1)
+    assert.deepEqual(queries, ['春天'])
+    assert.equal(state.data.history[0].thought, '')
+  }
+})
+
+test('B 站工具返回对象，默认文本包含视频资料、字幕、热评和搜索结果', async () => {
+  let factory
+  const target = { platform: 'sandbox', botId: 'bot', type: 'private', id: 'admin' }
+  const dir = mkdtempSync(join(tmpdir(), 'bili-tools-'))
+  const ctx = {
+    config: {}, root: { config: { enabled: true } }, scope: { isActive: true },
+    dataDir: (...names) => join(dir, ...names), logger: { warn: assert.fail },
+    bots: { get: () => ({ selfId: 'self', status: 'online', supports: () => false }) },
+    get() {}, inject() {}, prompt: { context() {} }, middleware() {}, provide() {},
+    setInterval() {}, server: { get() {}, post() {} }, on() {}, tool: (fn) => { factory = fn },
+    http: { async fetch(url) {
+      const path = new URL(url).pathname
+      const data = {
+        '/x/web-interface/view': { ...detail, desc: '简介文字' },
+        '/x/web-interface/nav': { wbi_img: { img_url: 'https://i.hdslb.com/a.png', sub_url: 'https://i.hdslb.com/b.png' } },
+        '/x/player/wbi/v2': { subtitle: { subtitles: [{ lan: 'zh', subtitle_url: 'https://i.hdslb.com/sub.json' }] } },
+        '/x/v2/reply/wbi/main': { replies: [{ content: { message: '一条热评' } }] },
+        '/x/web-interface/wbi/search/type': { result: [detail] },
+        '/x/web-interface/popular': { list: [] },
+      }[path]
+      if (path === '/sub.json') return Response.json({ body: [{ content: '一行字幕' }] })
+      assert.ok(data, path)
+      return Response.json({ code: 0, data })
+    } },
+  }
+  ctx.subscriptions = dispatcher(ctx)
+  apply(ctx)
+  const tools = factory({ target })
+  const watch = tools.find((t) => t.name === 'bili_watch')
+  const search = tools.find((t) => t.name === 'bili_search')
+  const found = await search.execute({ query: '三月' })
+  assert.equal(Array.isArray(found), false)
+  assert.equal(found.items[0].bvid, bvid)
+  assert.match(found.message, /三月/)
+  assert.match((await search.execute({})).message, /没有/)
+  const result = await watch.execute({ link: bvid + '?p=2' })
+  assert.equal(result.part, 2)
+  for (const word of ['三月', '简介文字', '一行字幕', '一条热评', '?p=2']) assert.ok(result.message.includes(word), word)
+})

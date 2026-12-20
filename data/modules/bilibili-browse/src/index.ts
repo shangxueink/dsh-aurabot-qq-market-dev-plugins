@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { Ctx, Target, ToolSpec } from 'aurabot'
 import { schedule, robotKey, online, home, currentCard, topics } from './schedule.js'
 import { Client, biliAccounts } from './client.js'
-import { Library, link } from './video.js'
+import { Library, link, watchLink } from './video.js'
 import { Journal } from './journal.js'
 import { frames } from './frames.js'
 import { sharing, registerShares } from './share.js'
@@ -314,13 +314,30 @@ export function apply(ctx: Ctx) {
         description: '查看 B 站视频资料、指定分 P、字幕和热评',
         properties: { link: video },
         required: ['link'],
-        execute: ({ link }) => videos.watch(String(link)),
+        async execute({ link }) {
+          const video = await videos.watch(String(link))
+          const message = [
+            video.title + ' · P' + video.part + ' ' + video.partTitle,
+            'UP 主：' + video.author,
+            watchLink(video),
+            '简介：' + (video.desc || '暂无'),
+            '字幕：' + (video.subtitle || '暂无'),
+            '热评：' + (video.comments.join('\n') || '暂无'),
+          ].join('\n')
+          return { ...video, ok: true, message }
+        },
       },
       {
         name: 'bili_search',
         description: '搜索 B 站视频，可不填关键词查看热门',
         properties: { query: field('关键词') },
-        execute: ({ query }) => videos.list(String(query || '')).then((list) => list.slice(0, 8)),
+        async execute({ query }) {
+          const items = (await videos.list(String(query || ''))).slice(0, 8)
+          const message = items
+            .map((v, i) => (i + 1) + '. ' + v.title + ' · ' + v.author + ' · ' + watchLink(v))
+            .join('\n')
+          return { ok: true, items, message: message || '没有找到视频。' }
+        },
       },
     ]
     const tools: ToolSpec[] = [
