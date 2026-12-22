@@ -1,6 +1,6 @@
 {
   "name": "@aurabot-plugin/webqq",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "description": "在控制台打开本机托管的 Stapxs QQ Lite，连接你的 OneBot 服务",
   "type": "module",
   "license": "AGPL-3.0-only",

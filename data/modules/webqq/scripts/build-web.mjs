@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { dirname, resolve, sep } from 'node:path'
+import { optimizeWeb } from './web-performance.mjs'
 import { unzipSync } from 'fflate'
 
 const release =
@@ -36,7 +37,7 @@ for (const [name, data] of Object.entries(unzipSync(bytes))) {
       source.indexOf(bootEnd) < source.indexOf(bootStart)
     )
       throw new Error('WebQQ 启动入口已改变')
-    const patched = source
+    const patched = optimizeWeb(source)
       .replace(bootStart, 'queueMicrotask(async()=>{var Ze;await C.init()')
       .replace(bootEnd, '}),window.onbeforeunload=')
     await writeFile(path, patched)
