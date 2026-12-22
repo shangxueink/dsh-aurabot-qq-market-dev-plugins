@@ -72,11 +72,11 @@
     }
   },
   "@aurabot-plugin/webqq": {
-    "version": "2.0.1",
+    "version": "2.0.2",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-webqq-v2.0.1/aurabot-plugin-webqq-v2.0.1.zip",
-      "sha256": "1d92566f2d8ae0ddf62b53f60cfe77a16579cd5842e36812c3f3a802e04f79ed",
-      "size": 6069058
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-webqq-v2.0.2/aurabot-plugin-webqq-v2.0.2.zip",
+      "sha256": "40c0f1510d386bd50d173045b87cb3c07d1b29db4ef5817195835b9200d38adc",
+      "size": 6070559
     }
   },
   "@aurabot-plugin/bilibili-browse": {
