@@ -73,6 +73,11 @@ function start(directory, actors, config = {}) {
     prompt: { context(_, f) { callbacks.prompt = f } },
     text: { sent },
   }
+  Object.defineProperty(ctx, 'profileScope', {
+    get() {
+      assert.fail('Canvas API 3 不再提供 profileScope，读取 /state 应使用账号分区')
+    },
+  })
   ctx.subscriptions = dispatcher(ctx)
   apply(ctx)
   return { callbacks, routes, services, ctx }
