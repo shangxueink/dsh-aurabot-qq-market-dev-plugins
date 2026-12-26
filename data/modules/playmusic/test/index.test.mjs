@@ -280,7 +280,7 @@ function makeEnv(settingsPatch = {}, capabilities = ['voice']) {
     server: { get: (path, fn) => routes.set(path, fn) },
     bots: {
       get: (botId, platform) => ({
-        status: 'online',
+        selfId: 'music-account', status: 'online',
         supports: (cap) => capabilities.includes(cap),
         async sendPrivateMessage(id, voice) {
           sentVoices.push({ target: { type: 'private', botId, platform, id }, voice })
@@ -457,6 +457,22 @@ test('点歌只公开当前会话支持的投递方式', () => {
     const send = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
     assert.deepEqual(send?.properties.delivery.enum, modes.length ? modes : undefined)
   }
+})
+
+test('缓存读取期间切换账号，不再发歌或向新登录转发通知', async () => {
+  const env = makeEnv()
+  const key = cacheKey({ platform: 'bilibili', key: 'BV1zzzzzzzzz', targetSec: 600, startSec: 0 })
+  const { writeFileSync } = await import('node:fs')
+  writeFileSync(env.exported._cache.pathFor(key), Buffer.from('fakemp3'))
+  const tool = env.toolNamed(groupChat(), 'social', 'shangxue_playmusic_sendsong')
+  const args = { platform: 'bilibili', id: 'BV1zzzzzzzzz' }
+  const job = tool.execute(args)
+  const get = env.ctx.bots.get
+  env.ctx.bots.get = (...args) => ({ ...get(...args), selfId: 'another-account' })
+  assert.equal((await job).queued, true)
+  assert.equal((await tool.execute(args)).ok, false)
+  await new Promise(resolve => setTimeout(resolve, 80))
+  assert.deepEqual(env.sentVoices, [])
 })
 
 test('sendsong 工具：缓存命中直接发语音条，不再下载', async () => {
@@ -917,23 +933,22 @@ test('点歌缓存按数量、大小和最近使用时间淘汰，未完成文�
   }
 })
 
-test('运行方案下搜索和媒体下载只走提供的 HTTP 服务', async t => {
+test('仅提供 fetch 时搜索和媒体下载都走实例 HTTP 服务', async t => {
   const calls = []
   const dir = mkdtempSync(join(tmpdir(), 'profile-music-'))
   const { rmSync } = await import('node:fs')
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   t.mock.method(globalThis, 'fetch', () => assert.fail('不得绕过框架 HTTP'))
   const http = {
-    profileRoute: true,
     async fetch(url) {
       calls.push(String(url))
       return String(url).endsWith('/music')
         ? new Response(Buffer.from('ID3xxxxxxxxxxxxxxxxxxxxxxxx'))
-        : Response.json({code: 0, data: {result: []}})
+        : Response.json({ code: 0, data: { result: [] } })
     },
   }
   await fetchJson(http, 'https://example.test/search')
-  await downloadTo(http, 'https://example.test/music', join(dir,'music.mp3'))
+  await downloadTo(http, 'https://example.test/music', join(dir, 'music.mp3'))
   assert.deepEqual(calls, ['https://example.test/search', 'https://example.test/music'])
 })
 

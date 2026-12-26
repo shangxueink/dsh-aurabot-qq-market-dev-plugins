@@ -257,7 +257,7 @@ export async function downloadTo(http: Transport, url: string, dest: string): Pr
     }
   }
   const downloads = [download('direct')]
-  if (!http.profileRoute) downloads.push(download('proxy'))
+  if (typeof http.apifox === 'function') downloads.push(download('proxy'))
   try {
     const file = await Promise.any(downloads)
     stop.abort()

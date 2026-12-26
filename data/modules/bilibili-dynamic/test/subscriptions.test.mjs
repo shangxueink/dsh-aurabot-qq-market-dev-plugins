@@ -16,7 +16,7 @@ test('动态来源账号使用平台账号管理的动态单选项', () => {
   assert.equal(field.default, '')
 })
 
-async function fixture(t) {
+async function fixture(t, shared, instanceUuid = 'test') {
   const dir = mkdtempSync(join(tmpdir(), 'aura-dynamic-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const on = {},
@@ -39,7 +39,7 @@ async function fixture(t) {
       return true
     },
   }
-  const svc = { accounts: () => ['42'], account: () => account }
+  const svc = { instanceId: 'provider-' + instanceUuid, accounts: () => ['42'], account: () => account }
   const bot = {
     id: 'qq1',
     getChannel: async (id) => ({ id, type: 'text' }),
@@ -68,8 +68,9 @@ async function fixture(t) {
         return { ok: !!ids.length, receipts: [{ target: source, ids }] }
       },
     },
-    instanceId: 'test',
-    database: await database(t),
+    instanceId: 'shared-name',
+    instanceUuid,
+    database: shared ?? await database(t),
     dataDir: () => dir,
     require: (k) => {
       assert.equal(k, 'bilibili')
@@ -105,7 +106,7 @@ async function fixture(t) {
   }
   const push = (patch = {}) =>
     on['bilibili/feed-update']({
-      accountUid: '42',
+      sourceInstance: svc.instanceId, accountUid: '42',
       dynamicId: '987654321098765432',
       authorUid: '123456',
       authorName: '测试作者',
@@ -408,22 +409,20 @@ test('追加同一 UP 主先询问，不触发额外关注，替换后只保留�
   assert.equal(calls.includes('unfollowUser'), false)
 })
 
-test('同群切换方案后隔离关注、推送与引用，切回可恢复', async t=>{
-  const {ctx,run,push,quote,deliveries,on}=await fixture(t)
-  let id='a'
-  ctx.profileScope=()=>({id,partition:id})
-  assert.equal((await run('subscribe',4,'100',{uid})).ok,true)
-  await push({sourceProfile:'a'})
-  assert.equal(deliveries.length,1)
-  assert.ok(quote('m1','100'))
-  id='b'
-  on.config()
-  assert.doesNotMatch((await run('list',4,'100')).message,/123456/)
-  assert.ok(!quote('m1','100'))
-  await push({sourceProfile:'a',dynamicId:'2'})
-  assert.equal(deliveries.length,1)
-  id='a'
-  on.config()
-  assert.match((await run('list',4,'100')).message,/123456/)
-  assert.ok(quote('m1','100'))
+test('同一 UID 的动态按服务来源过滤，两份订阅实例隔离存储、投递与引用', async t => {
+  const a = await fixture(t)
+  const b = await fixture(t, a.ctx.database, 'other')
+  assert.equal((await a.run('subscribe', 4, '100', { uid })).ok, true)
+  assert.doesNotMatch((await b.run('list', 4, '100')).message, /123456/)
+  assert.equal((await b.run('subscribe', 4, '100', { uid })).ok, true)
+  await a.push({ sourceInstance: b.svc.instanceId })
+  await b.push({ sourceInstance: a.svc.instanceId })
+  assert.equal(a.deliveries.length + b.deliveries.length, 0)
+  await a.push()
+  assert.equal(a.deliveries.length, 1)
+  assert.ok(a.quote('m1', '100'))
+  assert.ok(!b.quote('m1', '100'))
+  await b.push()
+  assert.equal(b.deliveries.length, 1)
+  assert.ok(b.quote('m1', '100'))
 })

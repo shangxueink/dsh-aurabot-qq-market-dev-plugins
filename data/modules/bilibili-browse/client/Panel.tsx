@@ -49,7 +49,7 @@ const url = (v: { bvid: string; part?: number; url?: string }) =>
     encodeURIComponent(v.bvid) +
     (v.part && v.part > 1 ? '?p=' + v.part : '')
 
-type Robot = Account & { key: string; id: string; card: { id: string; name: string } }
+type Robot = Account & { key: string; id: string; card?: { id: string; name: string } }
 type Options = {
   accounts: Account[]
   robots: Robot[]
@@ -61,6 +61,7 @@ type Options = {
 }
 type Settings = Record<string, any>
 type Props = {
+  accounts?: (Account & { id: string; stage?: string })[]
   running?: boolean
   draftSettings: Settings
   settings: Settings
@@ -70,19 +71,26 @@ type Props = {
 }
 export default function Panel({
   running = true,
+  accounts = [],
   draftSettings: cfg = {},
   settings = {},
   setSettings,
   go,
   toast,
 }: Props) {
-  const [options, setOptions] = React.useState<Options>({
+  const [liveOptions, setOptions] = React.useState<Options>({
     accounts: [],
     robots: [],
     uids: [],
     selected: '',
     legacyActive: false,
   })
+  const options: Options = running ? liveOptions : {
+    accounts: [], uids: [], selected: '', legacyActive: false,
+    robots: accounts.filter(b => b.stage === 'connected' && b.selfId).map(b => ({
+      ...b, key: JSON.stringify([b.platform, b.id, b.selfId]),
+    })),
+  }
   const [state, setState] = React.useState<State | null>(null)
   const [busy, setBusy] = React.useState(false)
   const [revision, refresh] = React.useReducer((v) => v + 1, 0)
@@ -97,6 +105,7 @@ export default function Panel({
   const [expanded, expand] = React.useState(false)
   const open = () => options.managed ? expand(!expanded) : go('ext:platform-accounts')
   const ready =
+    running &&
     !!robot &&
     key === options.selected &&
     !options.legacyActive &&
@@ -221,7 +230,6 @@ export default function Panel({
       }
     />
   )
-  if (!running) return <ui.Card title="网上冲浪">启用后可选择在线机器人和哔哩哔哩账号。</ui.Card>
   return (
     <div className="ab-grid bilibili-panel">
       <style>{styles}</style>
@@ -242,7 +250,7 @@ export default function Panel({
                 setHistory('')
               }}
             />
-            <ui.Btn small disabled={busy} onClick={refresh}>
+            <ui.Btn small disabled={busy || !running} onClick={refresh}>
               刷新
             </ui.Btn>
           </div>
@@ -258,7 +266,7 @@ export default function Panel({
                 onChange={(accountUid) => setSettings({ accountUid })}
               />
             )}
-            <ui.Btn small onClick={open}>
+            <ui.Btn small disabled={!running} onClick={open}>
               {expanded ? '收起共享账号' : '管理平台账号'}
             </ui.Btn>
           </div>
@@ -267,7 +275,7 @@ export default function Panel({
         {!!key && !robot && <p>已选机器人离线，请等待上线或重新选择。</p>}
         {uid && !options.uids.includes(uid) && <p>所选哔哩哔哩账号已离线，请重新登录或选择。</p>}
       </ui.Card>
-      {expanded && <PlatformAccountsPanel go={go} toast={toast} refresh={refresh} uids={options.uids} />}
+      {running && expanded && <PlatformAccountsPanel go={go} toast={toast} refresh={refresh} uids={options.uids} />}
       <ui.Card title="浏览偏好">
         {options.accountsEnabled === false && <p>共享账号服务尚未就绪，请检查框架和插件版本。</p>}
         <ui.Row label="订阅平台" hint="每轮随机选择一个已勾选的平台。全部取消后暂停浏览。抖音和红果短剧可能每隔几小时要求人机验证，默认不选。无桌面环境不建议启用网页浏览。">
@@ -340,7 +348,8 @@ export default function Panel({
             浏览一轮
           </ui.Btn>
         </div>
-        {!ready && <p>请先选择在线机器人并保存账号设置。</p>}
+        {!running && <p>启用后可登录共享账号、预览与浏览。</p>}
+        {running && !ready && <p>请先选择在线机器人并保存账号设置。</p>}
         {preview.map((item) => (
           <p key={item.url}>
             <a href={item.url} target="_blank" rel="noreferrer">

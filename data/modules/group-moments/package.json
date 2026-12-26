@@ -11,7 +11,7 @@
     "displayName": "群聊黑历史",
     "category": "social",
     "capabilities": [],
-    "minPluginVersion": "2.0.0-beta.50",
+    "minPluginVersion": "2.0.0-canvas.2",
     "api": 3,
     "platforms": [
       "*"

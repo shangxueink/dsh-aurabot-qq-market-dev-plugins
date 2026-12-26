@@ -57,7 +57,7 @@ function fixture() {
     scope: { isActive: true },
     middleware() {},
     inject() {},
-    on() {},
+    on(event, callback) { return () => { if (event === 'dispose') callback() } },
     tool() {},
     prompt: { context() {} },
     setInterval(fn) {

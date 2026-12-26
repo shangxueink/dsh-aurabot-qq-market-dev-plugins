@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto'
 import { join } from 'node:path'
 
 export type Update = {
-  sourceProfile?: string
+  sourceInstance: string
   accountUid: string
   dynamicId: string
   authorUid: string
@@ -17,7 +17,6 @@ export type Update = {
   images: string[]
 }
 export type Route = {
-  partition?: string
   account: string
   uid: string
   target: Target
@@ -38,14 +37,13 @@ type Sent = {
 }
 type Pending = { key: string; item: Update; at: number; attempts: number; retryAt?: number }
 type Data = { routes: Route[]; managed: string[]; sent: Sent[]; pending: Pending[] }
-export const room = (t: Target, self: string, partition = '') =>
-  JSON.stringify([t.platform, t.botId, self, t.type, t.id, ...(partition ? [partition] : [])])
-export const routeKey = (r: Route) => room(r.target, r.selfId, r.partition)
+export const room = (t: Target, self: string) =>
+  JSON.stringify([t.platform, t.botId, self, t.type, t.id])
+export const routeKey = (r: Route) => room(r.target, r.selfId)
 export const sameAuthor = (r: Route, account: string, uid: string) =>
   r.account === account && r.uid === uid
 
 type Subscription = {
-  partition?: string
   id: string
   scope: string
   account: string
@@ -75,7 +73,7 @@ const subscriptions = 'bili_dynamic_subscription'
 const history = 'bili_dynamic_history'
 export async function openStore(ctx: Ctx) {
   const db = ctx.database!
-  const scope = ctx.instanceId
+  const scope = ctx.instanceUuid ?? ctx.instanceId
   const key = (...fields: string[]) =>
     createHash('sha256')
       .update(JSON.stringify([scope, ...fields]))
@@ -85,7 +83,6 @@ export async function openStore(ctx: Ctx) {
     {
       id: 'string',
       scope: 'string',
-      partition: { type: 'string', initial: '' },
       account: 'string',
       uid: 'string',
       platform: 'string',
@@ -105,8 +102,7 @@ export async function openStore(ctx: Ctx) {
     { primary: 'id' },
   )
   const routes: Route[] = (await db.get(subscriptions, { scope })).map(
-    ({ account, uid, selfId, since, binding, mode, platform, botId, kind, groupId, partition }) => ({
-      ...(partition ? { partition } : {}),
+    ({ account, uid, selfId, since, binding, mode, platform, botId, kind, groupId }) => ({
       binding,
       mode,
       account,
@@ -126,8 +122,6 @@ export async function openStore(ctx: Ctx) {
   data.sent.sort((a, b) => a.at - b.at)
   data.pending.sort((a, b) => a.at - b.at)
   const routeId = (r: Route) => key(routeKey(r), r.uid)
-  const partition = (target: Target) => ctx.profileScope?.(target).partition || ''
-  const current = (r: Route) => (r.partition || '') === partition(r.target)
   function entries(state: Data) {
     const rows = new Map<string, History>()
     const add = (kind: string, id: string, payload: History['payload']) =>
@@ -159,7 +153,6 @@ export async function openStore(ctx: Ctx) {
           .map((r) => ({
             id: routeId(r),
             scope,
-            partition: r.partition || '',
             account: r.account,
             uid: r.uid,
             selfId: r.selfId,
@@ -195,9 +188,9 @@ export async function openStore(ctx: Ctx) {
     get state() {
       return data
     },
-    commit, partition, current,
+    commit,
     quote(target: Target, selfId: string, id: string) {
-      const key = room(target, selfId, partition(target))
+      const key = room(target, selfId)
       return data.sent.findLast(
         (s) => s.key === key && s.at > Date.now() - 30 * 86400000 && s.ids.includes(id),
       )
@@ -205,8 +198,7 @@ export async function openStore(ctx: Ctx) {
     enqueue(item: Update) {
       const pending = [...data.pending]
       for (const r of data.routes) {
-        if ((ctx.profileScope?.(r.target).id || '') !== (item.sourceProfile || '')) continue
-        if (!current(r) || !sameAuthor(r, item.accountUid, item.authorUid) || item.publishedAt < r.since) continue
+        if (!sameAuthor(r, item.accountUid, item.authorUid) || item.publishedAt < r.since) continue
         const key = routeKey(r)
         if (
           data.sent.some((s) => s.key === key && s.dynamicId === item.dynamicId) ||

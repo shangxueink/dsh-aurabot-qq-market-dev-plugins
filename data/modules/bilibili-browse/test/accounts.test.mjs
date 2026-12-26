@@ -60,7 +60,12 @@ function start(directory, actors, config = {}) {
     setInterval() {},
     inject() {},
     on: (key, f) => {
+      const previous = callbacks[key]
       callbacks[key] = f
+      return () => {
+        if (callbacks[key] === f) callbacks[key] = previous
+        if (key === 'dispose') f()
+      }
     },
     tool: (f) => {
       callbacks.tool = f
@@ -133,7 +138,7 @@ test('最近五条、主动上下文与引用按平台、账号、实例、私�
     assert.deepEqual(lookup(target).shares, [])
   assert.equal((await routes['/state'](actor)).shares.length, 7)
   assert.equal((await routes['/state'](other)).shares.length, 0)
-  const bound = callbacks.tool({ target: room }).find(tool=>tool.name === 'bili_recent_shares')
+  const bound = callbacks.tool({ target: room }).find(tool => tool.name === 'bili_recent_shares')
   actors[0].selfId = 'replacement'
   assert.equal(bound.execute().ok, false)
   actors[0].selfId = actor.selfId
@@ -143,7 +148,7 @@ test('最近五条、主动上下文与引用按平台、账号、实例、私�
   const reboot = start(dir, actors, config)
   assert.deepEqual((await reboot.routes['/state'](actor)).interests, ['天文'])
   assert.deepEqual((await reboot.routes['/state'](other)).interests, [])
-  assert.equal(reboot.callbacks.tool({ target: room }).find(tool=>tool.name === 'bili_recent_shares').execute().shares.length, 5)
+  assert.equal(reboot.callbacks.tool({ target: room }).find(tool => tool.name === 'bili_recent_shares').execute().shares.length, 5)
   assert.equal(services['bilibili-browse'].state(other).history.length, 0)
 })
 

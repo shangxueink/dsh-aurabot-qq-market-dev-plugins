@@ -1,4 +1,3 @@
-import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import type { ConnectedBot as Bot, Ctx } from 'aurabot'
@@ -22,6 +21,7 @@ export function account(
   bot: Bot,
   settings: () => Config,
   active: () => boolean,
+  signal: AbortSignal,
 ): Account {
   const selfId = bot.selfId
   const key = createHash('sha256')
@@ -29,7 +29,7 @@ export function account(
     .digest('hex')
   const file = (name: string) => {
     const path = key + '-' + name + '.json'
-    return ctx.profileScope?.().partition ? join(ctx.botScope(bot).dataDir(), path) : ctx.dataDir(path)
+    return ctx.dataDir(path)
   }
   function checkActive() {
     if (
@@ -53,10 +53,10 @@ export function account(
   }
   return {
     bot,
-    space: spaceApi(http, selfId, session, checkActive, ctx.signal),
+    space: spaceApi(http, selfId, session, checkActive, signal),
     settings,
     publish(post) {
-      return publishQzone(http, selfId, post, session, checkActive, ctx.signal)
+      return publishQzone(http, selfId, post, session, checkActive, signal)
     },
     call(action, params, timeoutMs = 20_000) {
       checkAction(action)

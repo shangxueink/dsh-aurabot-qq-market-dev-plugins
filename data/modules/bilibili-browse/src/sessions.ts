@@ -38,13 +38,14 @@ export function desktopAvailable() {
 }
 
 export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('profiles')) {
+  const lifetime = new AbortController()
   const active = new Map<BrowserPlatform, Session>()
   const locks = new Set<BrowserPlatform>()
   const states = new Map<
     BrowserPlatform,
     Pick<PlatformAccountStatus, 'state' | 'updated' | 'retryAt'>
   >()
-  const directory = (site: BrowserPlatform) => join(profileRoot,site)
+  const directory = (site: BrowserPlatform) => join(profileRoot, site)
   function mark(site: BrowserPlatform, state: AccountState) {
     const now = Date.now()
     states.set(site, {
@@ -81,7 +82,7 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
   }
   async function lock<T>(site: BrowserPlatform, work: () => Promise<T>) {
     assertSite(site)
-    ctx.signal.throwIfAborted()
+    lifetime.signal.throwIfAborted()
     if (locks.has(site)) throw Error(site + ' 正在使用，请稍后再试')
     locks.add(site)
     try {
@@ -113,9 +114,9 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
       args: ['--mute-audio'],
     })
     try {
-      ctx.signal.throwIfAborted()
+      lifetime.signal.throwIfAborted()
       const page = (await browser.pages())[0] || (await browser.newPage())
-      ctx.signal.throwIfAborted()
+      lifetime.signal.throwIfAborted()
       const s: Session = { browser, page, waiting: false, stop: new AbortController() }
       active.set(site, s)
       browser.once('disconnected', () => {
@@ -136,7 +137,7 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
     const res = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })
     if ([403, 429].includes(res?.status() || 0)) guard(site, 'restricted')
     if (res && res.status() >= 400) throw Error(site + ' 页面返回 HTTP ' + res.status())
-    await delay(1600, undefined, { signal: ctx.signal })
+    await delay(1600, undefined, { signal: lifetime.signal })
     return inspect(site, page)
   }
   async function waitForDesktop(
@@ -146,7 +147,7 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
     signal?: AbortSignal,
     onBlocked?: (state: 'login' | 'verify') => void,
   ) {
-    const stop = AbortSignal.any([ctx.signal, session.stop.signal, ...(signal ? [signal] : [])])
+    const stop = AbortSignal.any([lifetime.signal, session.stop.signal, ...(signal ? [signal] : [])])
     const deadline = Date.now() + 10 * 60_000
     let needsLogin = reason === 'login'
     let clearSince = 0
@@ -281,7 +282,7 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
           value = await read(scoped)
         } catch (error) {
           signal?.throwIfAborted()
-          ctx.signal.throwIfAborted()
+          lifetime.signal.throwIfAborted()
           session.stop.signal.throwIfAborted()
           if (
             !(error instanceof AccountRequired) &&
@@ -299,7 +300,7 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
           mark(site, await inspect(site, page))
         }
         signal?.throwIfAborted()
-        ctx.signal.throwIfAborted()
+        lifetime.signal.throwIfAborted()
         return value
       } catch (error) {
         if (active.get(site) === session && !session.stop.signal.aborted) await close(site)
@@ -364,6 +365,9 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
       }
     })
   }
-  ctx.on('dispose', () => Promise.allSettled([...active.keys()].map(close)))
+  ctx.on('dispose', () => {
+    lifetime.abort()
+    return Promise.allSettled([...active.keys()].map(close))
+  })
   return { status, withPage, check, clear, openLogin }
 }

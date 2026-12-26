@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, statSync } from 'node:fs'
 import test from 'node:test'
-import { schemaToField, schemaToSettings } from 'aurabot'
+import { schemaToSettings } from 'aurabot'
 import { apply, registerPrompts, config } from '../lib/index.js'
 
 const key = (id, platform = 'qq') => JSON.stringify([platform, id])
@@ -19,18 +19,15 @@ function setup() {
   return { ctx, bots, sources, sections, render: where => [...sections.values()].map(fn => fn(where)).filter(Boolean) }
 }
 
-test('两列配置能被框架识别，在线列表刷新和换号保留实例键', () => {
+test('两列配置能被框架识别，使用框架在线实例选项，不注入可选空值', () => {
   const { ctx, bots, sources } = setup()
   apply(ctx)
   const [table] = schemaToSettings(config)
   assert.equal(table.role, 'table')
   const [left, right] = table.item.fields
   assert.equal(left.type, 'select')
-  const keys = () => schemaToField(sources.get(left.dynamic.source)(), '').options.map(o => o.value)
-  assert.deepEqual(keys(), ['', key('a')])
-  bots[0].selfId = '3'
-  bots[1].status = 'online'
-  assert.deepEqual(keys(), ['', key('a'), key('b')])
+  assert.equal(left.dynamic.source, 'aurabot.onlineBots')
+  assert.equal(sources.size, 0)
   assert.equal(right.role, 'select')
   assert.deepEqual(right.item.options.map(o => o.value), ['human.md', 'nsfw-agents.md'])
   for (const { value } of right.item.options) assert.ok(statSync(new URL('../data/' + value, import.meta.url)).isFile())

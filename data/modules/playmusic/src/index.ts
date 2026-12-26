@@ -31,15 +31,7 @@ interface Settings {
   prompt: string
 }
 
-const DEFAULT_PROMPT = [
-  '你会点歌（只点原唱，不做翻唱/变声），当前搜索来源：{{source}}。',
-  '有人想听歌或下载歌曲时：',
-  '① 先用 <message> 告诉对方正在点歌，再调用 {{searchTool}}，song 填歌名（可带歌手）；',
-  '② 拿到一张或多张候选表格后，你判断最像「原唱」的那一条，判断维度包括时长、发布者、标题/歌名，',
-  '   调用 {{sendTool}}，传 platform（bilibili 或 netease，用英文名）和它的 id（哔哩哔哩填 BV 号，网易云填歌曲数字 id）；',
-  '③ 想听歌或普通点歌时传 delivery="voice"；想下载、保存或索要 MP3 时传 delivery="file"。插件会把音频发到当前会话并通知结果。',
-  '用户直接给了 BV 号或网易云歌曲 id 时，可跳过搜索而直接 {{sendTool}}。一次只点一首。',
-].join('\n')
+const DEFAULT_PROMPT = "你会点歌（只点原唱，不做翻唱/变声），当前搜索来源：{{source}}。\n有人想听歌或下载歌曲时：\n① 先用 <message> 告诉对方正在点歌，再调用 {{searchTool}}，song 填歌名（可带歌手）；\n② 拿到一张或多张候选表格后，你判断最像「原唱」的那一条，判断维度包括时长、发布者、标题/歌名，\n   调用 {{sendTool}}，传 platform（bilibili 或 netease，用英文名）和它的 id（哔哩哔哩填 BV 号，网易云填歌曲数字 id）；\n③ 想听歌或普通点歌时传 delivery=\"voice\"；想下载、保存或索要 MP3 时传 delivery=\"file\"。插件会把音频发到当前会话并通知结果。\n用户直接给了 BV 号或网易云歌曲 id 时，可跳过搜索而直接 {{sendTool}}。一次只点一首。"
 
 const DEFAULTS: Settings = {
   source: 'both',
@@ -76,22 +68,23 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
     ? '搜索歌曲、发送音乐。'
     : '搜索歌曲并查询候选曲目。'
 
-// 方案已指定出站路径，避免再向第三方转发同一份请求。
 function transport(ctx: Ctx): import('./utils/fetch-race.js').Transport {
   return {
-    profileRoute: Boolean(ctx.profileId),
     apifox: (input, init) => ctx.http!.apifox(input, init),
     fetch: (url, init) => ctx.http!.fetch(url, init),
   }
 }
 
+export const reusable = true
 export const name = '语音点歌'
 export const usage =
   '说「点歌 晴天」会收到语音条，说「我想下载晴天」会收到可保存的 **MP3 文件**。请先确认 **FFmpeg** 服务可用。'
 export const config = Schema.object({
-  source: Schema.union(
-    Object.entries(SOURCE_LABEL).map(([value, label]) => Schema.const(value).title(label)),
-  )
+  source: Schema.union([
+    Schema.const('bilibili').title('仅哔哩哔哩'),
+    Schema.const('netease').title('仅网易云'),
+    Schema.const('both').title('哔哩哔哩 + 网易云'),
+  ])
     .default('both')
     .title('搜索来源'),
   targetMinutes: Schema.natural().min(4).max(30).default(10).title('最长时长（分钟）'),
@@ -115,11 +108,6 @@ export function apply(ctx: Ctx) {
           createHash('sha256').update(ctx.dataDir()).digest('hex').slice(0, 24),
       )
   const cache = new PlayCache(root)
-  const cacheFor = (target: Target) => {
-    if (!ctx.profileScope?.(target).partition) return cache
-    const scope = ctx.botScope(target)
-    return scope.state('songs', () => new PlayCache(scope.tempDir()))
-  }
   const toolAllowed = (target?: Target): target is Target =>
     Boolean(
       target &&
@@ -272,12 +260,14 @@ export function apply(ctx: Ctx) {
         }
       },
     })
-  })
+  }, [toolNames[0]])
 
   ctx.tool(({ target }) => {
     if (!toolAllowed(target)) return []
     const account = ctx.bots.get(target.botId, target.platform)
     if (!account || account.status !== 'online') return []
+    const selfId = account.selfId
+    const current = () => ctx.scope?.isActive !== false && ctx.bots.get(target.botId, target.platform)?.selfId === selfId
     const modes = (['voice', 'file'] as const).filter((mode) => account.supports(mode, target.type))
     if (!modes.length) return []
     return ctx.defineTool({
@@ -313,7 +303,7 @@ export function apply(ctx: Ctx) {
           return { ok: false, message: 'delivery 只能是 voice 或 file' }
         if (
           !toolAllowed(target) ||
-          !modes.includes(delivery) ||
+          !current() || !modes.includes(delivery) ||
           !account.supports(delivery, target.type)
         )
           return { ok: false, message: '当前会话无法以这种方式发送歌曲' }
@@ -322,7 +312,7 @@ export function apply(ctx: Ctx) {
           if (m) key = m[0]
         }
         const job = JSON.stringify([
-          ctx.profileId,
+          selfId,
           target.platform,
           target.botId,
           target.type,
@@ -337,7 +327,7 @@ export function apply(ctx: Ctx) {
         downloads.add(job)
         void playSong(
           ctx,
-          cacheFor(target),
+          cache,
           target,
           platform,
           key,
@@ -346,6 +336,7 @@ export function apply(ctx: Ctx) {
           delivery,
         )
           .then(async (result) => {
+            if (!current()) return
             await sendTo(
               ctx,
               target,
@@ -362,7 +353,7 @@ export function apply(ctx: Ctx) {
         }
       },
     })
-  })
+  }, [toolNames[1]])
 
   const command = String(s().commandName || 'music')
     .trim()
@@ -376,14 +367,16 @@ export function apply(ctx: Ctx) {
         if (s().ownerOnly && !(session.authority >= 4)) return
         const song = args.trim()
         if (!song) return session.send('点歌用法：/' + command + ' 歌名（可带歌手）')
+        const selfId = session.bot?.selfId ?? ctx.bots.get(session.target.botId, session.target.platform)?.selfId
         await session.send('正在找《' + song + '》的原唱…')
         const { bili, netease } = await searchAll(song)
+        if (ctx.scope?.isActive === false || ctx.bots.get(session.target.botId, session.target.platform)?.selfId !== selfId) return
         const pick = bili[0] || netease[0]
         if (!pick) return session.send('没找到《' + song + '》的原唱')
         const result = bili[0]
           ? await playSong(
               ctx,
-              cacheFor(session.target),
+              cache,
               session.target,
               'bilibili',
               bili[0].bvid,
@@ -392,7 +385,7 @@ export function apply(ctx: Ctx) {
             )
           : await playSong(
               ctx,
-              cacheFor(session.target),
+              cache,
               session.target,
               'netease',
               String(netease[0].id),
@@ -437,7 +430,9 @@ async function playSong(
   delivery: Delivery = 'voice',
 ): Promise<{ ok: true; title: string } | { ok: false; message: string }> {
   const label = deliveryLabel[delivery]
-  if (!ctx.bots.get(target.botId, target.platform)?.supports(delivery))
+  const account = ctx.bots.get(target.botId, target.platform)
+  const selfId = account?.selfId
+  if (!account?.supports(delivery))
     return { ok: false, message: '该机器人不支持发送' + label }
   const { targetSec } = effective()
   const ck = cacheKey({ platform, key, targetSec, startSec: 0 })
@@ -446,6 +441,8 @@ async function playSong(
     const track = hit
       ? { bytes: await readFile(hit), title: title || key }
       : await prepareSong(ctx, cache, ck, platform, key, title, targetSec)
+    if (ctx.scope?.isActive === false || ctx.bots.get(target.botId, target.platform)?.selfId !== selfId)
+      return { ok: false, message: '机器人账号已变化，取消发送' }
     const sent = await sendAudio(ctx, target, track.bytes, track.title, delivery)
     if (!sent) return { ok: false, message: label + '没发出去（可能网关没连上）' }
     return { ok: true, title: track.title }

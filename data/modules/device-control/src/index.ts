@@ -4,6 +4,7 @@ import { driver, keyNames, type Job, type Screen } from './driver.js'
 export const toolNames = ['device_control']
 export const toolSummary = '按主人要求查看并操作设备屏幕。'
 
+export const reusable = true
 export const name = '操作设备'
 export const reloadOnConfig = true
 export const usage =
@@ -22,7 +23,7 @@ export function install(ctx: Ctx, operate: ReturnType<typeof driver>) {
   ctx.tool((turn) => {
     const { target, sessionId, session } = turn
     if (!ctx.config.allowControl || target?.type !== 'private' || !session) return []
-    const owner = JSON.stringify([ctx.profileScope?.(target).id, sessionId, target.platform, target.botId, turn.selfId, target.id])
+    const owner = JSON.stringify([ctx.instanceUuid ?? ctx.instanceId, sessionId, target.platform, target.botId, turn.selfId, target.id])
     const allowed = () =>
       ctx.scope.isActive &&
       ctx.config.allowControl === true &&

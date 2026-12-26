@@ -39,7 +39,7 @@ function fixture(dir = mkdtempSync(join(tmpdir(), 'ab-tickets-'))) {
     },
     bots: {
       get: (botId, platform) => ({
-        status: 'online',
+        selfId: 'login-' + botId, status: 'online',
         sendPrivateMessage: (id, content) =>
           ctx.deliver({ botId, platform, type: 'private', id }, content),
         sendMessage: (id, content) => ctx.deliver({ botId, platform, type: 'group', id }, content),
@@ -77,6 +77,22 @@ function fixture(dir = mkdtempSync(join(tmpdir(), 'ab-tickets-'))) {
   }
   return { dir, ctx, sent, tools, target, owner, receive, routes, handlers }
 }
+
+test('同一适配器换号后，新登录不能查看或代回原账号的反馈', async () => {
+  const { ctx, target, owner, tools, receive, sent } = fixture()
+  receive()
+  const first = await tools(target).submit({ summary: '原账号反馈' })
+  assert.ok(first.ok)
+  const saved = tools(owner)
+  const get = ctx.bots.get
+  ctx.bots.get = (...args) => ({ ...get(...args), selfId: 'another-login' })
+  assert.deepEqual(tools(owner)._tickets_list(), [])
+  assert.deepEqual(saved._tickets_list(), [])
+  assert.equal((await saved._back({ ticketId: first.ticketId, replyText: '停止' })).ok, false)
+  assert.equal(sent.length, 1)
+  ctx.bots.get = get
+  assert.equal(tools(owner)._tickets_list().length, 1)
+})
 
 test('一张工单始终由原账号转给主人、引用回复原频道；同平台同主人另一账号隔离', async () => {
   const { receive, target, owner, tools, sent, dir } = fixture()

@@ -274,8 +274,6 @@ export function sharing(
   active: () => boolean,
   account: Account,
   selected: () => Robot | undefined,
-  destinationJournal: (target: Target) => Journal = () => journal,
-  subscriptions: () => Journal = () => journal,
 ) {
   const onlineBot = () => {
     const b = selected()
@@ -285,9 +283,9 @@ export function sharing(
     const bot = onlineBot()
     if (!active() || !bot || ctx.root.config.debug || bot.selfId !== selfId)
       throw Error('机器人或推送范围已变更')
-    const all = recipients(ctx, bot, subscriptions())
+    const all = recipients(ctx, bot, journal)
     const targets = all.filter(
-      (t) => (!only || same(only, t)) && !destinationJournal(t).hasShared(t, selfId, item),
+      (t) => (!only || same(only, t)) && !journal.hasShared(t, selfId, item),
     )
     if (only && !all.some((t) => same(only, t))) throw Error('机器人或推送范围已变更')
     if (!targets.length || !journal.take('share', Number(ctx.config.shareLimit ?? 3))) return false
@@ -299,35 +297,32 @@ export function sharing(
         !active() ||
         ctx.root.config.debug ||
         onlineBot()?.id !== bot.id ||
-        !recipients(ctx, bot, subscriptions()).some((t) => t.binding === row.binding)
+        !recipients(ctx, bot, journal).some((t) => t.binding === row.binding)
       )
         break
       const { platform, botId, type, id } = row
       const target = { platform, botId, type, id }
       const content = [h.text([item.thought, item.title, event].filter(Boolean).join('\n'))]
       if (item.cover && bot.supports?.('image', type)) content.push(h.image(item.cover))
-      const publish = () => ctx.subscriptions!.publish({
+      const result = await ctx.subscriptions!.publish({
         feature,
         key: event,
         source: { ...target, selfId },
         content,
         distribution,
       })
-      const result = ctx.withProfile ? await ctx.withProfile(target, publish) : await publish()
       if (!result.ok) ctx.logger.warn('网上冲浪分享未收到投递确认。')
       for (const receipt of result.receipts) {
         sent = true
         const destination = receipt.target || target
-        const record = () => remember(destination, destination.selfId || selfId, receipt.ids, item)
-        if (ctx.withProfile) await ctx.withProfile(destination, record)
-        else await record()
+        await remember(destination, destination.selfId || selfId, receipt.ids, item)
       }
     }
     return sent
   }
   async function remember(target: Target, senderId: string, ids: string[], item: Entry) {
     try {
-      destinationJournal(target).recordDelivery(target, senderId, ids, item, Boolean)
+      journal.recordDelivery(target, senderId, ids, item, Boolean)
     } catch (error) {
       ctx.logger.warn('分享已送达，保存引用来源失败', error)
     }
@@ -377,7 +372,7 @@ export function sharing(
     if (
       !bot ||
       target.type !== 'group' ||
-      !recipients(ctx, bot, subscriptions()).some((t) => same(t, target))
+      !recipients(ctx, bot, journal).some((t) => same(t, target))
     )
       return '请先让主人为目标群订阅网上冲浪，并核对群白名单和框架会话权限。'
     if (!(await send(item, target))) return '已向该群分享过或已达分享上限。'

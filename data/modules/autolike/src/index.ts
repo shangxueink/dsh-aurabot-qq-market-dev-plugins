@@ -3,6 +3,7 @@ import { Schema, type Ctx } from 'aurabot'
 
 export const toolNames = ['qq_profile_like']
 
+export const reusable = true
 export const name = 'QQ 回赞'
 export const usage =
   '可以请机器人给自己的 QQ 资料点赞。收到资料卡点赞事件时立即回赞，每人每天最多一次。网关支持查询时每 5 分钟补查漏掉的赞。'

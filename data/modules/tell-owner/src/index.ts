@@ -21,6 +21,7 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
     tools.includes('shangxue_tell_owner_tickets_list') && '查看、答复和删除反馈工单',
   ].filter(Boolean).join('、')
 
+export const reusable = true
 export const name = '转告主人反馈'
 export const usage =
   '先在全局设置中为机器人绑定主人。用户在群聊或私聊请机器人转告主人即可提交工单；主人在同一机器人的私聊中处理，回复会送回原会话。'
@@ -45,16 +46,17 @@ type Inbound = Pick<
 
 export function apply(ctx: Ctx) {
   const store = new TicketStore({ dir: ctx.dataDir('tickets-v2') })
-  function deliver(target: Target, content: ReturnType<typeof h>[]) {
+  const login = (t: Target) => ctx.bots.get(t.botId, t.platform)?.selfId
+  function deliver(target: Target, content: ReturnType<typeof h>[], selfId: string) {
     const bot = ctx.bots.get(target.botId, target.platform)
-    if (!bot || bot.status !== 'online') throw Error('目标机器人未在线')
+    if (!bot || !selfId || bot.selfId !== selfId || bot.status !== 'online' || ctx.scope?.isActive === false) throw Error('目标机器人未在线')
     return target.type === 'private'
       ? bot.sendPrivateMessage(target.id, content)
       : bot.sendMessage(target.id, content)
   }
   const recent = new Map<string, Inbound>()
   const pending = new Set<string>()
-  const key = (target: Target, user: string) => JSON.stringify([ctx.profileScope?.(target).partition, roomKey(target), user])
+  const key = (target: Target, user: string) => JSON.stringify([login(target), roomKey(target), user])
   const ownerOf = (t: Target) => {
     const owners: { platform: string; userId: string; botId?: string }[] =
       ctx.root.config.owners || []
@@ -73,6 +75,7 @@ export function apply(ctx: Ctx) {
     (isOwner(t) ? ctx.config.ownerPrivateEnabled === true : ctx.config.privateEnabled !== false)
   const limit = () => Math.max(1, Math.min(10, Number(ctx.config.perUserPerDay) || 2))
   ctx.on('message', (session) => {
+    if (session.selfId && session.selfId !== login(session.target)) return
     const k = key(session.target, session.userId)
     recent.delete(k)
     recent.set(k, {
@@ -91,8 +94,9 @@ export function apply(ctx: Ctx) {
 
   async function submit(msg: Inbound, summary: string) {
     const t = msg.target
+    const selfId = login(t)
     const owner = ownerOf(t)
-    if (!owner || !accepts(t))
+    if (!selfId || !owner || !accepts(t))
       return { ok: false, message: '请检查此机器人的主人绑定和私聊反馈设置' }
     if (!summary.trim()) return { ok: false, message: '请填写反馈内容' }
     const user = submitterKey(t, msg.userId)
@@ -122,7 +126,7 @@ export function apply(ctx: Ctx) {
         )
       }
       ticket = store.add({
-        partition: ctx.profileScope?.(t).partition,
+        selfId,
         target: t,
         chatId: roomKey(t),
         chatKind: t.type,
@@ -142,7 +146,7 @@ export function apply(ctx: Ctx) {
       const receipt = await deliver({ ...t, type: 'private', id: owner.userId }, [
         h.text('#' + ticket.id + ' ' + ticket.summary + sign),
         ...attachments,
-      ])
+      ], selfId)
       if (!ctx.text.sent(receipt)) throw new Error('接收机器人未确认送达')
       return { ok: true, ticketId: ticket.id, message: '已转告主人，工单 #' + ticket.id }
     } catch (error) {
@@ -154,14 +158,15 @@ export function apply(ctx: Ctx) {
   }
   ctx.tool(({ target, sessionId }) => {
     if (!target) return []
+    const selfId = login(target)
+    if (!selfId) return []
     const actor = () => {
       if (target.type === 'private') return target.id
       const senders = ctx.chat.turnSenders(sessionId) ?? []
       return senders.length === 1 ? senders[0] : ''
     }
     const visible = (ticket: Ticket) =>
-      sameAccount(target, ticket.target) &&
-      (isOwner(target) || (ticket.partition || '') === (ctx.profileScope?.(target).partition || ''))
+      sameAccount(target, ticket.target) && ticket.selfId === selfId && login(target) === selfId
     const tools = []
     if (accepts(target))
       tools.push(
@@ -171,6 +176,7 @@ export function apply(ctx: Ctx) {
           properties: { summary: { type: 'string' } },
           required: ['summary'],
           execute: async (args) => {
+            if (login(target) !== selfId) return { ok: false, message: '机器人账号已变化' }
             const msg = recent.get(key(target, actor()))
             if (!msg)
               return { ok: false, message: '无法确认原消息，请发言人单独说明要转告主人的内容' }
@@ -219,7 +225,7 @@ export function apply(ctx: Ctx) {
                 ...(ticket.target.type === 'private' ? [] : [h.at(ticket.userId)]),
                 h.text(reply),
               ]
-              if (!ctx.text.sent(await deliver(ticket.target, content)))
+              if (!ctx.text.sent(await deliver(ticket.target, content, ticket.selfId)))
                 return { ok: false, message: '回复未送达，工单仍待处理' }
               store.resolve(ticket.id, reply)
               return { ok: true, ticketId: ticket.id }

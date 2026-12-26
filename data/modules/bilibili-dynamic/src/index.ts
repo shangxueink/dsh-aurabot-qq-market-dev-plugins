@@ -35,6 +35,7 @@ export const config = Schema.object({
     .description('从「平台账号管理」已登录的 B 站账号中选择。仅一个账号时自动使用，多账号时请选择。仅影响新订阅。'),
 })
 type Service = {
+  readonly instanceId: string
   accounts(): string[]
   account(uid: string): {
     dynamics: { watch(): () => void }
@@ -55,9 +56,7 @@ function receiptIds(value: unknown): string[] {
 }
 export async function apply(ctx: Ctx) {
   const service = () => ctx.require<Service>('bilibili')
-  function scoped<T>(target: Target, fn: () => T): T {
-    return ctx.withProfile ? ctx.withProfile(target, fn) : fn()
-  }
+  if (!service().instanceId) throw Error('哔哩哔哩服务缺少实例标识，请更新框架和服务插件。')
   const store = await openStore(ctx)
   const router = ctx.subscriptions!
   const authorId = (uid: string) => 'up:' + uid
@@ -65,7 +64,7 @@ export async function apply(ctx: Ctx) {
   router.register({
     cancel({ feature, target, binding, valid }) {
       return serial(async () => {
-        const key = room(target, target.selfId, store.partition(target))
+        const key = room(target, target.selfId)
         const record = store.state.routes.find(
           (r) =>
             routeKey(r) === key && authorId(r.uid) === feature && token(r) === binding,
@@ -73,7 +72,7 @@ export async function apply(ctx: Ctx) {
         const authorized = () => active() && valid() && !!allowed(target, target.selfId)
         if (!record || !authorized())
           return { ok: false, message: '该 UP 主的原订阅已失效，未修改。' }
-        return { ok: true, message: await scoped(target, () => remove(record, '本会话', authorized)) }
+        return { ok: true, message: await remove(record, '本会话', authorized) }
       })
     },
     name: '哔哩哔哩动态',
@@ -87,7 +86,6 @@ export async function apply(ctx: Ctx) {
       }
       const entries = new Map<string, SubscriptionSubject>()
       for (const r of store.state.routes) {
-        if (!store.current(r)) continue
         const feature = authorId(r.uid)
         if (id && id !== feature) continue
         if (!entries.has(feature))
@@ -111,24 +109,22 @@ export async function apply(ctx: Ctx) {
   const monitors = new Map<string, () => void>()
   let stopped = false
   const active = () => !stopped && ctx.root.config.enabled && !ctx.root.config.debug
-  const watchKey = (account: string, id = '') => JSON.stringify([account, id])
   function sync() {
-    const routes = store.state.routes.filter(store.current)
-    const accounts = new Map(routes.map(r => [watchKey(r.account, ctx.profileScope?.(r.target).id), r]))
+    const accounts = new Set(store.state.routes.map(route => route.account))
     for (const [uid, stop] of monitors)
       if (!accounts.has(uid)) {
         stop()
         monitors.delete(uid)
       }
-    for (const [key, route] of accounts)
-      if (!monitors.has(key)) {
-        scoped(route.target, () => {
-          const api = service().account(route.account)
-          if (!api.dynamics?.watch) throw Error('请更新主框架以使用关注动态监听。')
-          monitors.set(key, api.dynamics.watch())
-        })
-      }
+    for (const uid of accounts) {
+      if (monitors.has(uid)) continue
+      const api = service().account(uid)
+      if (!api.dynamics?.watch) throw Error('请更新主框架以使用关注动态监听。')
+      monitors.set(uid, api.dynamics.watch())
+    }
   }
+  const matches = (item: Update) => !!item.sourceInstance && item.sourceInstance === service().instanceId &&
+    monitors.has(item.accountUid)
   function allowed(target: Target, selfId: string) {
     const bot = ctx.bots.get(target.botId, target.platform)
     if (!active() || !bot || bot.selfId !== selfId || bot.status !== 'online') return
@@ -163,13 +159,13 @@ export async function apply(ctx: Ctx) {
         (r) => routeKey(r) === key && sameAuthor(r, item.accountUid, item.authorUid),
       )
       const rest = store.state.pending.filter((p) => p !== job)
-      if (!r || (ctx.profileScope?.(r.target).id || '') !== (item.sourceProfile || '') || job.at < Date.now() - 86400000) {
+      if (!r || !matches(item) || job.at < Date.now() - 86400000) {
         await store.commit({ pending: rest })
         continue
       }
       if (job.retryAt && Date.now() < job.retryAt) continue
       const feature = authorId(item.authorUid)
-      if (!store.current(r) || !allowed(r.target, r.selfId)) continue
+      if (!allowed(r.target, r.selfId)) continue
       const body = [
         item.authorName + ' 发布了动态',
         item.text,
@@ -193,8 +189,8 @@ export async function apply(ctx: Ctx) {
         })
       }
       try {
-        const event = r.partition ? JSON.stringify([r.partition, item.dynamicId]) : item.dynamicId
-        const result = await scoped(r.target, () => router.publish({
+        const event = item.dynamicId
+        const result = await router.publish({
           feature,
           source: { ...r.target, selfId: r.selfId },
           content: parts,
@@ -204,15 +200,14 @@ export async function apply(ctx: Ctx) {
             candidates: store.state.routes
               .filter(
                 (row) =>
-                  store.current(row) && (row.partition || '') === (r.partition || '') &&
                   sameAuthor(row, item.accountUid, item.authorUid) && row.since <= item.publishedAt,
               )
               .map(token),
           },
           expiresAt: job.at + 86400000,
-        }))
+        })
         for (const { target, ids } of result.receipts) {
-          const destination = room(target, target.selfId, store.partition(target))
+          const destination = room(target, target.selfId)
           const binding = store.state.routes.find(
             (row) => row.uid === item.authorUid && routeKey(row) === destination,
           )
@@ -238,13 +233,13 @@ export async function apply(ctx: Ctx) {
   ctx.on('bilibili/feed-update', (item: Update) => {
     if (
       !active() ||
-      !monitors.has(watchKey(item.accountUid, item.sourceProfile)) ||
+      !matches(item) ||
       !['DYNAMIC_TYPE_DRAW', 'DYNAMIC_TYPE_WORD', 'DYNAMIC_TYPE_ARTICLE'].includes(item.type) ||
       (!item.text && !item.images.length)
     )
       return
     return serial(async () => {
-      if (!active()) return
+      if (!active() || !matches(item)) return
       await store.enqueue(item)
       await flush()
     })
@@ -287,23 +282,10 @@ export async function apply(ctx: Ctx) {
     monitors.clear()
     return chain
   })
-  const revision = () => JSON.stringify(Reflect.get(ctx.root.config, 'runtimeProfiles') || [])
-  let profileRevision = revision()
-  function refresh() {
-    if (!active()) return
-    const next = revision()
-    if (next !== profileRevision) {
-      for (const stop of monitors.values()) stop()
-      monitors.clear()
-      profileRevision = next
-    }
-    sync()
-  }
   sync()
-  ctx.on('config', refresh)
   ctx.setInterval(
     () => {
-      refresh()
+      if (active()) sync()
       if (store.state.pending.length && active()) return serial(flush)
     },
     60000,
@@ -354,19 +336,18 @@ export async function apply(ctx: Ctx) {
   ) {
     const selection = await resolveSubscriptionTarget(ctx, turn, args)
     if (!selection.ok) return decline(selection.message)
-    return scoped(selection.target, () => manageSelected(selection, turn, op, args, decide))
+    return manageSelected(selection, turn, op, args, decide)
   }
   async function manageSelected(
     selection: Extract<Awaited<ReturnType<typeof resolveSubscriptionTarget>>, { ok: true }>,
     turn: Turn, op: string, args: Record<string, unknown>, decide?: SubscriptionDecision,
   ) {
     const { request: msg, target, selfId: self, label } = selection
-    const partition = store.partition(target)
     const source = turn.target!
     const cross = source.id !== target.id || source.type !== target.type
-    const authorized = () => active() && selection.valid() && partition === store.partition(target)
+    const authorized = () => active() && selection.valid()
     if (!authorized()) decline('权限或会话已变化。')
-    const key = room(target, self, partition)
+    const key = room(target, self)
     const here = () => store.state.routes.filter((r) => routeKey(r) === key)
     if (op === 'list') {
       const routes = here()
@@ -397,7 +378,6 @@ export async function apply(ctx: Ctx) {
     }
     const pool = store.state.routes.filter(
       (r) =>
-        store.current(r) && (r.partition || '') === partition &&
         r.uid === uid &&
         r.selfId === self &&
         r.target.platform === target.platform &&
@@ -484,7 +464,6 @@ export async function apply(ctx: Ctx) {
         {
           account,
           uid,
-          partition,
           binding: randomUUID(),
           mode: strategy === 'one' ? 'one' : 'all',
           target,

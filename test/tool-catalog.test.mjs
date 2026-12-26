@@ -4,14 +4,13 @@ import test from 'node:test'
 
 const modules = new URL('../data/modules/', import.meta.url)
 const resident = new Set(['web-search', 'autolike', 'emoji-react'])
-const withoutTools = new Set(['webqq', 'database-jsonl', 'new-year-themes', 'model-switch', 'human'])
+const withoutTools = new Set(['webqq', 'database-jsonl', 'new-year-themes', 'model-switch', 'human', 'tts'])
 
 test('社区模块为每种工具选择加载方式，概览中不复制参数表', async () => {
   const names = new Set()
   for (const item of readdirSync(modules, { withFileTypes: true })) {
     if (!item.isDirectory() || item.name.startsWith('.')) continue
     const id = item.name
-    // 已移除的插件可能还留有本地构建产物，和发布脚本一样只扫描有清单的目录。
     if (!existsSync(new URL(id + '/package.json', modules))) continue
     const { toolNames, toolSummary } = await import(new URL(id + '/lib/index.js', modules))
     assert.ok(Array.isArray(toolNames), id)

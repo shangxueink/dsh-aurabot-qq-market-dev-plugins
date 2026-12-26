@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -57,7 +57,9 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
       },
     }),
   )
-  t.mock.method(globalThis, 'fetch', async (_url, { body }) => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (_url, { body, signal }) => {
+    requests.push(signal)
     const id = bots.find((bot) => bot.selfId === body.get('hostuin')).id
     calls.push([id, 'publish', { ugc_right: Number(body.get('ugc_right')) }])
     return Response.json({ code: 0, tid: id })
@@ -152,7 +154,9 @@ test('两个 QQ 实例的工具、面板和历史相互隔离，过期工具不�
   assert.deepEqual((await routes.get('/friends')({ botId: duplicate.id, platform: 'onebot' })).friends, ['onebot friend'])
   assert.ok(factory({ level: 'full', target: { platform: 'onebot', botId: duplicate.id } }))
   await assert.rejects(routes.get('/friends')({ botId: duplicate.id }), /请选择/)
+  assert.equal(requests.at(-1).aborted, false)
   dispose()
+  assert.ok(requests.every(signal => signal.aborted))
   await assert.rejects(savedTool.execute({ content: '插件已停用' }), /已变化/)
   assert.deepEqual(
     calls.map(([id]) => id),
@@ -213,4 +217,28 @@ test('旧配置同时遇到空间账号和官方 QQ 时提示确认，保存前�
   assert.equal(tool().name, 'qq_send_qzone')
   fromOwner = false
   assert.equal(tool(), null)
+})
+
+test('面板在只有一台 OneBot 时展示日记配置，开启后使用 Schema 的完整默认值', () => {
+  const source = readFileSync(new URL('../dist/panel.js', import.meta.url), 'utf8')
+  let toggle, patch
+  const fields = new Map()
+  const react = {
+    useState: value => [value, () => {}],
+    useEffect: () => {},
+    createElement(type, props) {
+      if (type === 'Switch') toggle = props
+      if (type === 'SchemaField') fields.set(props.field.key, props)
+    },
+  }
+  const Panel = new Function('React', 'ui', source)(react, new Proxy({}, { get: (_, key) => key }))
+  Panel({
+    accounts: [{ platform: 'qq', protocol: 'onebot', id: 'adapter-onebot', selfId: '20000001' }],
+    settings: {}, draftSettings: {}, setSettings: row => { patch = row },
+  })
+  assert.equal(toggle.on, false)
+  assert.equal(fields.get('timesPerDay').value, defaults.timesPerDay)
+  assert.equal(fields.get('diary').field.label, '自动写日记')
+  toggle.onChange(true)
+  assert.deepEqual(patch.profiles, [{ ...defaults, platform: 'qq', botId: 'adapter-onebot', enabled: true }])
 })

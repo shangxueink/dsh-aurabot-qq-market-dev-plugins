@@ -2,7 +2,6 @@ import type { Ctx } from 'aurabot'
 
 const origin = 'https://arkmeng.cn'
 const backup = 'https://www.onebiji.com/hykb_tools/comm/lkwgmerchant/preview.php?id=1&immgj=0'
-export const defaults = ['08:05', '12:05', '16:05', '20:05']
 export function clock(now: number) {
   const local = new Date(now + 8 * 3600000)
   const hour = local.getUTCHours()
@@ -163,10 +162,6 @@ export function createShop(ctx: Ctx) {
     }
     throw Error('暂时没有可确认的本轮商品')
   }
-  const pending = new Map<string, ReturnType<typeof load>>()
-  return () => {
-    const key = JSON.stringify([ctx.profileId, ctx.botScope?.().key])
-    if (!pending.has(key)) pending.set(key, load().finally(() => pending.delete(key)))
-    return pending.get(key)!
-  }
+  let pending: ReturnType<typeof load> | undefined
+  return () => pending ??= load().finally(() => { pending = undefined })
 }

@@ -1,5 +1,6 @@
 import React from 'react'
-import type { Config } from '../src/config.js'
+import { schemaDefaults, schemaToSettings } from 'aurabot'
+import { profileSchema, type Config } from '../src/config.js'
 import {
   accountHint,
   accountProfiles,
@@ -41,8 +42,8 @@ interface State extends Result {
 }
 declare const call: <T extends Result = Result>(path: string, body?: object) => Promise<T>
 type BotOption = { platform?: string; protocol?: string; id: string; selfId?: string; nickname?: string; nativeActions?: readonly string[] }
-declare const PROFILE_FIELDS: Array<{ key: string; label: string; default?: unknown }>
-declare const PROFILE_DEFAULTS: Omit<Config, 'botId'>
+const PROFILE_FIELDS = schemaToSettings(profileSchema) as Array<{ key: string; label: string; default?: unknown }>
+const PROFILE_DEFAULTS = schemaDefaults(profileSchema) as Omit<Config, 'botId'>
 interface Props {
   running?: boolean
   toast(message: string, kind?: string): void

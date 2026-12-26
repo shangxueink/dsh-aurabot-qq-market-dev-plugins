@@ -1,4 +1,3 @@
-// The subset of Chromium exposed to a managed profile.
 export interface Page {
   once(event: 'close', fn: () => void): void
   url(): string

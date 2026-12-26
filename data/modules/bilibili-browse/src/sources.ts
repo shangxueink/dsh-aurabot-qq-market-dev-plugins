@@ -126,7 +126,6 @@ export async function readDetail(page: PlatformPage, item: Candidate, frames: nu
   try {
     await page.goto(url)
   } catch (error) {
-    // 只重试一次瞬时导航错误，账号和验证状态交给平台账号服务处理。
     if (site !== '抖音' || !/net::ERR_(?:CONNECTION_RESET|TIMED_OUT|NETWORK_CHANGED)|Navigation timeout|HTTP 50[234]\b/i.test(String(error)))
       throw error
     await page.goto(url)
@@ -203,28 +202,35 @@ export async function feed(
   const accounts = ctx.platformAccounts
   if (!accounts) throw Error('请先启用「网上冲浪 → 管理平台账号」。')
   const images = new Map<Candidate, string[]>()
-  const result = await accounts.withPage(
-    site,
-    async (page) => {
-      let rows = await cards(page, site, term)
-      if (!rows.length && term) rows = await cards(page, site, '')
-      if (!rows.length) throw Error(site + ' 没有可读取的公开内容，请检查登录状态或页面结构。')
-      if (seen) {
-        const limit = Math.min(3, Math.max(1, Number(ctx.config.perRun) || 3))
-        const frames = ctx.config.vision
-          ? Math.max(1, Math.min(6, Number(ctx.config.visionFrames) || 2))
-          : 0
-        for (const row of rows.filter((r) => !seen.has(r.bvid)).slice(0, limit)) {
-          if (!ctx.scope.isActive) break
-          const shots = await readDetail(page, row, frames)
-          if (shots.length) images.set(row, shots)
+  const pending = new AbortController()
+  const release = ctx.on('dispose', () => pending.abort())
+  let result: Candidate[]
+  try {
+    result = await accounts.withPage(
+      site,
+      async (page) => {
+        let rows = await cards(page, site, term)
+        if (!rows.length && term) rows = await cards(page, site, '')
+        if (!rows.length) throw Error(site + ' 没有可读取的公开内容，请检查登录状态或页面结构。')
+        if (seen) {
+          const limit = Math.min(3, Math.max(1, Number(ctx.config.perRun) || 3))
+          const frames = ctx.config.vision
+            ? Math.max(1, Math.min(6, Number(ctx.config.visionFrames) || 2))
+            : 0
+          for (const row of rows.filter((r) => !seen.has(r.bvid)).slice(0, limit)) {
+            if (!ctx.scope.isActive) break
+            const shots = await readDetail(page, row, frames)
+            if (shots.length) images.set(row, shots)
+          }
         }
-      }
-      return rows
-    },
-    ctx.signal,
-    onBlocked,
-  )
+        return rows
+      },
+      pending.signal,
+      onBlocked,
+    )
+  } finally {
+    release()
+  }
   for (const [row, shots] of images) {
     if (!ctx.scope.isActive) break
     try {

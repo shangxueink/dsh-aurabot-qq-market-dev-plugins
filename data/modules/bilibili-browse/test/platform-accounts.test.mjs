@@ -8,13 +8,11 @@ import {
 import { checkOrigin } from '../lib/sites.js'
 
 function fixture(t) {
-  const controller = new AbortController()
   const cleanup = [],
     launches = []
   const display = process.env.DISPLAY
   if (!desktopAvailable()) process.env.DISPLAY = ':test'
   const ctx = {
-    signal: controller.signal,
     dataDir: (...p) => p.join('/'),
     puppeteer: {
       touch() {},
@@ -42,17 +40,19 @@ function fixture(t) {
       if (event === 'dispose') cleanup.push(fn)
     },
   }
+  async function dispose() {
+    for (const release of cleanup.splice(0)) await release()
+  }
   t.after(async () => {
-    controller.abort()
-    for (const dispose of cleanup) await dispose()
+    await dispose()
     if (display === undefined) delete process.env.DISPLAY
     else process.env.DISPLAY = display
   })
-  return { ctx, controller, launches }
+  return { ctx, dispose, launches }
 }
 
 test('仅允许指定站点，按平台隔离资料，同站并发互斥，取消与异常释放锁', async (t) => {
-  const { ctx, launches, controller } = fixture(t)
+  const { ctx, launches, dispose } = fixture(t)
   const service = createSessions(ctx)
   for (const url of [
     'http://www.douyin.com',
@@ -81,7 +81,7 @@ test('仅允许指定站点，按平台隔离资料，同站并发互斥，取�
   assert.ok(launches.every((r) => r.headless === false && r.defaultViewport === null))
   assert.equal(launches[0].userDataDir, launches[2].userDataDir)
   assert.notEqual(launches[0].userDataDir, launches[1].userDataDir)
-  controller.abort()
+  await dispose()
   await assert.rejects(
     service.withPage('抖音', async () => {}),
     { name: 'AbortError' },
@@ -101,7 +101,7 @@ test('宿主机原窗口验证，完成后恢复原任务并复用窗口，关�
       launches[0].page.state = 'verify'
       return page.evaluate('read()')
     },
-    ctx.signal,
+    undefined,
     paused.resolve,
   )
   assert.equal(await paused.promise, 'verify')
@@ -129,7 +129,7 @@ test('取消人工验证会中止等待并释放锁', async (t) => {
       launches[0].page.state = 'login'
       return page.evaluate('read()')
     },
-    ctx.signal,
+    undefined,
     paused.resolve,
   )
   assert.equal(await paused.promise, 'login')

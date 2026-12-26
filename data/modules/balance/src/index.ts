@@ -3,6 +3,7 @@ import { Schema, type Ctx } from 'aurabot'
 export const toolNames = ['balance_now']
 export const toolSummary = '查询 DeepSeek 官方、中转站或两者的余额与额度。'
 
+export const reusable = true
 export const name = '查余额'
 export const usage =
   '仅限权限等级 4 及以上的私聊。默认由模型按需查询，可另开「余额」指令。New API 中转站可填以 /v1 结尾的 HTTPS 地址和模型密钥，或按站点说明填写完整余额接口和专用令牌。'

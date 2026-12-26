@@ -7,7 +7,7 @@
   "main": "lib/index.js",
   "aurabot": {
     "displayName": "WebQQ",
-    "category": "platform",
+    "category": "social",
     "platforms": [
       "qq"
     ],

@@ -96,7 +96,7 @@ export function accountHint(
   qqCount: number,
   candidates: readonly { id: string }[],
 ): string {
-  if (!candidates.length) return '请先在「平台 → 机器人」接入 OneBot v11 账号。'
+  if (!candidates.length) return '请先点击分组右侧的「＋」，添加 OneBot v11 并接入 QQ 账号。'
   if (
     !config.profiles?.length &&
     config.botId &&

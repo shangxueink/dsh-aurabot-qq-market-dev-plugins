@@ -1,0 +1,33 @@
+{
+  "name": "@aurabot-plugin/tts",
+  "version": "1.0.0",
+  "description": "在调用方分组中合成语音，返回音频元素，不发送消息。",
+  "type": "module",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "shangxueink",
+  "main": "lib/index.js",
+  "aurabot": {
+    "displayName": "TTS 服务",
+    "category": "social",
+    "capabilities": [],
+    "minPluginVersion": "2.0.0-canvas.2",
+    "api": 3,
+    "platforms": [
+      "*"
+    ],
+    "requires": [],
+    "provides": [
+      "tts"
+    ]
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "pnpm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.6.3"
+  }
+}

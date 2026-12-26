@@ -18,7 +18,7 @@ export function avatarUrl(selfId: string) {
 export function useProfile(ctx: Ctx) {
   const recent = new Map<string, { url: string; at: number }>()
   const room = (where: Pick<Where, 'bot' | 'target'>) =>
-    JSON.stringify([ctx.profileScope?.(where.target).partition, where.bot.platform, where.bot.id, where.bot.selfId, where.target.type, where.target.id])
+    JSON.stringify([where.bot.platform, where.bot.id, where.bot.selfId, where.target.type, where.target.id])
 
   ctx.middleware((session, next) => {
     if (liveBot(ctx, session.bot, session.platform)) {

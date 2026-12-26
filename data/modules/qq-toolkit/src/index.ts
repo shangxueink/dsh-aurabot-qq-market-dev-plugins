@@ -38,6 +38,7 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
     tools.some(t => t.includes('group_request') || t === 'qq_request_group') && '加群申请',
   ].filter(Boolean).join('、')
 
+export const reusable = true
 export const name = 'QQ 工具箱'
 export const botScoped = true
 export const usage =

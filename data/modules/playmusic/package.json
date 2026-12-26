@@ -16,7 +16,7 @@
       "network",
       "process"
     ],
-    "minPluginVersion": "2.0.0-beta.56",
+    "minPluginVersion": "2.0.0-canvas.2",
     "api": 3,
     "platforms": [
       "*"

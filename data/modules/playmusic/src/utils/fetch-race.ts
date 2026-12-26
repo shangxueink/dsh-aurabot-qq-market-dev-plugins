@@ -1,4 +1,5 @@
-export type Transport = Pick<NonNullable<import('aurabot').Ctx['http']>, 'fetch' | 'apifox'> & { profileRoute?: boolean }
+type Http = NonNullable<import('aurabot').Ctx['http']>
+export type Transport = Pick<Http, 'fetch'> & Partial<Pick<Http, 'apifox'>>
 
 const DEFAULT_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
@@ -53,7 +54,7 @@ export async function fetchRace(
   options: RaceOptions = {},
 ): Promise<Response> {
   const target = String(url)
-  const config = resolveProxy(http.profileRoute ? 'direct' : options.proxy)
+  const config = resolveProxy(options.proxy || (http.apifox ? undefined : 'direct'))
   const channels = options.channels && options.channels.length ? options.channels : config.channels
   const timeoutMs = Math.max(500, Number(options.timeoutMs) || 8000)
   const readBody = options.readBody !== false || Boolean(options.validate)
@@ -169,6 +170,7 @@ async function requestChannel(
   let response: Response
 
   if (channel === 'proxy' && config.kind === 'apifox') {
+    if (!http.apifox) throw Error('当前 HTTP 服务不支持 Apifox')
     response = await http.apifox(target, { signal })
   } else {
     const headers = new Headers(init.headers as any)

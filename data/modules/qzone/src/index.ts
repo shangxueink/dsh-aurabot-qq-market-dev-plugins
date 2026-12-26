@@ -32,11 +32,12 @@ export function apply(ctx: Ctx) {
     const rows = profiles(bots).filter((row) => row.enabled)
     return bots.filter((bot) => isOneBotAccount(bot) && rows.some((row) => matchesProfile(row, bot)))
   }
-  const key = (bot: Bot) => JSON.stringify([bot.platform, bot.id, ctx.profileScope?.().partition || ''])
+  const key = (bot: Bot) => JSON.stringify([bot.platform, bot.id])
   const connections = new Map<string, ReturnType<typeof connect>>()
   function connect(bot: Bot) {
     const selfId = bot.selfId
     const connectionKey = key(bot)
+    const lifetime = new AbortController()
     const settings = () => {
       const selected = profile(bot)
       if (!selected?.enabled) throw Error('此账号的 QQ 空间已停用')
@@ -52,30 +53,36 @@ export function apply(ctx: Ctx) {
         bot.selfId === selfId &&
         ctx.bots.get(bot.id, bot.platform) === bot &&
         !!profile(bot)?.enabled,
+      lifetime.signal,
     )
+    const archive = createArchive(ctx, selected)
     return {
       bot,
       selfId,
       selected,
       diary: createDiary(ctx, selected),
-      archive: createArchive(ctx, selected),
+      archive,
+      dispose() {
+        lifetime.abort()
+        archive.dispose()
+      },
       social: createSocial(ctx, selected),
     }
   }
   ctx.on('dispose', () => {
-    for (const acct of connections.values()) acct.archive.dispose()
+    for (const acct of connections.values()) acct.dispose()
     connections.clear()
   })
   function online(id: string, platform: string) {
     if (!qqPlatform(platform)) return
     const bot = ctx.bots.get(id, platform)
-    const connectionKey = bot ? key(bot) : JSON.stringify([platform, id, ctx.profileScope?.().partition || ''])
+    const connectionKey = bot ? key(bot) : JSON.stringify([platform, id])
     const old = connections.get(connectionKey)
     if (
       old &&
       (old.bot !== bot || old.selfId !== bot?.selfId || bot.status !== 'online' || !profile(bot)?.enabled)
     ) {
-      old.archive.dispose()
+      old.dispose()
       connections.delete(connectionKey)
     }
     if (!bot?.selfId || bot.platform !== platform || !isOneBotAccount(bot) || bot.status !== 'online' || !profile(bot)?.enabled) return
@@ -111,20 +118,16 @@ export function apply(ctx: Ctx) {
     for (const [id, acct] of connections) {
       if (ctx.bots.get(acct.bot.id, acct.bot.platform) === acct.bot &&
           acct.bot.status === 'online' && acct.bot.selfId === acct.selfId) continue
-      acct.archive.dispose()
+      acct.dispose()
       connections.delete(id)
     }
-    // A platform account has one schedule. Group-specific excerpts never feed its default diary.
     for (const bot of qqBots()) {
       const tick = async () => {
         const acct = online(bot.id, bot.platform)
         if (acct) await run(acct)
       }
       try {
-        if (ctx.withProfile) await ctx.withProfile({
-          platform: bot.platform, botId: bot.id, id: bot.selfId, type: 'private',
-        }, tick)
-        else await tick()
+        await tick()
       } catch (error) {
         ctx.logger.warn('QQ 空间任务失败', bot.platform, bot.id, String(error))
       }

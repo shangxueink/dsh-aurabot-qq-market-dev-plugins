@@ -7,15 +7,16 @@ import { join } from 'node:path'
 export const toolNames = ['mention_history']
 export const toolSummary = '查询最近谁在群里提到我及相关聊天内容。'
 
+export const reusable = true
 export const name = '谁提到了我'
 export const usage =
   '只在当前群或频道查询最近七天的提及，过期记录在下次访问时清理，每个会话最多记录 500 条。直接问「谁 @ 我了」可唤起本轮聊天，每个群 30 秒一次。'
 const ttl = 7 * 86400000
 type Mention = { id: string; from: string; name: string; to: string[]; text: string; at: number }
 type Host = Ctx
-function identity(target: Target, self: string, partition = '') {
+function identity(target: Target, self: string) {
   return createHash('sha256')
-    .update(JSON.stringify([target.platform, target.botId, self, target.type, target.id, ...(partition ? [partition] : [])]))
+    .update(JSON.stringify([target.platform, target.botId, self, target.type, target.id]))
     .digest('hex')
 }
 function mentioned(elements: Session['elements'], ids: Set<string>) {
@@ -58,7 +59,7 @@ export function apply(ctx: Host) {
     const ids = new Set<string>()
     mentioned(session.elements, ids)
     if (ids.size && messageId) {
-      const { rows, save } = history(identity(target, bot.selfId, ctx.profileScope?.(target).partition))
+      const { rows, save } = history(identity(target, bot.selfId))
       if (!rows.some((row) => row.id === messageId)) {
         rows.push({
           id: messageId,
@@ -84,7 +85,7 @@ export function apply(ctx: Host) {
     const bot = ctx.bots.get(target.botId, target.platform)
     if (!bot?.selfId || (turn.selfId && bot.selfId !== turn.selfId)) return []
     const self = bot.selfId
-    const room = identity(target, self, ctx.profileScope?.(target).partition)
+    const room = identity(target, self)
     return {
       name: 'mention_history',
       description:

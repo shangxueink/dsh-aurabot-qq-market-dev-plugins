@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { database } from './database.mjs'
@@ -18,8 +17,8 @@ test('Steam API Key 启动必填，未配置或只有空白时不能运行', () 
 const steamId = '76561197960389184'
 const table = 'steam_game_subscription'
 const vanity = 'https://steamcommunity.com/id/Little_Fish-88/'
-async function fixture(t) {
-  const db = await database(t)
+async function fixture(t, shared, instanceUuid = 'test') {
+  const db = shared ?? await database(t)
   const calls = [],
     sent = [],
     logs = [],
@@ -51,7 +50,8 @@ async function fixture(t) {
         return (await ctx.broadcastTo([source], content))[0]
       },
     },
-    instanceId: 'test',
+    instanceId: 'shared-name',
+    instanceUuid,
     database: db,
     root: { config: { enabled: true } },
     config: { SteamApiKey: 'not-a-live-key' },
@@ -636,12 +636,10 @@ test('为同一玩家追加群时先询问，拒绝同轮自选和重放，确�
     ['one', 'one'],
   )
   assert.equal((await confirm()).ok, false)
-  // 共用数据但代理不同，两个分批的同一事件必须给订阅中心完全相同的抽选集合。
   const draws = []
-  ctx.profileScope = target => ({ id: target.id, partition: '', storageKey: ctx.instanceId })
-  ctx.subscriptions.publish = async ({distribution}) => {
+  ctx.subscriptions.publish = async ({ distribution }) => {
     draws.push(distribution)
-    return {ok: true, receipts: []}
+    return { ok: true, receipts: [] }
   }
   player.gameextrainfo = '新游戏'
   player.gameid = '1'
@@ -986,29 +984,24 @@ test('好友按游戏、在线、离线和未知分组，超过 24 位时分页'
   assert.deepEqual(pages.flat().slice(-4).map((f) => f.detail), ['正在玩 Test', '离开', '离线', '暂时无法查询'])
 })
 
-test('同一适配器按运行方案分开轮询并保留已切走的订阅', async t => {
-  const {run,ctx,calls,sent,rows,on,player}=await fixture(t)
-  const route={'100':'a','200':'b'}
-  const active=new AsyncLocalStorage()
-  const key=id=>JSON.stringify([ctx.instanceId,id])
-  ctx.profileScope=t=>{const id=route[t.id];return {id,partition:id,storageKey:key(id)}}
-  ctx.storageScopes=()=>[ctx.instanceId,...['a','b','c'].map(key)]
-  ctx.withProfile=(t,fn)=>active.run(route[t.id],fn)
-  Object.defineProperty(ctx,'config',{get:()=>({SteamApiKey: active.getStore() || '',broadcastWithImage:false})})
-  assert.equal((await run()).ok,true)
-  assert.equal((await run('subscribe','123456','200')).ok,true)
-  assert.equal((await rows()).length,2)
-  calls.length=0
-  player.gameextrainfo='游戏'
-  player.gameid='1'
-  await on.tick()
-  assert.deepEqual(calls.map(c=>c.init.headers['x-webapi-key']).sort(),['a','b'])
-  assert.deepEqual(sent.map(s=>s.target.id).sort(),['100','200'])
-  route['100']='c'
-  assert.doesNotMatch((await run('list')).message,/7656/)
-  calls.length=0
-  await on.tick()
-  assert.deepEqual(calls.map(c=>c.init.headers['x-webapi-key']),['b'])
-  route['100']='a'
-  assert.match((await run('list')).message,/小鱼.*7656/)
+test('共用数据库和适配器的两份实例各自轮询、投递和恢复订阅', async t => {
+  const a = await fixture(t)
+  const b = await fixture(t, a.ctx.database, 'second')
+  for (const [instance, id, key] of [[a, '100', 'first'], [b, '200', 'second']]) {
+    instance.ctx.config = { SteamApiKey: key, broadcastWithImage: false }
+    assert.equal((await instance.run('subscribe', '123456', id)).ok, true)
+    instance.calls.length = 0
+    instance.player.gameextrainfo = '游戏'
+    instance.player.gameid = '1'
+  }
+  assert.equal((await a.rows()).length, 2)
+  await Promise.all([a.on.tick(), b.on.tick()])
+  assert.deepEqual(a.calls.map(c => c.init.headers['x-webapi-key']), ['first'])
+  assert.deepEqual(b.calls.map(c => c.init.headers['x-webapi-key']), ['second'])
+  assert.deepEqual(a.sent.map(s => s.target.id), ['100'])
+  assert.deepEqual(b.sent.map(s => s.target.id), ['200'])
+  const copy = await fixture(t, a.ctx.database, 'copy')
+  assert.doesNotMatch((await copy.run('list')).message, /7656/)
+  const restarted = await fixture(t, a.ctx.database)
+  assert.match((await restarted.run('list')).message, /小鱼.*7656/)
 })

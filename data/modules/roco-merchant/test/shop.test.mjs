@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from 'node:async_hooks'
 import { database } from './database.mjs'
 import { apply } from '../lib/index.js'
 import { render } from '../lib/card.js'
@@ -33,8 +32,8 @@ const html =
         '</em><em class="shop_price">价格：16w</em></li>',
     )
     .join('')
-async function fixture(t) {
-  t.mock.timers.enable({ apis: ['Date'], now: time('08:03') })
+async function fixture(t, shared, instanceUuid = 'a') {
+  if (!shared) t.mock.timers.enable({ apis: ['Date'], now: time('08:03') })
   const on = {},
     sent = [],
     calls = []
@@ -62,8 +61,9 @@ async function fixture(t) {
         return (await ctx.broadcastTo([source], content))[0]
       },
     },
-    database: await database(t),
-    instanceId: 'a',
+    database: shared ?? await database(t),
+    instanceId: 'shared-name',
+    instanceUuid,
     broadcastTo: async ([target], parts) => {
       assert.equal(target.type, 'group')
       return [{ ok: (await bot.sendMessage(target.id, parts)).length > 0 }]
@@ -407,26 +407,22 @@ test('洛克万事屋继承活动时段，名称取图失败后从图鉴补图�
   assert.equal(markup.match(/<img src="data:image\/png;base64,/g)?.length, 2)
 })
 
-test('两个群使用不同方案的时间与 HTTP 路径，定时任务不会串用上一个群的配置', async (t) => {
-  const { ctx, run, goto, sent } = await fixture(t)
-  const active = new AsyncLocalStorage()
-  ctx.withProfile = (target, fn) => active.run(target.id, fn)
-  ctx.profileScope = (target) => ({ id: target.id, partition: '', storageKey: ctx.instanceId })
-  Object.defineProperty(ctx, 'config', {
-    get: () => ({ scheduleTimes: [active.getStore() === '100' ? '08:05' : '08:06'] }),
-  })
-  const request = ctx.http.fetch
-  const routes = []
-  ctx.http.fetch = async (url) => {
-    routes.push(active.getStore())
-    return request(url)
+test('同一数据库两份实例的时间、HTTP 请求和群订阅相互独立', async t => {
+  const a = await fixture(t)
+  const b = await fixture(t, a.ctx.database, 'b')
+  for (const [instance, id, when] of [[a, '100', '08:05'], [b, '200', '08:06']]) {
+    instance.ctx.config = { scheduleTimes: [when] }
+    const result = await instance.run('subscribe', 4, id, '群 ' + id + ' 订阅洛克王国，全部推送', '1', 'all')
+    assert.ok(result.ok)
   }
-  const result = await run('subscribe', 4, '100，200', '群 100，200 订阅洛克王国，全部推送', '1', 'all')
-  assert.ok(result.ok)
-  await goto('08:05')
-  assert.deepEqual(routes, ['100', '100'])
-  assert.deepEqual(sent.map(([id]) => id), ['100'])
-  await goto('08:06')
-  assert.deepEqual(routes, ['100', '100', '200', '200'])
-  assert.deepEqual(sent.map(([id]) => id), ['100', '200'])
+  await a.goto('08:05')
+  await b.on.tick()
+  assert.equal(a.calls.length, 2)
+  assert.equal(b.calls.length, 0)
+  await b.goto('08:06')
+  await a.on.tick()
+  assert.equal(a.calls.length, 2)
+  assert.equal(b.calls.length, 2)
+  assert.deepEqual(a.sent.map(([id]) => id), ['100'])
+  assert.deepEqual(b.sent.map(([id]) => id), ['200'])
 })

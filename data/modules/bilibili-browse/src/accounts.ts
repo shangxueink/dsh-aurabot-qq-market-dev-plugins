@@ -4,8 +4,6 @@ import { createSessions, desktopAvailable } from './sessions.js'
 import { assertSite, platforms } from './sites.js'
 
 export function registerAccounts(ctx: Ctx) {
-  // Only hosts predating the backend factory own the account services.
-  // Let the registry reject collisions instead of reporting a partial startup.
   if (!ctx.createPlatformAccountBackend) return
   const backend = ctx.createPlatformAccountBackend()
   const provider = registerBilibili(ctx, backend)

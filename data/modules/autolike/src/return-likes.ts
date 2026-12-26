@@ -50,7 +50,6 @@ export function installReturnLikes(ctx: Ctx) {
     const event = eventTime !== undefined
     if (!enabled()) return '自动回赞已关闭或处于调试模式。'
     let result = '未找到本人今天的新赞。没有时间戳时请再点赞并重新检查。'
-    if (ctx.configForBot?.(bot)?.autoReturn === false) return '当前实例未启用回赞。'
     if (!available(bot, false)) return '当前网关不支持 send_like。'
     const selfId = bot.selfId
     const key = createHash('sha256')
@@ -60,8 +59,7 @@ export function installReturnLikes(ctx: Ctx) {
       enabled() &&
       ctx.bots.get(bot.id, bot.platform) === bot &&
       bot.selfId === selfId &&
-      available(bot, false) &&
-      ctx.configForBot?.(bot)?.autoReturn !== false
+      available(bot, false)
     const prev = running.get(key)
     if (prev && !only) return
     let finish!: () => void

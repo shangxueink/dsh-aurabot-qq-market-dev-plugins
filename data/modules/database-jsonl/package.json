@@ -13,7 +13,7 @@
     "platforms": [
       "*"
     ],
-    "category": "manage",
+    "category": "social",
     "minPluginVersion": "2.0.0-beta.26",
     "capabilities": [
       "filesystem"

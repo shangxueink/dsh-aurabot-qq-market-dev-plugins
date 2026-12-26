@@ -6,6 +6,7 @@ export const description =
 export const version = '1.0.1'
 export const toolNames = []
 export const author = 'shangxueink'
+export const category = 'social'
 export const tags = ['提醒', '效率工具']
 export const usage =
   '在聊天中发送 `remind <分钟数> <提醒内容>`（例如 `remind 10 记得喝水`），支持 1～1440 分钟内的定时提醒。'

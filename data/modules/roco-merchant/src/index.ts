@@ -20,7 +20,7 @@ import {
   type Target,
 } from 'aurabot'
 import { render } from './card.js'
-import { clock, createShop, defaults } from './shop.js'
+import { clock, createShop } from './shop.js'
 
 export const toolNames = [
   'roco_merchant_current',
@@ -35,8 +35,14 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
 
 export const name = '洛克王国购买订阅插件'
 export const inject = ['database', 'http', 'subscriptions']
-export const usage =
-  '权限 4 及以上可在群里 @机器人 说「在本群开启洛克王国商店播报」。也可以指定当前机器人的白名单群或说「发到我的私聊」。说「取消本群商店播报」即可退订。查询「商店现在卖什么」不会添加订阅。在订阅推送中心查看接收范围。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+export const usage = `**查询商品**　问「商店现在卖什么？」只会查询商品，不会添加订阅。
+
+**订阅播报**　权限 4 及以上可在群里 @机器人 说「在本群开启洛克王国商店播报」。也可以指定当前机器人的白名单群，或说「发到我的私聊」。
+
+**推送范围**　在订阅推送中心查看接收范围。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。
+
+**取消订阅**　说「取消本群商店播报」即可退订。群主或权限 4 及以上的用户也可引用一条播报说「以后别播这个了」，只取消当前群的这个来源。找不到原消息时，可以先问「本群有哪些订阅？最近播报了什么？」`
+const defaults = ['08:05', '12:05', '16:05', '20:05']
 export const config = Schema.object({
   preferredSource: Schema.union([
     Schema.const('arkmeng').description('洛克万事屋'),
@@ -91,18 +97,12 @@ export function apply(ctx: Ctx) {
     },
     { primary: 'id' },
   )
-  const storage = (target: Target) => ctx.profileScope?.(target).storageKey ?? ctx.instanceId
-  function scoped<T>(target: Target, fn: () => T): T {
-    return ctx.withProfile ? ctx.withProfile(target, fn) : fn()
-  }
-  const scopes = () => ctx.storageScopes?.() ?? [ctx.instanceId]
+  const instance = ctx.instanceUuid ?? ctx.instanceId
   const recipient = (row: Group): Target => ({
     platform: row.platform, botId: row.botId, type: row.kind || 'group', id: row.groupId,
   })
   async function subscriptions() {
-    const keys = scopes()
-    const rows = await db.get(table, { scope: keys.length === 1 ? keys[0] : keys })
-    return rows.filter(g => g.scope === storage(recipient(g)))
+    return db.get(table, { scope: instance })
   }
   const router = ctx.subscriptions!
   router.register({
@@ -145,7 +145,7 @@ export function apply(ctx: Ctx) {
   })
   function allowed(row: Group) {
     const bot = ctx.bots.get(row.botId, row.platform)
-    if (row.scope !== storage(recipient(row)) || !active() || !bot || bot.status !== 'online' || bot.selfId !== row.selfId) return
+    if (row.scope !== instance || !active() || !bot || bot.status !== 'online' || bot.selfId !== row.selfId) return
     if (
       ctx.accessOf({
         bot,
@@ -157,7 +157,7 @@ export function apply(ctx: Ctx) {
     )
       return bot
   }
-  function timesForProfile() {
+  function scheduleTimes() {
     const times = new Set<number>()
     for (const value of ctx.config.scheduleTimes ?? defaults) {
       if (!/^(0[89]|1\d|2[0-3]):[0-5]\d$/.test(value)) {
@@ -184,14 +184,14 @@ export function apply(ctx: Ctx) {
     const batches = new Map<string, Group[]>()
     for (const row of await subscriptions()) {
       if (row.lastRound === round.key || !allowed(row)) continue
-      const key = JSON.stringify([row.platform, row.botId, ctx.profileScope?.(recipient(row)).id])
+      const key = JSON.stringify([row.platform, row.botId, row.selfId])
       if (!batches.has(key)) batches.set(key, [])
       batches.get(key)!.push(row)
     }
     const candidates = new Map<string, string[]>()
     const pending = []
     for (const rows of batches.values()) {
-      const batch = scoped(recipient(rows[0]), () => dueBatch(rows, now, round))
+      const batch = dueBatch(rows, now, round)
       if (!batch) continue
       pending.push(batch)
       const scope = batch.groups[0].scope
@@ -199,13 +199,11 @@ export function apply(ctx: Ctx) {
       for (const g of batch.groups) candidates.get(scope)!.push(g.binding || String(g.since))
     }
     for (const { groups, scheduled } of pending) {
-      await scoped(recipient(groups[0]), () =>
-        tickBatch(groups, scheduled, round, candidates.get(groups[0].scope)!),
-      ).catch(() => ctx.logger.warn('远行商人播报检查失败，将在本次播报窗口内重试。'))
+      await tickBatch(groups, scheduled, round, candidates.get(groups[0].scope)!).catch(() => ctx.logger.warn('远行商人播报检查失败，将在本次播报窗口内重试。'))
     }
   }
   function dueBatch(rows: Group[], now: number, round: ReturnType<typeof clock>) {
-    const due = [...timesForProfile()].filter(
+    const due = [...scheduleTimes()].filter(
       (time) =>
         time <= round.minute &&
         time + 10 > round.minute &&
@@ -226,7 +224,7 @@ export function apply(ctx: Ctx) {
       return undefined
     })
     const distribution = {
-      event: groups[0].scope === ctx.instanceId ? round.key : JSON.stringify([groups[0].scope, round.key]),
+      event: JSON.stringify([instance, round.key]),
       candidates,
     }
     for (const g of groups)
@@ -294,7 +292,7 @@ export function apply(ctx: Ctx) {
   })
   function group(target: Target, selfId: string, groupId: string): Group {
     const { platform, botId } = target
-    const scope = storage({ ...target, id: groupId })
+    const scope = instance
     const id = createHash('sha256')
       .update(
         JSON.stringify([
@@ -364,7 +362,7 @@ export function apply(ctx: Ctx) {
     const { botId, platform, selfId, scope } = rows[0]
     if (rows.some(r => r.scope !== scope)) return refuse('目标群使用不同的独立订阅库，请分别订阅。')
     const pool = (await db.get(table, { scope, botId, platform, selfId })).filter(
-      (g) => g.kind !== 'private' && g.scope === storage(recipient(g)),
+      (g) => g.kind !== 'private' && g.scope === instance,
     )
     const others = pool.filter((g) => !keys.includes(g.id))
     const strategy =

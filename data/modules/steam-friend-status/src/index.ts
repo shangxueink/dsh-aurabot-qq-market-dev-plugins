@@ -30,8 +30,17 @@ export const toolSummary =
 
 export const name = 'Steam 好友状态订阅'
 export const inject = ['database', 'http', 'subscriptions']
-export const usage =
-  '先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，附上个人主页或好友码。也可以说「推送到群 123456」「发到我的私聊」「查看本群订阅」或「取消订阅」。在群内说「看看本群 Steam 好友列表」按游戏和在线状态分组查看所有已订阅玩家。只查询时说「这两个人现在在玩什么？」并附主页，不会创建订阅。只播报公开的游戏变化。说「订阅我的 Steam 好友码 123456」或「绑定 @群友 的 Steam 账号 123456」可按接收群的群名片播报，已有订阅也能补绑。同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。群主或权限 4 及以上的用户可直接引用一条播报说「以后别播这个了」，只取消当前群的这个来源。没有原消息时，可以先问「本群有哪些订阅？最近播报了什么？」'
+export const usage = `**准备工作**　先填写 [Steam Web API Key](https://steamcommunity.com/dev/apikey)，不要在群里发送密钥。只播报公开的游戏变化。
+
+**订阅**　权限 4 及以上可 @机器人 说「把这两位 Steam 好友的游戏状态订阅到本群」，并附上个人主页或好友码。也可以说「推送到群 123456」或「发到我的私聊」。
+
+**查看与查询**　说「查看本群订阅」查看订阅，或说「看看本群 Steam 好友列表」按游戏和在线状态分组查看。只想查询时，附上主页并问「这两个人现在在玩什么？」，不会创建订阅。
+
+**绑定群名片**　说「订阅我的 Steam 好友码 123456」或「绑定 @群友 的 Steam 账号 123456」，可按接收群的群名片播报。已有订阅也能补绑。
+
+**多群推送**　同一来源订阅到多个群时，请明确选择全部推送、每次随机一群或只改到指定群。
+
+**取消订阅**　可以说「取消订阅」。群主或权限 4 及以上的用户可引用一条播报说「以后别播这个了」，只取消当前群的这个来源。找不到原消息时，可以先问「本群有哪些订阅？最近播报了什么？」`
 export const config = Schema.object({
   SteamApiKey: Schema.string()
     .role('secret')
@@ -143,7 +152,7 @@ function binding(request: ToolSourceMessage, value: unknown, count: number, self
 export function apply(ctx: Ctx) {
   const db = ctx.database!
   const api = steam(ctx)
-  const replies = followups(t => ctx.profileScope?.(t).partition || '')
+  const replies = followups()
   ctx.on('message-deleted', notice => replies.revoke(notice))
   ctx.on('message-updated', notice => replies.revoke(notice))
   db.extend(
@@ -171,15 +180,9 @@ export function apply(ctx: Ctx) {
       unique: [['scope', 'platform', 'botId', 'selfId', 'kind', 'groupId', 'steamId']],
     },
   )
-  const storage = (target: Target) => ctx.profileScope?.(target).storageKey ?? ctx.instanceId
-  function scoped<T>(target: Target, fn: () => T): T {
-    return ctx.withProfile ? ctx.withProfile(target, fn) : fn()
-  }
-  const scopes = () => ctx.storageScopes?.() ?? [ctx.instanceId]
+  const instance = ctx.instanceUuid ?? ctx.instanceId
   async function subscriptions(steamId?: string) {
-    const keys = scopes()
-    const rows = await db.get(table, { scope: keys.length === 1 ? keys[0] : keys, ...(steamId ? { steamId } : {}) })
-    return rows.filter(r => r.scope === storage(recipient(r)))
+    return db.get(table, { scope: instance, ...(steamId ? { steamId } : {}) })
   }
   const router = ctx.subscriptions!
   const playerId = (steamId: string) => 'steam:' + steamId
@@ -193,7 +196,7 @@ export function apply(ctx: Ctx) {
         let removed = 0
         await db.withTransaction(async (tx) => {
           const query = {
-            scope: storage(target),
+            scope: instance,
             platform: target.platform,
             botId: target.botId,
             selfId: target.selfId,
@@ -233,7 +236,7 @@ export function apply(ctx: Ctx) {
     },
     cancel({ feature, target, binding, valid }) {
       return serial(async () => {
-        const scope = storage(target)
+        const scope = instance
         const [row] = await db.get(table, { scope, id: binding })
         const dest = row && recipient(row)
         if (
@@ -292,7 +295,7 @@ export function apply(ctx: Ctx) {
     const target = recipient(r)
     const bot = ctx.bots.get(r.botId, r.platform)
     return (
-      r.scope === storage(target) && active() &&
+      r.scope === instance && active() &&
       bot?.status === 'online' &&
       bot.selfId === r.selfId &&
       ctx.accessOf({
@@ -393,17 +396,14 @@ export function apply(ctx: Ctx) {
   async function poll() {
     const batches = new Map<string, Subscription[]>()
     for (const row of distinct((await subscriptions()).filter(allowed))) {
-      const key = JSON.stringify([row.platform, row.botId, ctx.profileScope?.(recipient(row)).id])
+      const key = JSON.stringify([row.platform, row.botId, row.selfId])
       if (!batches.has(key)) batches.set(key, [])
       batches.get(key)!.push(row)
     }
-    // 查询按方案走各自的密钥和代理。共用订阅库的同一事件只抽取一次投递目标。
     const candidates = new Map<string, Subscription[]>()
     const deliveries: Array<() => Promise<void>> = []
     for (const rows of batches.values()) {
-      await scoped(recipient(rows[0]), async () => {
-        if (String(ctx.config.SteamApiKey ?? '').trim()) await pollBatch(rows, candidates, deliveries)
-      })
+      if (String(ctx.config.SteamApiKey ?? '').trim()) await pollBatch(rows, candidates, deliveries)
     }
     for (const deliver of deliveries) await deliver()
   }
@@ -447,10 +447,7 @@ export function apply(ctx: Ctx) {
         if (!candidates.has(key)) candidates.set(key, [])
         candidates.get(key)!.push(row)
       }
-      const target = recipient(records[0])
-      const route = ctx.profileScope?.(target).id
-      deliveries.push(() => scoped(target, async () => {
-        if (route !== ctx.profileScope?.(target).id) return
+      deliveries.push(async () => {
         const names = await memberNames(changedRows)
         const cards = new Map<string, Awaited<ReturnType<typeof render>>>()
         for (const [steamId, p] of players) {
@@ -467,7 +464,7 @@ export function apply(ctx: Ctx) {
             candidates: changed.map((row) => row.id),
           }
           for (const row of rows) {
-            if (!allowed(row) || ctx.profileScope?.(recipient(row)).id !== route) continue
+            if (!allowed(row)) continue
             const update = updates.get(row.id)
             if (!update) {
               if (row.steamName !== p.name || p.gameId !== row.gameId)
@@ -515,7 +512,7 @@ export function apply(ctx: Ctx) {
             }).catch(() => ctx.logger.warn('Steam 群播报未确认，将在下次检查时重新核对。'))
           }
         }
-      }))
+      })
     }
   }
   let busy = false
@@ -548,7 +545,7 @@ export function apply(ctx: Ctx) {
     const rows = distinct(
       (
         await db.get(table, {
-          scope: storage(target),
+          scope: instance,
           platform: target.platform,
           botId: target.botId,
           selfId,
@@ -563,7 +560,7 @@ export function apply(ctx: Ctx) {
     for (let i = 0; i < rows.length; i += 100) {
       check()
       const batch = rows.slice(i, i + 100)
-      const players = await scoped(target, () => api.players(batch.map((r) => r.steamId)))
+      const players = await api.players(batch.map((r) => r.steamId))
       for (const row of batch) {
         const p = players.get(row.steamId)
         friends.push(friend(names.get(row.id) || p?.name || row.steamName || row.steamId, p))
@@ -603,7 +600,7 @@ export function apply(ctx: Ctx) {
     const action = String(args.action)
     if (action === 'unsubscribe' && request.replyId)
       throw new Problem('引用播报请使用 subscription_cancel，只传当前请求的 messageId。')
-    const scope = storage(target)
+    const scope = instance
     const room = {
       scope,
       platform: target.platform,
@@ -617,7 +614,7 @@ export function apply(ctx: Ctx) {
       !request.mentionIds?.length && (args.memberId == null || args.memberId === 'self')
     const reply = personal ? replies.find(target, selfId, request, String(args.steamRequestId)) : undefined
     function check() {
-      if (!active() || !valid() || scope !== storage(target) || (reply && !reply.valid())) throw new Problem('当前请求已失效。')
+      if (!active() || !valid() || (reply && !reply.valid())) throw new Problem('当前请求已失效。')
     }
     check()
     if (!['list', 'subscribe', 'unsubscribe', 'status'].includes(action))
@@ -636,7 +633,7 @@ export function apply(ctx: Ctx) {
       const lines: string[] = []
       for (let i = 0; i < rows.length; i += 100) {
         const batch = rows.slice(i, i + 100)
-        const players = await scoped(target, () => api.players(batch.map((r) => r.steamId)))
+        const players = await api.players(batch.map((r) => r.steamId))
         check()
         for (const r of batch) {
           const p = players.get(r.steamId)
@@ -665,7 +662,7 @@ export function apply(ctx: Ctx) {
     })
     const ids = new Set<string>()
     for (const identity of identities) {
-      ids.add(identity.steamId ?? (await scoped(target, () => api.resolve(identity.vanity!))))
+      ids.add(identity.steamId ?? (await api.resolve(identity.vanity!)))
       check()
     }
     const query = { ...room, steamId: [...ids] }
@@ -683,7 +680,7 @@ export function apply(ctx: Ctx) {
       action === 'subscribe' && target.type !== 'private'
         ? binding(request, args.memberId, inputs.length, selfId, own)
         : undefined
-    const players = await scoped(target, () => api.players([...ids]))
+    const players = await api.players([...ids])
     check()
     const lines = [...ids].map((id) => {
       const player = players.get(id)
@@ -704,7 +701,7 @@ export function apply(ctx: Ctx) {
         (r.kind || 'group') === room.kind && r.groupId === room.groupId
       const existing = new Set(bound.filter(here).map((r) => r.steamId))
       if (memberId === '' && !existing.size) throw new Problem('当前会话尚未订阅这位玩家。')
-      const pool = bound.filter((r) => target.type !== 'private' && r.kind !== 'private' && r.scope === storage(recipient(r)))
+      const pool = bound.filter((r) => target.type !== 'private' && r.kind !== 'private' && r.scope === instance)
       const others = pool.filter((r) => !here(r))
       const strategy =
         target.type === 'private'
@@ -828,7 +825,6 @@ export function apply(ctx: Ctx) {
     const execute = (args: Record<string, unknown>) =>
       respond(
         args.action === 'subscribe'
-          // 多群策略确认时框架会替换 messageId，保留发起请求的消息 ID 用来校验分条补充。
           ? subscriptionChange(ctx, turn, { ...args, steamRequestId: args.messageId }, manage)
           : manage(turn, args),
       )

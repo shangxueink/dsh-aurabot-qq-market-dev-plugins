@@ -2,6 +2,7 @@ import type { Ctx, ToolContext } from 'aurabot'
 
 export const toolNames = ['qq_react_message']
 
+export const reusable = true
 export const name = '表情回应'
 export const usage =
   '在支持消息表情的 QQ 或 OneBot 群聊中，说「给这条消息贴个 👍」。可以指定原消息 ID 和单个 emoji 或 QQ 表情编号。'

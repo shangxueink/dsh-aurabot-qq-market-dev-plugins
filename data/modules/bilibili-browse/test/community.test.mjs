@@ -380,7 +380,13 @@ test('每轮只开一个订阅，四个浏览器站点按来源保留链接，�
     let launches = 0,
       closed = 0,
       offered = 0
+    const pending = new Set()
     const ctx = {
+      on(event, fn) {
+        assert.equal(event, 'dispose')
+        pending.add(fn)
+        return () => { if (pending.delete(fn)) fn() }
+      },
       scope: { isActive: true },
       config: { subscriptions: [], perRun: 3, maxRunsPerDay: 3 },
       bots: [{}],
@@ -445,6 +451,7 @@ test('每轮只开一个订阅，四个浏览器站点按来源保留链接，�
     assert.equal(state.data.counts.browse, undefined)
     ctx.config.subscriptions = [site]
     const result = await task.run(true)
+    assert.equal(pending.size, 0)
     assert.equal(result.count, 1)
     assert.equal(result.items[0].url, href)
     assert.deepEqual(result.items[0].comments, ['评论'])

@@ -101,7 +101,6 @@ function collect(dir, main) {
   for (const sub of ['lib', 'dist', 'assets', 'docs']) {
     if (existsSync(join(dir, sub))) names.push(...walk(join(dir, sub), dir))
   }
-  // Only bundle the two declared Markdown assets, never arbitrary runtime data.
   if (basename(dir) === 'human') names.push('data/human.md', 'data/nsfw-agents.md')
   if (!names.includes(main))
     throw new Error(`构建后找不到入口 ${main}，检查 package.json 的 main 和 tsconfig 的 outDir`)
@@ -154,6 +153,9 @@ async function buildAndPackage(dir, pkg) {
   const settings = isSchema(config) ? schemaToSettings(config) : undefined
   const metadata = { ...pkg.aurabot }
   if (settings) metadata.settings = settings
+  for (const key of ['reusable', 'scoped']) {
+    if (typeof entry[key] === 'boolean') metadata[key] = entry[key]
+  }
   if (typeof entry.usage === 'string') metadata.usage = entry.usage
   if (typeof entry.panel === 'string') metadata.panel = entry.panel
   if (entry.configSections?.length) metadata.configSections = entry.configSections

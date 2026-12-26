@@ -9,7 +9,6 @@ export function mine(text: string) {
   return /我(?:自己)?的\s*(?:steam|游戏状态|游戏动态|好友码|游戏播报)|绑定我自己|(?:那)?我呢[?？,，\s]*(?:我也)?(?:要|想)?订阅|(?:也)?订阅(?:一下)?我(?:自己)?(?:的|吧|呀|啊|[，,！!\s]|$)/i.test(text)
 }
 
-// Only an explicitly labelled friend code can take precedence over a vanity link.
 export function friendCode(text: string) {
   if ((text.match(/steamcommunity\.com\//gi)?.length || 0) > 1) return
   const body = text.replace(/(?:https?:\/\/)?(?:www\.)?steamcommunity\.com\/id\/[\w-]+\/?/gi, ' ')
@@ -20,7 +19,7 @@ export function friendCode(text: string) {
   if (!/(?:好友码(?:是|为)?(?:这个|这个是)?\s*[:：]?\s*\d+|\d+\s*(?:是我(?:自己)?的)?(?:steam\s*)?好友码)/i.test(body)) return
   try {
     if (verifyInput(code, text).steamId) return code
-  } catch { /* not a valid Steam identifier */ }
+  } catch {  }
 }
 
 type Pending = {
@@ -33,11 +32,9 @@ type Pending = {
 const room = (target: Target, selfId: string) =>
   JSON.stringify([target.platform, target.botId, selfId, target.type, target.id])
 
-
-// Never use numbers from quoted text, model output or another participant.
-export function followups(partition: (t: Target) => string = () => '') {
+export function followups() {
   const key = (target: Target, selfId: string, user: string) =>
-    JSON.stringify([room(target, selfId), user, partition(target)])
+    JSON.stringify([room(target, selfId), user])
   const pending = new Map<string, Pending>()
   function observe(s: Session) {
     if (s.target?.type !== 'group' || !s.messageId || !s.userId || !s.bot.selfId) return false
@@ -54,7 +51,6 @@ export function followups(partition: (t: Target) => string = () => '') {
       return false
     }
     if (/订阅|绑定/.test(text) && /steam|好友码/i.test(text)) {
-      // An incidental recap without another player or action does not replace the request.
       if (!/好友码|steamcommunity\.com|\d|绑定|查|列出|去重|私聊/i.test(text) && !mine(text)) return false
       pending.delete(k)
       if ((text.match(/steamcommunity\.com\//gi)?.length || 0) > 1 ||

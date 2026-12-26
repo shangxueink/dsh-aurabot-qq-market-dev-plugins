@@ -7,6 +7,7 @@ export const version = '1.2.2'
 export const toolNames = []
 export const reloadOnConfig = true
 export const author = 'shangxueink'
+export const category = 'tool'
 export const tags = ['哔哩哔哩', '链接解析', '实用工具']
 export const usage =
   '单独发送 BV 号、视频链接或 `b23.tv` 短链即可解析。带提问、引用或 @ 机器人的分享会留给聊天处理。默认只回复播放链接。开启「是否发送视频」后，指令和自动解析都会在原回复后单独发送对应分 P 的视频。受限、超大或下载失败时保留原回复。'
@@ -48,7 +49,6 @@ const directLink =
   /(?:https?:\/\/)?(?:(?:www\.|m\.)?bilibili\.com\/video\/)?\b(BV[0-9A-Za-z]{10})\b/i
 const shareTitle = /(【[^】\r\n]+】)\s*$/
 
-// A question with a link belongs to chat. Only intercept a standalone share.
 function standaloneShare(session) {
   if (session.quote || session.replyTo || session.elements?.some((el) => el.type === 'at' || el.type === 'quote'))
     return false

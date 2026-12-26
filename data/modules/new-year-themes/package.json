@@ -1,14 +1,14 @@
 {
   "name": "@aurabot-plugin/new-year-themes",
   "version": "2.0.6",
-  "description": "为控制台添加朱砂春联和元宵灯市两套春节配色。",
+  "description": "为控制台添加朱砂春联和元宵灯饰，均支持浅色、深色和跟随系统。",
   "type": "module",
   "license": "MIT",
   "main": "lib/index.js",
   "aurabot": {
     "api": 3,
     "displayName": "新年配色方案",
-    "category": "creative",
+    "category": "tool",
     "platforms": [
       "*"
     ],
@@ -19,6 +19,7 @@
     "build": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@types/node": "^22.20.5",
     "typescript": "^5.6.3"
   }
 }

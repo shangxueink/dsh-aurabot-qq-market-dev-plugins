@@ -21,7 +21,7 @@ const extension: Record<string, string> = {
 }
 
 export function createAssets(ctx: Ctx) {
-  const dir = () => ctx.profileScope?.().partition ? ctx.botScope().dataDir('images') : ctx.dataDir('images')
+  const dir = () => ctx.dataDir('images')
   function path(id: string) {
     if (!/^[0-9a-f]{64}\.(jpg|png|gif|webp)$/.test(id)) throw Error('图片编号无效')
     return join(dir(), id)

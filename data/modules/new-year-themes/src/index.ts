@@ -1,61 +1,62 @@
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { Ctx } from 'aurabot'
-export const toolNames = [] as const
 
+export const toolNames = [] as const
 export const name = '新年配色方案'
 export const botScoped = false
-export const usage = '启用后打开 **外观 → 配色方案**，选择浅色的「朱砂春联」或暗色的「元宵灯市」。'
+export const usage = '启用后打开 **外观 → 主题配色**，选择「朱砂春联」或「元宵灯饰」。两套配色都支持浅色、深色和跟随系统。'
 
 export function apply(ctx: Ctx) {
+  const instance = ctx.instanceId.slice(ctx.id.length + 1)
+  const prefix = '/ext/' + ctx.id + (instance ? '/i/' + instance : '')
+  function scene(file: string, revision = '') {
+    const path = '/theme/' + file + revision + '.svg'
+    ctx.server.get(path, async (_, res) => {
+      const data = await readFile(join(ctx.pluginDir, 'assets', file + '.svg'))
+      res.setHeader('Cache-Control', 'private, max-age=3600')
+      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src data:; sandbox")
+      ctx.server.send(res, 200, data, 'image/svg+xml')
+    })
+    return prefix + path
+  }
+
+  const springDots = '#BD2821 #FFF6E6 #FFE0CB'
   ctx.theme('ext-spring-couplets', {
-    styles: {
-      sidebar: {
-        'border-block-start': '3px solid #A33328',
-        background: 'linear-gradient(165deg,#fff8e8,#fbf6ec 45%,#f3e1c2)',
-      },
-      sidebarHeader: { 'border-block-end': '2px solid #BD8A35' },
-      activeEntry: { 'box-shadow': 'inset 3px 0 #AD3025' },
-      breadcrumb: {
-        'border-block-end': '1px solid #BD8A35',
-        background: 'linear-gradient(90deg,#fff5de,#fbf6ec)',
-      },
-      breadcrumbDecoration: {
-        width: '48px',
-        height: '10px',
-        'background-image':
-          'repeating-linear-gradient(45deg,transparent 0 4px,#ad3025 4px 6px,transparent 6px 10px),repeating-linear-gradient(-45deg,transparent 0 4px,#bd8a35 4px 6px,transparent 6px 10px)',
-      },
-    },
     name: '朱砂春联',
+    order: 1,
     mode: 'light',
-    dots: '#AD3025 #BD8A35 #FFF5DE',
+    scene: scene('spring-light'),
+    dots: springDots,
+    trim: '#EAC5B1 #E8BDA7 #C33227 #FFF0D9 #EAD1C2',
     colors:
-      '#F7F0E2 #FBF6EC #FFFDF8 #F1E6D4 #30231C #635046 #786559 #992C25 #A33328 #FFFFFF #F6DDD3 #9D702F #326543 #E3EEDC #845318 #F5E9CC #A92822 #F6DEDA #665D50 #EDE7DD',
-  })
-  ctx.theme('ext-lantern-night', {
-    styles: {
-      sidebar: {
-        background: 'linear-gradient(160deg,#42272c,#2a2329 40%,#211b21)',
-        'border-block-start': '2px solid #a8834c',
-      },
-      breadcrumb: {
-        background: 'linear-gradient(90deg,#39272c,#2a2329)',
-        'border-block-end': '1px solid #96723f',
-      },
-      breadcrumbDecoration: {
-        width: '66px',
-        height: '24px',
-        'background-image':
-          'radial-gradient(ellipse 8px 7px at 12px 12px,#f4bd62 15%,#df6954 60%,#a63a32 99%,transparent),radial-gradient(ellipse 8px 7px at 38px 9px,#f4bd62 15%,#df6954 60%,#a63a32 99%,transparent),linear-gradient(#bd8a35,#bd8a35),linear-gradient(#bd8a35,#bd8a35)',
-        'background-size': '100% 100%,100% 100%,1px 23px,1px 20px',
-        'background-repeat': 'no-repeat',
-        'background-position': '0 0,0 0,12px 0,38px 0',
-      },
-      card: { 'border-color': '#65503c' },
+      '#FDF3E9 #FAEADF #FDF7F2 #F7E9DF #2C0E08 #64382A #85503F #AD241E #B62A24 #FFFFFF #FBC4AA #AB521D #35683D #E3F1DF #8F500B #FBEACD #A62220 #FFDFD9 #735E55 #F2E8DF',
+    alternate: {
+      mode: 'dark',
+      scene: scene('spring-dark'),
+      dots: springDots,
+      trim: '#9B7057 #91654D #C33227 #FFEAD4 #795A4D',
+      colors:
+        '#1A0F0F #271718 #291A19 #201212 #FFF0D6 #E7CBAE #C09E88 #FF9077 #F16C51 #260C06 #602822 #FFC37A #9FCE95 #293B2A #F2C56D #453825 #FF9C91 #4C292B #C1A997 #392928',
     },
-    name: '元宵灯市',
+  })
+  const lanternDots = '#C35C0A #FFE2C9 #D2DED0'
+  ctx.theme('ext-lantern-night', {
+    name: '元宵灯饰',
+    order: 2,
     mode: 'dark',
-    dots: '#F3BE61 #DF6954 #36282C',
+    scene: scene('lantern-dark', '-silk'),
+    dots: lanternDots,
+    trim: '#4C6363 #405758 #735839 #FFBE70 #58736B',
     colors:
-      '#211B21 #2A2329 #352A2E #291F24 #FAEBD9 #D7C1AE #B19B91 #F6C36E #F4BD62 #382511 #4D3932 #F08B66 #A5D597 #293B2A #F2C56D #453825 #FF9C91 #4C292B #B9A8A0 #373035',
+      '#0B1D21 #11272A #142C2F #0F2325 #FFF2DC #D5DCCC #A0BCB6 #FFBA6D #F5AE58 #231100 #514734 #FFD28D #68DA96 #163D30 #FFD078 #443828 #FFAA95 #522F29 #B2C5C1 #273F42',
+    alternate: {
+      mode: 'light',
+      scene: scene('lantern-light', '-silk'),
+      dots: lanternDots,
+      trim: '#FBD7B8 #F3D5B9 #FFE2C6 #C35707 #ECDAC8',
+      colors:
+        '#FDF7F2 #F5F5EC #FFFBF6 #F7EEE5 #221007 #5A4232 #785E4A #A84506 #BF5508 #FFFFFF #FFE3C9 #AC5718 #226842 #E1F2DF #8C5016 #FEEACA #AB3123 #FCE0D9 #746353 #F1E9DE',
+    },
   })
 }

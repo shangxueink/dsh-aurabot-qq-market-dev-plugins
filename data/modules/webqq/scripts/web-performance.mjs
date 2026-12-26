@@ -1,8 +1,4 @@
-// Applied only to the pinned, SHA-256 verified Stapxs QQ Lite 3.5.2 web release.
-// Keep these helpers self-contained: their source is embedded into the browser module.
 export function searchKeys(pinyin, text) {
-  // compact:true builds the full Cartesian product before it returns. Limit the
-  // alternatives at every syllable, including repeated polyphonic characters.
   const input = String(text).slice(0, 128)
   function keys(style) {
     let result = ['']
@@ -66,7 +62,6 @@ export function optimizeWeb(source) {
     source = source.slice(0, index) + to + source.slice(index + from.length)
   }
 
-  // No layout timer or remote dictionary download on the login screen.
   patch('Pu($(document.getElementById("login-wave"))),', '')
   patch('Tu();const Wo=', 'const Wo=')
   patch(
@@ -76,15 +71,10 @@ export function optimizeWeb(source) {
   patch('Math.min(e+100,t.length)', 'Math.min(e+24,t.length)')
   patch('Ii()?Ia(r):Au(r),vr(r)', 'Au(r),vr(r)')
 
-  // The pinned bundle calls os() both on each message and from its Vue watcher.
-  // Only coalesce presentation. Events, unread counters and history stay synchronous.
   patch('function os(){const t=vt(),e=ot(),i=Sm()',
     'const os=(' + scheduleList + ')(webqqRefresh);function webqqRefresh(){const t=vt(),e=ot(),i=Sm()')
-  // Vue 3.5 resumes a paused watcher with the latest pending changes. Avoid a
-  // deep traversal of the entire contact map for every socket frame in a burst.
   patch(',ut(()=>O.baseOnMsgList,()=>{if(C.isDesktop())',
     ';const webqqWatch=ut(()=>O.baseOnMsgList,()=>{webqqWatch.pause();setTimeout(()=>webqqWatch.resume(),80);if(C.isDesktop())')
-  // TransitionGroup measures every old and new row even when the pane is hidden.
   patch('Q8={class:"friend-view"}', `WebQQList=Be({
     inheritAttrs:false,
     setup(props,{attrs,slots}) {
@@ -95,17 +85,12 @@ export function optimizeWeb(source) {
     patch('b(An,{id:"' + id + '",name:"onmsg"', 'b(WebQQList,{id:"' + id + '",name:"onmsg"')
   }
 
-  // Keep full messages for the conversation, but avoid laying out long previews or
-  // decoding full-size avatars for every offscreen row.
   patch('class:X("friend-body"+', 'style:{contentVisibility:"auto",containIntrinsicHeight:"auto 54px"},class:X("friend-body"+')
   patch('t.data.longNick??"":t.data.raw_msg)', 't.data.longNick??"":String(t.data.raw_msg??"").slice(0,128))')
   patch('src:t.data.user_id?"https://q1.qlogo.cn/g?b=qq&s=0&nk="+t.data.user_id:"https://p.qlogo.cn/gh/"+t.data.group_id+"/"+t.data.group_id+"/0"',
     'decoding:"async",src:t.data.user_id?"https://q1.qlogo.cn/g?b=qq&s=100&nk="+t.data.user_id:"https://p.qlogo.cn/gh/"+t.data.group_id+"/"+t.data.group_id+"/100"')
-  // Pinia already uses assignment on chat switch. Avoid turning a full history
-  // into one function argument per message (V8's argument limit).
   patch('e.messageList.splice(0,e.messageList.length,...t)', 'e.messageList=t')
 
-  // Limit one-message preview requests on login. Cancel stale work on disconnect.
   patch('function va(t){const e=Ue()', 'const va=(' + previewQueue + ')(webqqHistory);function webqqHistory(t){const e=Ue()')
   patch('Ki(),hr.reset(),t)', 'Ki(),hr.reset(),va.reset(),t)')
   patch('static onclose(e,i,s,o){const', 'static onclose(e,i,s,o){va.reset();hr.reset();const')

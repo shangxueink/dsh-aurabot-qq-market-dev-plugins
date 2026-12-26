@@ -4,6 +4,7 @@ import { maxBytes, reverseGif } from './gif.js'
 export const toolNames = ['reverse_gif']
 export const toolSummary = '倒放 GIF 并直接发送到当前会话，不返回本地文件。'
 
+export const reusable = true
 export const name = 'GIF 图片倒放'
 export const usage =
   '先确认 **FFmpeg** 服务可用。在聊天里发送 `倒放GIF`，收到提示后于一分钟内发一张 GIF，机器人会发回倒放后的动图。'
