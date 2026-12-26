@@ -166,5 +166,13 @@
       "sha256": "da197479311b10225e0e78f3c02353daf4d90088eba5d77394fa4920a6dd44f3",
       "size": 18491
     }
+  },
+  "@aurabot-plugin/tts": {
+    "version": "1.0.0",
+    "artifact": {
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-tts-v1.0.0/aurabot-plugin-tts-v1.0.0.zip",
+      "sha256": "bbdf887297b0d2c72a2ec6b1dbf28c0669d9e93aba08c9bcfbcbfc9326e95a6e",
+      "size": 2888
+    }
   }
 }
