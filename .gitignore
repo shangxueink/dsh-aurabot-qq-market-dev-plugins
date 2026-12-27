@@ -2,7 +2,6 @@ node_modules/
 lib/
 dist/
 *.tsbuildinfo
-.future/
 
 /vendor/aurabot-plugin-api-*.tgz
 
@@ -10,3 +9,38 @@ dist/
 /test/interaction-test.test.mjs
 /INTERACTION-TEST.md
 /.aurabot/framework/
+
+# 本地临时文件与测试输出
+*.log
+*.tmp
+*.tmp-*
+*.bak
+*.orig
+*.rej
+tmp/
+temp/
+.tmp/
+.temp/
+.test-tmp/
+.tmp-data/
+/output/
+/test-results/
+/playwright-report/
+.DS_Store
+Thumbs.db
+
+# 本地环境配置，保留可提交的示例
+.env
+.env.local
+.env.*.local
+
+# 本地交接、规划与验收记录
+HANDOFF.md
+*-HANDOFF.md
+handoffs/
+.future/
+.futures/
+.feature/
+/design/
+/docs/design/
+TESTLOG.md
