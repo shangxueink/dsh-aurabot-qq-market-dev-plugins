@@ -7,7 +7,7 @@ const levels = [
 ]
 
 export const config = Schema.object({
-  api: Schema.boolean().default(true).description('开放协议扩展接口（qq_api_find / qq_api_call）'),
+  api: Schema.boolean().default(true).description('开放协议扩展接口（qq_api 的 find / call 操作）'),
   groupAdmin: Schema.boolean()
     .default(true)
     .description('主人要求时可以禁言、踢人、改头衔、发公告'),

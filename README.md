@@ -1,17 +1,13 @@
 # AuraBot 社区插件
 
-这里维护 B 站动态订阅、Steam 好友状态、语音点歌等社区插件，也提供单文件脚本和人格预设。
+这里维护 B 站动态订阅、Steam 好友状态、语音点歌等插件，也收录脚本和人格预设。
 
-**[插件源码](data/modules/)** · [脚本](data/scripts/) · [人格](data/personas/)
+**[查看插件安装图解](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/install-plugin)**
 
-在 DeepSeek Harness 的「添加插件」中输入 `github:aureth-labs/dsh-aurabot` 安装并启用 AuraBot，再到「模块市场」选择想用的插件。[查看安装指南](https://aureth-labs.github.io/dsh-aurabot-qq-docs/guide/install-plugin)
+在 AuraBot 的「插件市场」搜索插件名，核对作者和所需权限后安装。打开插件配置，填写参数，保存并启用。
 
-## Canvas 本地开发
+想修改插件？源码在 `data/modules/`。按[本地调试指南](https://aureth-labs.github.io/dsh-aurabot-qq-docs/dev/module-quickstart)加载源码，就能在沙盒里测试。
 
-请核对插件 `package.json` 的 `minPluginVersion`。标记为 `2.0.0-canvas.2` 的源码需要对应的 Canvas 开发框架。仅开发分支包含的改动不代表市场已经发布。
+投稿前运行 `pnpm run preflight` 检查并试打包。推送插件源码到 `main` 后，Actions 会重新构建并替换同版本 Release。
 
-每份配置使用自己的 `ctx.dataDir()`。多个实例共用数据库时，用 `ctx.instanceUuid` 区分记录。同名重建会分配新 UUID。按业务需要再记录平台、适配器、登录账号和会话目标。哔哩哔哩动态还要核对事件的 `sourceInstance` 与 `ctx.bilibili.instanceId`，防止同一 UID 的不同登录服务互相投递。停用时通过 `ctx.on('dispose', cleanup)` 取消在途操作。
-
-## 开发与贡献
-
-[本地调试](https://aureth-labs.github.io/dsh-aurabot-qq-docs/dev/module-quickstart) · [编写插件](https://aureth-labs.github.io/dsh-aurabot-qq-docs/dev/first-plugin) · [构建与发布](https://aureth-labs.github.io/dsh-aurabot-qq-docs/dev/build-release) · [投稿到市场](https://aureth-labs.github.io/dsh-aurabot-qq-docs/dev/market-publish)
+预检优先使用本机相邻的市场仓库，找不到时临时拉取官方市场的 main 分支。离线时可将 `AURABOT_MARKET_VALIDATOR` 指向已构建市场的 `scripts/validate-release.mjs`。没有配置 GitHub 远端时，请设置 `AURABOT_PREVIEW_OWNER` 为仓库所有者。

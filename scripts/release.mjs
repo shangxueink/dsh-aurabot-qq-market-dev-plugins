@@ -7,7 +7,6 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
-  statSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, relative, sep } from 'node:path'
@@ -15,9 +14,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)))
-const MODULES = join(ROOT, 'data', 'modules')
+const MODULES = existsSync(join(ROOT, 'data/modules')) ? join(ROOT, 'data/modules') : join(ROOT, 'modules')
 const DIST = join(ROOT, 'dist')
-const STATE_FILE = join(ROOT, '.aurabot', 'versions.json')
 const DRY = process.argv.includes('--dry-run')
 const REPO = process.env.GITHUB_REPOSITORY || ''
 
@@ -101,7 +99,7 @@ function collect(dir, main) {
   for (const sub of ['lib', 'dist', 'assets', 'docs']) {
     if (existsSync(join(dir, sub))) names.push(...walk(join(dir, sub), dir))
   }
-  if (basename(dir) === 'human') names.push('data/human.md', 'data/nsfw-agents.md')
+  if (basename(dir) === 'human' && existsSync(join(dir, 'data/human.md'))) names.push('data/human.md', 'data/nsfw-agents.md')
   if (!names.includes(main))
     throw new Error(`构建后找不到入口 ${main}，检查 package.json 的 main 和 tsconfig 的 outDir`)
   const files = new Map()
@@ -109,41 +107,9 @@ function collect(dir, main) {
   return files
 }
 
-function ensureRelease(tag, asset, sha256) {
-  let release
-  try {
-    release = JSON.parse(
-      execFileSync('gh', ['release', 'view', tag, '--json', 'assets'], {
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'ignore'],
-      }),
-    )
-  } catch {
-    execFileSync(
-      'gh',
-      [
-        'release',
-        'create',
-        tag,
-        asset,
-        '--target',
-        process.env.GITHUB_SHA || 'main',
-        '--title',
-        tag,
-        '--notes',
-        'sha256: ' + sha256,
-      ],
-      { stdio: 'inherit' },
-    )
-    return
-  }
-  const published = release.assets.find((entry) => entry.name === basename(asset))
-  if (!published || published.digest !== 'sha256:' + sha256) {
-    throw Error(tag + ' 已发布的文件与当前构建不同，请递增插件版本')
-  }
-}
-
 async function buildAndPackage(dir, pkg) {
+  // 与干净的 CI 检出一致，避免把已删除源码留下的编译文件装入 ZIP。
+  for (const name of ['lib', 'dist']) rmSync(join(dir, name), { recursive: true, force: true })
   run('pnpm', ['run', 'build'], dir)
 
   const main = pkg.main || 'lib/index.js'
@@ -179,7 +145,7 @@ async function main() {
   if (!DRY && process.env.GITHUB_ACTIONS !== 'true') throw Error('请在 GitHub Actions 运行发行工作流')
   if (!DRY && !REPO) throw new Error('缺 GITHUB_REPOSITORY（CI 里才有），本地请加 --dry-run')
 
-  const state = existsSync(STATE_FILE) ? readJson(STATE_FILE) : {}
+  const state = Object.create(null)
   const seen = new Set()
   const pending = []
   const marketManifests = []
@@ -193,32 +159,12 @@ async function main() {
     if (!existsSync(pkgPath)) continue
 
     const pkg = readJson(pkgPath)
+    if (!/^(?:@[a-z0-9][a-z0-9-]{0,38}\/)?[a-z0-9][a-z0-9-]{0,39}$/.test(pkg.name ?? '') ||
+        !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(pkg.version ?? ''))
+      throw Error('请检查插件包名或版本号：' + pkgPath)
     if (seen.has(pkg.name)) throw Error('插件包名重复：' + pkg.name)
     seen.add(pkg.name)
     const manifestPath = join(DIST, 'manifests', entry.name, 'package.json')
-    const tag = pkg.name.replace(/^@/, '').replace('/', '-') + '-v' + pkg.version
-    const released = state[pkg.name]
-    const asset = released?.artifact
-    const publishedUrl =
-      'https://github.com/' + REPO + '/releases/download/' + tag + '/' + tag + '.zip'
-    if (
-      !DRY &&
-      released?.version === pkg.version &&
-      asset?.url === publishedUrl &&
-      /^[0-9a-f]{64}$/.test(asset.sha256) &&
-      Number.isSafeInteger(asset.size) &&
-      asset.size > 0
-    ) {
-      if (process.argv.includes('--check-unchanged')) {
-        console.log(`校验已发布模块的源码构建：${pkg.name}@${pkg.version}`)
-        await buildAndPackage(dir, pkg)
-      }
-      console.log(`- ${pkg.name}@${pkg.version} 已发布`)
-      writeJson(manifestPath, pkg)
-      marketManifests.push(manifestPath)
-      continue
-    }
-
     console.log(`+ 构建 ${pkg.name}@${pkg.version}`)
     const result = await buildAndPackage(dir, pkg)
     const url = DRY ? 'https://preview.invalid/' + result.file : result.url
@@ -232,11 +178,11 @@ async function main() {
     if (DRY) preview.push(JSON.stringify({ url: manifestPath, owner }))
   }
 
-  for (const name of Object.keys(state)) if (!seen.has(name)) delete state[name]
   writeJson(join(DIST, '.aurabot', 'versions.json'), state)
   const validator = process.env.AURABOT_MARKET_VALIDATOR
+  if (!DRY && !validator) throw Error('发布必须使用市场校验器')
   if (validator && marketManifests.length) {
-    run(process.execPath, [validator, '--packed', ...marketManifests], ROOT)
+    run(process.execPath, [validator, '--packed', '--verify-zips', ...marketManifests], ROOT)
   }
   for (const { pkg, result } of pending) {
     console.log(`${pkg.name}@${pkg.version} → ${result.file}（${result.size} 字节）`)
@@ -244,46 +190,12 @@ async function main() {
 
   if (DRY) {
     mkdirSync(DIST, { recursive: true })
-    writeFileSync(join(DIST, 'registry.jsonl'), preview.join('\n') + '\n')
+    writeFileSync(join(DIST, 'registry.jsonl'), preview.length ? preview.join('\n') + '\n' : '')
     console.log('dry-run：产物在 dist/，没有发 Release、没有提交')
     return
   }
 
-  for (const { result } of pending) {
-    ensureRelease(result.tag, join(DIST, result.file), result.sha256)
-  }
-  writeJson(STATE_FILE, state)
-  run('git', ['add', '--', '.aurabot/versions.json'], ROOT)
-  let dirty = true
-  try {
-    execFileSync('git', ['diff', '--cached', '--quiet', '--', '.aurabot/versions.json'], {
-      cwd: ROOT,
-      stdio: 'ignore',
-    })
-    dirty = false
-  } catch {
-    dirty = true
-  }
-  if (!dirty) {
-    console.log('产物和上次一致，没有需要提交的回写')
-    return
-  }
-  run(
-    'git',
-    [
-      '-c',
-      'user.name=aurabot-bot',
-      '-c',
-      'user.email=aurabot-bot@users.noreply.github.com',
-      'commit',
-      '-m',
-      'chore: 更新插件发布记录 [skip ci]',
-      '--',
-      '.aurabot/versions.json',
-    ],
-    ROOT,
-  )
-  run('git', ['push'], ROOT)
+  console.log('已生成 ' + pending.length + ' 个发行包，交由发布任务替换 Release。')
 }
 
 await main()

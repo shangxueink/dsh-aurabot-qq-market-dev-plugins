@@ -14,7 +14,18 @@ import { sniffMedia } from './media/media.js'
 import { dayRange } from './utils/time.js'
 import type { Ticket, TicketMedia } from './tickets/types.js'
 
-export const toolNames = ['shangxue_tell_owner', 'shangxue_tell_owner_tickets_list', 'shangxue_tell_owner_back', 'shangxue_tell_owner_delete']
+export const toolGroups = {
+  owner_feedback: {
+    summary: '向主人反馈或处理工单',
+    actions: {
+      send: 'shangxue_tell_owner',
+      list: 'shangxue_tell_owner_tickets_list',
+      reply: 'shangxue_tell_owner_back',
+      delete: 'shangxue_tell_owner_delete',
+    },
+  },
+}
+export const toolNames = Object.values(toolGroups.owner_feedback.actions)
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   [
     tools.includes('shangxue_tell_owner') && '向主人转交反馈和附件',

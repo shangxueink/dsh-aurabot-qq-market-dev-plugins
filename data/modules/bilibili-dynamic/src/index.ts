@@ -1,26 +1,29 @@
-import { routeKey } from './store.js'
+import { routeKey, openStore, room, sameAuthor, type Route, type Update } from './store.js'
 import { randomUUID } from 'node:crypto'
 import {
   h,
   resolveSubscriptionTarget,
-  subscriptionTargetFields,
-  subscriptionChange,
-  subscriptionReply,
-  subscriptionStrategyFields,
-  type SubscriptionDecision,
-} from 'aurabot'
-import {
   Schema,
+  type SubscriptionDecision,
   type Ctx,
-  type Session,
   type ToolContext,
-  type ToolSpec,
   type Target,
   type SubscriptionSubject,
 } from 'aurabot'
-import { openStore, room, sameAuthor, type Route, type Update } from './store.js'
+import { registerDynamicReplies } from './replies.js'
+import { Refusal, registerDynamicTools } from './tools.js'
 
-export const toolNames = ['bili_dynamic_subscribe', 'bili_dynamic_list', 'bili_dynamic_unsubscribe']
+export const toolGroups = {
+  bili_dynamic: {
+    summary: '管理 B 站动态订阅',
+    actions: {
+      subscribe: 'bili_dynamic_subscribe',
+      list: 'bili_dynamic_list',
+      unsubscribe: 'bili_dynamic_unsubscribe',
+    },
+  },
+}
+export const toolNames = Object.values(toolGroups.bili_dynamic.actions)
 export const toolSummary =
   '查看、添加或取消当前机器人群聊或本人私聊的 B 站 UP 主动态订阅，可能同步关注或取关。'
 
@@ -47,6 +50,7 @@ const numeric = (s: string) => /^[1-9]\d{0,19}$/.test(s)
 function contains(text: string, id: string) {
   return text.split(/[^\d]+/).includes(id)
 }
+
 function receiptIds(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(receiptIds)
   if (typeof value === 'string' || typeof value === 'number') return [String(value)]
@@ -244,38 +248,9 @@ export async function apply(ctx: Ctx) {
       await flush()
     })
   })
-  ctx.on(
-    'chat/quote-source',
-    ({ target, selfId, messageId }: { target: Target; selfId: string; messageId: string }) => {
-      const s = store.quote(target, selfId, messageId)
-      if (s)
-        return {
-          at: s.at,
-          text:
-            '哔哩哔哩动态订阅推送，作者 ' +
-            s.author +
-            '（UID ' +
-            s.uid +
-            '），动态 ' +
-            s.dynamicId +
-            '。如要求取消，使用 bili_dynamic_unsubscribe 并省略 uid。',
-        }
-    },
-  )
-  ctx.on('message', (session: Session) => {
-    if (!active() || session.userId === session.bot.selfId) return
-    if (subscriptionReply(ctx, session)) return void ctx.requestTurn?.(session)
-    const text = session.content.trim()
-    const replyId =
-      session.quote?.id || session.elements?.find((el) => el.type === 'quote')?.attrs.id
-    const quoted = replyId && store.quote(session.target, session.bot.selfId, String(replyId))
-    if (
-      (quoted && /取关|取消|别.{0,4}推|不要.{0,4}推|停推/.test(text)) ||
-      (/订阅|取关|关注|推送/.test(text) &&
-        /哔哩哔哩|B站|UID\s*[:：]?\s*\d+|博主.{0,12}动态|动态.{0,12}博主/i.test(text))
-    )
-      ctx.requestTurn?.(session)
-  })
+
+  registerDynamicReplies(ctx, store, active)
+
   ctx.on('dispose', () => {
     stopped = true
     for (const stop of monitors.values()) stop()
@@ -302,7 +277,7 @@ export async function apply(ctx: Ctx) {
   function decline(message: string): never {
     throw new Refusal(message)
   }
-  class Refusal extends Error {}
+
   async function remove(record: Route, label: string, authorized: () => boolean) {
     const key = routeKey(record)
     const uid = record.uid
@@ -366,7 +341,7 @@ export async function apply(ctx: Ctx) {
     if (op === 'remove') {
       if (!record) return label + ' 没有订阅 UID ' + uid + '。'
       if (msg.replyId && (!quote || cross))
-        decline('无法确认本会话的引用来源，请用 subscription_records 核对。')
+        decline('无法确认本会话的引用来源，请用 subscriptions(actions=records) 核对。')
       if (
         quote &&
         (record.since > quote.at ||
@@ -475,57 +450,6 @@ export async function apply(ctx: Ctx) {
     )
     return '已为' + label + ' 订阅 UID ' + uid + ' 的新图文动态。' + result
   }
-  ctx.tool((where: Turn) => {
-    if (
-      !where.target ||
-      !where.session?.platformTurn ||
-      !(where.session.authority >= 4) ||
-      !where.selfId ||
-      !active()
-    )
-      return null
-    const common = subscriptionTargetFields
-    const uid = {
-      type: 'string',
-      description:
-        '用户指定的哔哩哔哩博主 UID 或从 space.bilibili.com/数字 中提取的 UID，引用推送时省略',
-    }
-    const tool = (op: string, name: string, description: string): ToolSpec => ({
-      name,
-      description:
-        description +
-        '。仅按用户明确要求操作，权限 4 起可管理本会话、当前机器人的指定白名单群或请求者本人私聊。权限不足时如实说明。',
-      properties:
-        op === 'list'
-          ? common
-          : { ...common, uid, ...(op === 'add' ? subscriptionStrategyFields(ctx, where) : {}) },
-      required: ['messageId'],
-      execute: (args) =>
-        serial(async () =>
-          op === 'add'
-            ? subscriptionChange(ctx, where, args, (turn, input, decide) =>
-                manage(turn, op, input, decide),
-              )
-            : manage(where, op, args),
-        ).then(
-          (message) => (typeof message === 'string' ? { ok: true, message } : message),
-          (e) => ({
-            ok: false,
-            message:
-              e instanceof Refusal
-                ? e.message
-                : '操作未确认，请检查登录状态和插件日志，并查询当前订阅。',
-          }),
-        ),
-    })
-    return [
-      tool('add', 'bili_dynamic_subscribe', '订阅博主的新图文动态，未关注时会用来源账号关注'),
-      tool('list', 'bili_dynamic_list', '查看目标会话的哔哩哔哩动态订阅'),
-      tool(
-        'remove',
-        'bili_dynamic_unsubscribe',
-        '取消图文动态推送。用户引用动态说取关或别再推时直接用本工具，最后一处取消会撤销插件新增的关注',
-      ),
-    ]
-  })
+
+  registerDynamicTools(ctx, active, serial, manage)
 }

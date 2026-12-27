@@ -1,13 +1,28 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { apply } from '../lib/index.js'
+import { apply, reusable } from '../lib/index.js'
+
+test('手动打开指令后可使用倒放 GIF，也能单独关闭 AI 工具', () => {
+  let command, factory
+  apply({
+    config: { commandEnabled: true, toolEnabled: false },
+    command(name) {
+      command = name
+      return { description: () => ({ action: fn => assert.equal(typeof fn, 'function') }) }
+    },
+    tool(fn) { factory = fn },
+  })
+  assert.equal(command, '倒放GIF')
+  assert.deepEqual(factory({ target: { type: 'group' } }), [])
+})
 
 test('倒放工具只提供给可发图的在线账号，缺失 FFmpeg 或切换账号时不处理', async () => {
+  assert.equal(reusable, false)
   let build, binary
   const target = { type: 'group', platform: 'sandbox', botId: 'test', id: '123' }
   const bot = { selfId: '1', status: 'online', supports: () => false }
   apply({
-    config: { commandEnabled: false },
+    config: {},
     scope: { isActive: true },
     ffmpeg: { path: () => binary },
     bots: { get: () => bot },

@@ -244,7 +244,7 @@ export function registerShares(
       {
         name: 'surf_subscription',
         description:
-          '仅主人明确要求时订阅、退订或查询网上冲浪分享。默认发主人私聊，首次指定群后改发指定群。多个目标必须先问主人选全部、随机一处或替换。仅浏览请用 surf_browse。',
+          '仅主人明确要求时订阅、退订或查询网上冲浪分享。默认发主人私聊，首次指定群后改发指定群。多个目标必须先问主人选全部、随机一处或替换。仅浏览请用 surf_actions(actions=browse)。',
         properties: {
           action: { type: 'string', enum: ['subscribe', 'unsubscribe', 'list'] },
           ...subscriptionTargetFields,

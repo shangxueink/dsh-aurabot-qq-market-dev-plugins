@@ -6,23 +6,41 @@ import { useProfile } from './profile.js'
 import { useRequests } from './requests.js'
 
 export { config } from './config.js'
+export const toolGroups = {
+  qq_api: {
+    summary: '检索或调用 QQ 接口',
+    actions: {
+      find: 'qq_api_find',
+      call: 'qq_api_call',
+    },
+  },
+  qq_profile: {
+    summary: 'QQ 资料、头像和名片',
+    actions: {
+      send_card: 'qq_send_card',
+      get_profile: 'qq_get_profile',
+      send_avatar: 'qq_send_avatar',
+      set_nickname: 'qq_set_nickname',
+      set_signature: 'qq_set_signature',
+      set_avatar: 'qq_set_avatar',
+    },
+  },
+  qq_requests: {
+    summary: '管理好友和群申请',
+    actions: {
+      request_friend: 'qq_request_friend',
+      request_group: 'qq_request_group',
+      approve_all_friends: 'qq_approve_all_friends',
+      list_friend_requests: 'qq_list_friend_requests',
+      handle_friend_request: 'qq_handle_friend_request',
+      list_group_requests: 'qq_list_group_requests',
+      handle_group_request: 'qq_handle_group_request',
+    },
+  },
+}
 export const toolNames = [
-  'qq_api_find',
-  'qq_api_call',
+  ...Object.values(toolGroups).flatMap(group => Object.values(group.actions)),
   'qq_group_admin',
-  'qq_send_card',
-  'qq_get_profile',
-  'qq_send_avatar',
-  'qq_set_nickname',
-  'qq_set_signature',
-  'qq_set_avatar',
-  'qq_request_friend',
-  'qq_request_group',
-  'qq_approve_all_friends',
-  'qq_list_friend_requests',
-  'qq_handle_friend_request',
-  'qq_list_group_requests',
-  'qq_handle_group_request',
 ]
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   [

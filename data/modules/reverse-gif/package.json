@@ -1,7 +1,7 @@
 {
   "name": "@aurabot-plugin/reverse-gif",
   "version": "2.0.8",
-  "description": "发送「倒放GIF」后上传动图，通过 FFmpeg 倒放并以图片回复。",
+  "description": "默认通过 AI 工具调用 FFmpeg 倒放动图并以图片回复，也可启用「倒放GIF」指令。",
   "type": "module",
   "private": true,
   "license": "MIT",

@@ -1,28 +1,35 @@
 import { registerAccounts } from './accounts.js'
-import { subscriptionReply, h } from 'aurabot'
-import { readFileSync, existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
-import type { Ctx, Target, ToolSpec } from 'aurabot'
-import { schedule, robotKey, online, home, currentCard, topics } from './schedule.js'
+import { subscriptionReply, h, type Ctx, type Target, type ToolSpec, type Session } from 'aurabot'
+import { readFileSync } from 'node:fs'
+import { schedule, robotKey, online, currentCard, topics } from './schedule.js'
 import { Client, biliAccounts } from './client.js'
 import { Library, link, watchLink } from './video.js'
-import { Journal } from './journal.js'
-import { frames } from './frames.js'
-import { sharing, registerShares } from './share.js'
+import { registerShares } from './share.js'
 import { feed, subscriptions, type Site, type Candidate } from './sources.js'
-import type { Session } from 'aurabot'
-import { browse } from './browse.js'
-import { accountKey, archiveLegacy, adoptLegacy, type Account, type Legacy } from './migration.js'
+import { accountKey, type Account } from './migration.js'
+import { createProfiles } from './profiles.js'
 
 export { config } from './settings.js'
 export const inject = { required: ['subscriptions'], optional: ['puppeteer'] }
-export const toolNames = [
-  'bili_watch', 'bili_search',
-  'bili_recent_shares',
-  'bili_send_shot',
-  'surf_browse',
-  'surf_subscription',
-]
+export const toolGroups = {
+  bili_video: {
+    summary: '查视频、分享记录和画面',
+    actions: {
+      watch: 'bili_watch',
+      search: 'bili_search',
+      recent_shares: 'bili_recent_shares',
+      send_shot: 'bili_send_shot',
+    },
+  },
+  surf_actions: {
+    summary: '浏览网站和管理分享',
+    actions: {
+      browse: 'surf_browse',
+      subscription: 'surf_subscription',
+    },
+  },
+}
+export const toolNames = Object.values(toolGroups).flatMap(group => Object.values(group.actions))
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   [
     tools.includes('bili_watch') ? '搜索 B 站视频，查看分 P、简介、字幕和热评。' : '',
@@ -38,27 +45,13 @@ export const botScoped = true
 export const filter = false
 export const usage =
   '一个在线机器人每天在北京时间 11:15、16:45 各浏览一轮。账号由「网上冲浪 → 管理平台账号」共享，每轮随机选一个已订阅平台，最多浏览 3 条，值得分享时默认发主人私聊。主人可说「订阅网上冲浪到本群」，多个群可全部推送、每次随机一群或更换目标。登录验证只私聊主人。'
-const settings = [
-  'autoBrowse',
-  'perRun',
-  'minViews',
-  'maxAgeDays',
-  'vision',
-  'visionFrames',
-  'shotLibrary',
-  'shareLimit',
-  'autoContext',
-  'shareHistory',
-]
+
 export function apply(ctx: Ctx) {
   const managed = !!registerAccounts(ctx)
   const api = new Client(ctx)
   const videos = new Library(api)
   const scheduler = schedule(ctx)
-  const findBot = (a: Account) => {
-    const b = scheduler.selected()
-    return b && b.platform === a.platform && b.selfId === a.selfId ? b : undefined
-  }
+
   const findSelf = (t: Target) => {
     const bot = ctx.bots.get(t.botId, t.platform)
     return bot?.status === 'online' ? bot.selfId : undefined
@@ -68,98 +61,9 @@ export function apply(ctx: Ctx) {
     return !!service && !service.accounts
   }
   const active = () => ctx.scope.isActive && ctx.root.config.enabled !== false && !legacyActive()
-  const dirs = (...parts: string[]) => ctx.dataDir(...parts)
-  const archive = dirs('legacy')
-  const known = new Map<string, ReturnType<typeof open>>()
-  function open(account: Account, key: string) {
-    const journal = new Journal(dirs('account-' + key + '.json'))
-    if (!journal.data.account) {
-      journal.data.account = { platform: account.platform, selfId: account.selfId }
-      journal.save()
-    }
-    const shots = frames(ctx, api, key)
-    const share = sharing(ctx, journal, active, account, scheduler.selected)
-    const scope = () => {
-      const bot = findBot(account)
-      if (!bot) throw Error('请先选择在线的冲浪机器人并保存')
-      return { bot, target: home(bot) }
-    }
-    const card = () => currentCard(ctx, scope().bot)
-    const duty = browse(ctx, videos, journal, shots, share, () => active() && !!findBot(account), {
-      card,
-      interests: () => topics(ctx, card().id, journal.data.interests),
-      due: scheduler.due,
-      claim: (now) => scheduler.claim(now, scope().bot),
-      think(prompt) {
-        const { bot, target } = scope()
-        return ctx.think(bot, target, prompt, {
-          key: 'bilibili-browse',
-          title: '网上冲浪',
-          noTools: true,
-          timeoutMs: 120000,
-        })
-      },
-      cooldown() {
-        const { bot, target } = scope()
-        return ctx.thinkCooldown(bot, target, 'bilibili-browse')
-      },
-    })
-    return { journal, shots, share, duty }
-  }
-  function profile(account: Account): ReturnType<typeof open> {
-    if (!account?.selfId || !account.platform) throw Error('请选择机器人账号')
-    const key = accountKey(account)
-    let result = known.get(key)
-    if (!result) {
-      result = open({ platform: account.platform, selfId: account.selfId }, key)
-      known.set(key, result)
-    }
-    const legacyFile = join(archive, 'journal.json')
-    if (!result.journal.data.migrated && existsSync(archive)) {
-      const info = new Journal(dirs('migration.json')).data
-      const old = new Journal(legacyFile)
 
-      adoptLegacy(
-        result.journal,
-        old,
-        account,
-        info.interests || [],
-        archive,
-        dirs('frames-' + key),
-      )
-    }
-    return result
-  }
-  function accounts() {
-    const list = new Map<string, Account>()
-    for (const bot of online(ctx))
-      list.set(accountKey(bot), { platform: bot.platform, selfId: bot.selfId })
-    for (const name of readdirSync(dirs())) {
-      if (!/^account-[a-f0-9]{64}\.json$/.test(name)) continue
-      const a = new Journal(dirs(name)).data.account
-      if (a && !list.has(accountKey(a))) list.set(accountKey(a), a)
-    }
-    return [...list.values()]
-  }
-  ctx.inject(['bilibili-legacy-browsing'], () => {
-    const old = ctx.get<Legacy>('bilibili-legacy-browsing')!
-    const prior = old.settings()
-    const marker = new Journal(dirs('migration.json'))
-    if (marker.data.migrated) return
-    archiveLegacy(old, archive)
-    const saved = ctx.root.config.ext?.[ctx.id] || {}
-    const patch = Object.fromEntries(
-      settings
-        .filter((key) => key in prior && !(key in saved))
-        .map((key) => [key, key === 'perRun' ? Math.min(3, Number(prior[key]) || 3) : prior[key]]),
-    )
-    marker.data.interests = Array.isArray(prior.keywords)
-      ? prior.keywords.filter((k) => typeof k === 'string')
-      : []
-    if (Object.keys(patch).length) ctx.updateConfig(patch)
-    marker.data.migrated = true
-    marker.save()
-  })
+  const { findBot, profile, accounts } = createProfiles(ctx, api, videos, scheduler, active)
+
   const sharingEnabled = (a: Account) => !!ctx.config.shareHistory && !!a?.selfId && !!a.platform
   const previews = new Map<string, { item: Candidate; at: number }>()
   async function openLogin(site: Site) {
@@ -258,7 +162,7 @@ export function apply(ctx: Ctx) {
         : latest.source.slice(0, 420)
       lines.push(
         '你在 ' + new Date(latest.at).toISOString() + ' 已向当前会话分享视频。视频资料：' + summary,
-        '转发 B 站视频时原样使用工具返回的 mbplayer.html 播放链接，保留 bvid、p 和 autoplay 参数，不改成网页地址。可调用 bili_recent_shares 查看当前会话最近五条分享的完整来源和精选评论。',
+        '转发 B 站视频时原样使用工具返回的 mbplayer.html 播放链接，保留 bvid、p 和 autoplay 参数，不改成网页地址。可调用 bili_video(actions=recent_shares) 查看当前会话最近五条分享的完整来源和精选评论。',
       )
     }
     const owner =

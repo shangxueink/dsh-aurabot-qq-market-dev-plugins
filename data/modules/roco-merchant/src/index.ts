@@ -22,12 +22,18 @@ import {
 import { render } from './card.js'
 import { clock, createShop } from './shop.js'
 
-export const toolNames = [
-  'roco_merchant_current',
-  'roco_merchant_subscribe',
-  'roco_merchant_unsubscribe',
-  'roco_merchant_list',
-]
+export const toolGroups = {
+  roco_merchant: {
+    summary: '远行商人商品和播报',
+    actions: {
+      current: 'roco_merchant_current',
+      subscribe: 'roco_merchant_subscribe',
+      unsubscribe: 'roco_merchant_unsubscribe',
+      list: 'roco_merchant_list',
+    },
+  },
+}
+export const toolNames = Object.values(toolGroups.roco_merchant.actions)
 export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
   tools.includes('roco_merchant_subscribe')
     ? '查询洛克王国远行商人商品，查看、添加或取消群聊和本人私聊播报订阅。'
@@ -335,7 +341,7 @@ export function apply(ctx: Ctx) {
       const selected = await resolveSubscriptionTarget(ctx, where, { ...args, groupId })
       if (!selected.ok) return refuse(selected.message)
       if (op === 'unsubscribe' && selected.request.replyId)
-        return refuse('引用播报请使用 subscription_cancel，只传当前请求的 messageId。')
+        return refuse('引用播报请使用 subscriptions(actions=cancel)，只传当前请求的 messageId。')
       selections.push(selected)
     }
     const authorized = () => active() && selections.every((s) => s.valid())

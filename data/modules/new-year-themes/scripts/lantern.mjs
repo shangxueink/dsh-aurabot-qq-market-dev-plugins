@@ -27,11 +27,39 @@ function collar() {
     <ellipse cy="17" rx="8" ry="4" fill="url(#brass)" stroke="#944410"/>`
 }
 
+const duration = '5.6s'
+const samples = (render) => Array.from({ length: 65 }, (_, i) => render(i / 64)).join(';')
+const gust = t => t <= 0 || t >= 1 ? 0 : Math.sin(Math.PI * t) ** 2 * (1 - t) * 2.4
+function swing(y, amplitude, cycles, delay = 0) {
+  const values = samples(time => {
+    const t = (time - delay) / (1 - delay)
+    const angle = amplitude * gust(t) * Math.sin(t * Math.PI * 2 * cycles)
+    return `${angle.toFixed(3)} 0 ${y}`
+  })
+  return `<animateTransform attributeName="transform" type="rotate" dur="${duration}" values="${values}"/>`
+}
+
+function threads() {
+  return series(6, i => {
+    const curve = time => {
+      const drift = (depth, amount) => {
+        const t = (time - .044 - .075 * depth) / .88
+        const phase = t * (5.25 + i * .11) * Math.PI * 2 - i * .16
+        return (amount * gust(t) * (Math.sin(phase) + .32 * Math.sin(phase * .52))).toFixed(1)
+      }
+      return `M0 0C${drift(.1, 4)} 24 ${drift(.5, 23)} 49 ${drift(1, 49)} 87`
+    }
+    return `<path id="thread${i}" d="${curve(0)}"><animate attributeName="d" dur="${duration}" values="${samples(curve)}"/></path>`
+  })
+}
+
 function fringe() {
+  const shades = ['#ad3926', '#ff8b52', '#ffba75', '#dc422a', '#ff6137', '#ffce89']
   return series(36, i => {
-    const t = i / 35
-    return `<path d="M${t * 14 - 7} 228 C${-9 + t * 27} 267 ${-165 + t * 108} 265 ${-192 + t * 124} 346"
-      stroke="${['#ad3926', '#ff8b52', '#ffba75', '#dc422a', '#ff6137', '#ffce89'][i % 6]}" stroke-width="${i % 3 === 0 ? 2.8 : 1.75}"/>`
+    const side = i / 35 * 2 - 1
+    const spread = side * 8 + Math.sin(i * 37) * 1.2
+    return `<use href="#thread${i % 6}" transform="translate(${(side * 6.5).toFixed(1)} 228) skewX(${spread.toFixed(1)})"
+      stroke="${shades[i % 6]}" stroke-width="${i % 3 === 0 ? 2.8 : 1.75}"/>`
   })
 }
 
@@ -82,8 +110,11 @@ export function lantern(mode) {
     <path d="M-4 10C6 3 -7 -4 -14 2S-7 12 -7 6M24 -2C16 5 5 0 9 -6S19 -7 16 -4M29 12Q31 3 39 6Q43 11 37 10M-4 19C-4 7 17 15 19 6" fill="none"/>
   </g>
   <g id="collar">${collar()}</g>
+  ${threads()}
 </defs>
 <g transform="translate(1256 767)">
+  <g>
+  ${swing(-449, 2.45, 2.15)}
   <ellipse cy="37" rx="485" ry="417" fill="url(#glow)"/>
   <g opacity="${dark ? 1 : .51}">
     <rect x="-2" y="-449" width="4" height="258" fill="url(#cord)"/>
@@ -95,6 +126,8 @@ export function lantern(mode) {
     <use href="#cloud" transform="translate(107 -48) scale(-.56 .56)" opacity=".48"/>
     ${silk()}
     <use href="#collar" y="155"/>
+    <g>
+    ${swing(172, 6.5, 3.25, .055)}
     <path d="M0 172V228" stroke="#db8c36" stroke-width="3"/>
     <path d="M0 177Q-6 182 0 187Q6 182 0 177" fill="url(#brass)" stroke="#a55613"/>
     <circle cy="199" r="12" fill="url(#jade)" stroke="#ffdb85" stroke-width=".9"/>
@@ -103,6 +136,8 @@ export function lantern(mode) {
     <rect x="-6" y="211" width="12" height="8" fill="url(#brass)" rx="3"/>
     <path d="M-6 218H6L8 230Q0 233 -8 230Z" fill="url(#brass)" stroke="#b25b1b"/>
     <path d="M-6 222H6M-7 226H7" stroke="#a75615"/>
+    </g>
+  </g>
   </g>
 </g>`
 }

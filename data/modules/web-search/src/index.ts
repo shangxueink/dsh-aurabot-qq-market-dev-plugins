@@ -1,7 +1,17 @@
 import { readResults } from './read-results.js'
 import { Schema, defineTool, type Context, type ManagedBrowser } from 'aurabot'
 
-export const toolNames = ['bing_search', 'bilibili_video_search', 'google_search']
+export const toolGroups = {
+  search_sites: {
+    summary: '按关键词搜索网站',
+    actions: {
+      bing: 'bing_search',
+      google: 'google_search',
+      bilibili: 'bilibili_video_search',
+    },
+  },
+}
+export const toolNames = Object.values(toolGroups.search_sites.actions)
 
 export const reusable = true
 export const name = '网页搜索'

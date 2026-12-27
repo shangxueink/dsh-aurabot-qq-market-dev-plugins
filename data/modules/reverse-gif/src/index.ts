@@ -4,13 +4,13 @@ import { maxBytes, reverseGif } from './gif.js'
 export const toolNames = ['reverse_gif']
 export const toolSummary = '倒放 GIF 并直接发送到当前会话，不返回本地文件。'
 
-export const reusable = true
+export const reusable = false
 export const name = 'GIF 图片倒放'
 export const usage =
-  '先确认 **FFmpeg** 服务可用。在聊天里发送 `倒放GIF`，收到提示后于一分钟内发一张 GIF，机器人会发回倒放后的动图。'
+  '先确认 **FFmpeg** 服务可用。默认通过 AI 工具倒放 GIF。手动启用指令后，在聊天里发送 `倒放GIF`，收到提示后于一分钟内发一张 GIF，机器人会发回倒放后的动图。'
 
 export const Config = Schema.object({
-  commandEnabled: Schema.boolean().default(true).title('是否注册指令'),
+  commandEnabled: Schema.boolean().default(false).title('是否注册指令'),
   toolEnabled: Schema.boolean().default(true).title('是否注册 AI 工具'),
 })
 
@@ -48,12 +48,12 @@ export function apply(ctx: Context) {
       ? text
       : '处理失败，请确认原图可以下载、FFmpeg 可以运行。'
   }
-  if (ctx.config.commandEnabled !== false) {
+  if (ctx.config.commandEnabled === true) {
     ctx
       .command('倒放GIF')
       .description('把下一条 GIF 动图倒放并以图片发回')
       .action(async ({ session }) => {
-        if (ctx.config.commandEnabled === false) return
+        if (ctx.config.commandEnabled !== true) return
         if (!ctx.ffmpeg?.path()) return session.send('请先在控制台启用并配置 FFmpeg。')
         const reply = await session.prompt(60000, { question: '请发送动图', elements: true })
         if (!reply) return

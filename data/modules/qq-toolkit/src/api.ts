@@ -206,7 +206,7 @@ function tools(ctx: Ctx, where: Where, roles: Roles) {
     {
       name: 'qq_api_call',
       description:
-        '调用 QQ 接口。先用 qq_api_find 查到接口名和参数。param 是 JSON 对象文字，比如 {"group_id":123456}。',
+        '调用 QQ 接口。先用 actions=find 查到接口名和参数。param 是 JSON 对象文字，比如 {"group_id":123456}。',
       properties: {
         action: { type: 'string', description: '接口名' },
         param: { type: 'string', description: '参数，JSON 对象文字' },
