@@ -16,11 +16,11 @@
     }
   },
   "@aurabot-plugin/bilibili-browse": {
-    "version": "1.4.4",
+    "version": "1.5.0",
     "artifact": {
-      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.4.4/aurabot-plugin-bilibili-browse-v1.4.4.zip",
-      "sha256": "24636c096593b8729484cf50b19b4bd22cfe3f38844554f8f3969f94bc873681",
-      "size": 101021
+      "url": "https://github.com/shangxueink/dsh-aurabot-qq-market-dev-plugins/releases/download/aurabot-plugin-bilibili-browse-v1.5.0/aurabot-plugin-bilibili-browse-v1.5.0.zip",
+      "sha256": "f3a9509a0c40e11791d6684adfe4359a881573b4bfafdee3496dd16c153b7e4f",
+      "size": 142150
     }
   },
   "@aurabot-plugin/bilibili-dynamic": {
