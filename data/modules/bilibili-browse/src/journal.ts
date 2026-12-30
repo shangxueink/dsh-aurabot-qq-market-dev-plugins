@@ -2,17 +2,16 @@ import { readFileSync, writeFileSync, renameSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import type { Target } from 'aurabot'
 import { link, watchLink, type Video } from './video.js'
+import { MAX_FRAMES, readingStatus, type VideoEvidence } from './sampling.js'
 
 export type Quota = 'browse' | 'share'
-export interface Evidence {
+export interface Evidence extends VideoEvidence {
   personaId?: string
   personaName?: string
   topic?: string
   site?: string
   url?: string
-  visual?: string
   subtitle?: string
-  frames?: { second: number; preview?: boolean }[]
 }
 export interface VideoSource extends Evidence {
   bvid: string
@@ -137,7 +136,7 @@ export class Journal {
       .map((line) => line.slice(0, 160))
     const visual = video.visual?.slice(0, 800)
     const subtitle = video.subtitle?.slice(0, 600)
-    const frames = video.frames?.slice(0, 6).map(({ second, preview }) => ({ second, preview }))
+    const frames = video.frames?.slice(0, MAX_FRAMES * 4).map(({ second, preview }) => ({ second, preview }))
     const source = [
       '视频标题：' + video.title.slice(0, 160),
       video.site ? '平台：' + video.site : 'BV 号：' + video.bvid,
@@ -146,9 +145,11 @@ export class Journal {
       video.second != null &&
         (video.preview ? '进度条预览帧：' : '截帧时间：') + video.second + ' 秒',
       '视频简介：' + (video.desc?.slice(0, 400) || '未提供'),
+      video.duration && '视频时长：' + video.duration + ' 秒',
+      readingStatus(video),
       frames?.length &&
         '画面取样：' +
-          frames.map((f) => `${f.second} 秒（${f.preview ? '进度条预览' : '原片'}）`).join('、'),
+          frames.map((f) => `${f.second} 秒（${f.preview ? '进度条预览' : video.site ? '播放器' : '原片'}）`).join('、'),
       '画面解读：' + (visual || '未取得'),
       '字幕节选：' + (subtitle || '未取得'),
       ...(comments?.length
@@ -174,6 +175,9 @@ export class Journal {
         desc: video.desc?.slice(0, 800),
         comments,
         visual,
+        duration: video.duration,
+        requestedFrames: video.requestedFrames,
+        sampling: video.sampling,
         subtitle,
         frames,
         url: link(video),

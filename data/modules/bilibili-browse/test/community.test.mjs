@@ -47,7 +47,8 @@ test('每轮只开一个订阅，四个浏览器站点按来源保留链接，�
         return () => { if (pending.delete(fn)) fn() }
       },
       scope: { isActive: true },
-      config: { subscriptions: [], perRun: 3, maxRunsPerDay: 3 },
+      config: { subscriptions: [], perRun: 3, maxRunsPerDay: 3, vision: false },
+      ask: assert.fail,
       bots: [{}],
       text: { isSilence: (s) => s === '[SILENT]', clean: (s) => s },
       dataDir: (...p) => p.join('/'),
@@ -59,8 +60,8 @@ test('每轮只开一个订阅，四个浏览器站点按来源保留链接，�
               goto: async (url) => assert.equal(new URL(url).origin, new URL(href).origin),
               waitForSelector: async () => {},
               evaluate: async (script) =>
-                script.includes('video.play')
-                  ? { desc: '正文', comments: ['评论'], played: true, images: [] }
+                script.includes('document.querySelectorAll(comment)')
+                  ? { desc: '正文', comments: ['评论'] }
                   : [
                       { title: '假地址', href: 'https://malformed.test/app/bbs/link/1234' },
                       {
@@ -113,6 +114,7 @@ test('每轮只开一个订阅，四个浏览器站点按来源保留链接，�
     assert.equal(pending.size, 0)
     assert.equal(result.count, 1)
     assert.equal(result.items[0].url, href)
+    assert.equal(result.items[0].sampling, 'disabled')
     assert.deepEqual(result.items[0].comments, ['评论'])
     assert.equal(launches, 1)
     assert.equal(closed, 1)

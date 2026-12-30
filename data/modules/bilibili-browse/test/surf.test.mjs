@@ -35,6 +35,7 @@ function fixture() {
     id: 'browse',
     config: {
       autoBrowse: true,
+      vision: false,
       pushTo: ['主人私聊'],
       subscriptions: ['小黑盒'],
       perRun: 9,
@@ -82,7 +83,7 @@ function fixture() {
           },
           waitForSelector: async () => {},
           evaluate: async (script) =>
-            script.includes('video.play')
+            script.includes('document.querySelectorAll(comment)')
               ? { comments: ['很棒'] }
               : Array.from({ length: 5 }, (_, n) => ({
                   title: '测试卡片' + n,
@@ -98,6 +99,69 @@ function fixture() {
   services.persona = { current: (t) => ({ id: 'fish', name: '小鱼' }) }
   return { ctx, bot, bots, services, routes, words, sent, prompts }
 }
+
+test('浏览一轮使用面板选中的平台，私聊可读指定剧集，取样信息进入记录且不发送', async () => {
+  const { ctx, bot, routes, sent, prompts } = fixture()
+  Object.assign(ctx.config, { vision: true, visionFrames: 3, perRun: 1 })
+  const urls = [], asks = []
+  const series = 'https://hongguoduanju.com/player/123/'
+  const page = {
+    goto: async url => { urls.push(url) },
+    url: () => urls.at(-1),
+    waitForSelector: async () => {},
+    evaluate: async script => {
+      if (script.includes('const nodes = document.querySelectorAll'))
+        return [{ title: '测试剧', desc: '简介', href: series + '456' }]
+      if (script.includes('document.querySelectorAll(comment)'))
+        return { title: '第七集', desc: '剧情', comments: ['评论'] }
+      return { image: '/9j/2Q==', duration: 120, seconds: [20, 60, 100] }
+    },
+  }
+  ctx.puppeteer.launch = async () => ({ newPage: async () => page, close: async () => {} })
+  ctx.ask = async options => { asks.push(options); return '三个片段' }
+  ctx.logger.debug = () => {}
+  let getTools
+  ctx.tool = factory => { getTools = factory }
+  apply(ctx)
+  const robot = robotKey(bot)
+  await assert.rejects(routes['/browse']({ robot, site: '未知' }), /不支持/)
+  const result = await routes['/browse']({ robot, site: '红果短剧' })
+  assert.equal(result.count, 1)
+  assert.equal(result.items[0].site, '红果短剧')
+  assert.equal(result.items[0].thought, '')
+  assert.equal(asks[0].images.length, 1)
+  assert.equal(urls.at(-1), series + '456')
+  assert.deepEqual(prompts, [])
+  const target = { type: 'private', platform: 'qq', botId: bot.id, id: '99' }
+  const session = { authority: 5, platformTurn: true, userId: '99' }
+  const find = turn => getTools(turn).find(tool => tool.name === 'surf_browse')
+  assert.equal(find({ target: { ...target, type: 'group' }, session }), undefined)
+  const tool = find({ target, session })
+  const n = urls.length
+  const direct = await tool.execute({ site: '红果短剧', link: series + '789' })
+  assert.equal(direct.ok, true, direct.message)
+  assert.deepEqual(urls.slice(n), [series + '789'])
+  assert.equal(direct.items[0].visual, '三个片段')
+  assert.equal(direct.items[0].title, '第七集')
+  assert.match(direct.items[0].reading, /视频取样 3 帧/)
+  assert.deepEqual(direct.items[0].frames.map(f => f.second), [20, 60, 100])
+  const { history } = await routes['/state'](bot)
+  assert.equal(history[0].public, false)
+  assert.equal(history[1].frames.length, 3)
+  assert.equal(asks.length, 2)
+  assert.doesNotMatch(JSON.stringify(history), /\/9j|base64/)
+  const single = await routes['/browse']({ robot, site: '红果短剧', link: series + '888' })
+  assert.equal(urls.at(-1), series + '888')
+  assert.equal(single.items[0].public, false)
+  assert.equal(asks.at(-1).noTools, true)
+  await assert.rejects(routes['/browse']({ robot, link: series + '888' }), /站点/)
+  await assert.rejects(routes['/browse']({ robot, site: '小红书', link: series + '888' }), /详情链接/)
+  ctx.ask = async () => { throw Error('暂时不可用') }
+  const failed = await tool.execute({ site: '红果短剧', link: series + '999' })
+  assert.match(failed.items[0].reading, /未取得画面解读/)
+  assert.ok(!failed.items[0].visual)
+  assert.deepEqual(sent, [])
+})
 
 test('面板只保存一个机器人与内置 UID，禁用过滤器和实例覆盖，移除旧输入项', () => {
   assert.deepEqual(schemaDefaults(config).subscriptions, ['B站'])

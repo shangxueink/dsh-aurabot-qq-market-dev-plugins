@@ -1,4 +1,5 @@
 import { h } from 'aurabot'
+import { optionsFor, type ReadOptions } from './reader.js'
 import type { Ctx } from 'aurabot'
 import type { frames } from './frames.js'
 import type { Journal, Entry } from './journal.js'
@@ -6,6 +7,24 @@ import type { sharing } from './share.js'
 import { Library, watchLink } from './video.js'
 
 import { feed, pickSite, type Candidate, type Site } from './sources.js'
+import { frameCount, readingStatus, visionEnabled, type VideoEvidence } from './sampling.js'
+
+// The panel and the owner's chat tool share this entry point. Browser sites
+// additionally validate the exact origin and detail path in linkedCard().
+function requestedLink(site: Site | 'B站' | undefined, input: unknown) {
+  if (input === undefined) return
+  if (!site || typeof input !== 'string' || !input.trim() || input.length > 4096)
+    throw Error('请选择站点并提供有效的详情链接')
+  const link = input.trim()
+  if (site === 'B站' && !/^(?:BV[\da-z]{10}|av\d+)(?:\?p=\d+)?$/i.test(link)) {
+    const url = URL.canParse(link) ? new URL(link) : null
+    if (!url || url.protocol !== 'https:' || url.port || url.username || url.password ||
+        !/^(?:(?:www\.|m\.|player\.)?bilibili\.com|b23\.tv)$/.test(url.hostname))
+      throw Error('请提供 B 站官方视频链接或 BV 号。')
+  }
+  return link
+}
+
 function backgroundText(ctx: Ctx, response: string) {
   if (!/<message(?:\s|\/?>)/i.test(response)) return response.trim()
   type Node = ReturnType<typeof h.parse>[number]
@@ -53,9 +72,11 @@ export function browse(
           }),
     )
   const silent = (value: string) =>
-    value === '/' || /^\[SILENT\]$/i.test(value) || ctx.text.isSilence(value)
+    !value || value === '/' || /^\[(?:SILENT|沉默)\]$/i.test(value) || ctx.text.isSilence(value)
   let running = false
-  async function run(manual = false, preview = false, requested?: Site | 'B站') {
+  async function run(manual = false, preview = false, requested?: Site | 'B站', input?: unknown, options: ReadOptions = {}) {
+    const link = requestedLink(requested, input)
+    const reading = optionsFor(ctx, manual, options)
     if (running || !active() || !(ctx.bots.list?.().length ?? ctx.bots.length)) return { count: 0 }
     running = true
     let notified = false
@@ -86,7 +107,7 @@ export function browse(
       journal.save()
       const interests = account?.interests() || []
       const recent = journal.data.history
-        .filter((v) => !card || v.personaId === card.id)
+        .filter((v) => v.public !== false && (!card || v.personaId === card.id))
         .slice(0, 6)
         .map((v) => v.title)
       const answer = requested
@@ -107,14 +128,16 @@ export function browse(
       const preferred = interests.length
         ? [interests[Math.floor(Math.random() * interests.length)]]
         : []
-      const terms = [...new Set([...preferred, ...words, ...interests])].slice(0, 3)
+      const terms = link === undefined ? [...new Set([...preferred, ...words, ...interests])].slice(0, 3) : []
       const seen = new Set<string>(
         requested
           ? []
           : [...journal.data.history.map((v) => v.bvid), ...(journal.data.legacySeen || [])],
       )
       let candidates: Candidate[]
-      if (site === 'B站') {
+      const direct = site === 'B站' && link !== undefined ? await videos.watch(link) : undefined
+      if (direct) candidates = [direct]
+      else if (site === 'B站') {
         const groups = await Promise.allSettled(terms.map((v) => videos.list(v)))
         candidates = groups.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
         if (!candidates.length && groups.length && groups.every((r) => r.status === 'rejected'))
@@ -135,7 +158,7 @@ export function browse(
                 ctx.platformAccounts.status(site as Site).updated === blockedAt,
             )
             .catch(() => ctx.logger.debug('冲浪验证提醒未发送'))
-        })
+        }, link, reading, shots?.accountKey)
       let offered = false
       const processed: Entry[] = []
       for (const v of candidates) {
@@ -146,7 +169,7 @@ export function browse(
           break
         if (
           seen.has(v.bvid) ||
-          (!v.site &&
+          (!v.site && !direct &&
             (v.views < cfg.minViews ||
               (cfg.maxAgeDays && now - v.published > cfg.maxAgeDays * 86400000)))
         )
@@ -154,16 +177,21 @@ export function browse(
         seen.add(v.bvid)
         const viewed = v.site
           ? { ...v, at: Date.now(), comments: v.comments || [], subtitle: '', part: 1 }
-          : await videos.watch(watchLink(v))
+          : direct || await videos.watch(watchLink(v))
         const images = !('cid' in viewed)
           ? []
-          : await shots.capture(viewed, true).catch((e) => {
+          : await shots.capture(viewed, link === undefined, reading).catch((e) => {
               ctx.logger.debug('视频抽帧', e.message)
               return []
             })
-        const visual = v.site
-          ? v.visual || ''
-          : (await shots.describe(images).catch(() => '')).slice(0, 800)
+        const evidence: VideoEvidence = v.site ? v : {
+          sampling: !visionEnabled(cfg) ? 'disabled' : !ctx.ffmpeg?.path() ? 'no-ffmpeg' :
+            images.length ? 'timeline' : 'unavailable',
+          requestedFrames: images[0]?.requestedFrames ?? frameCount(cfg.visionFrames),
+          duration: viewed.duration,
+          frames: images.map(({ second, preview }) => ({ second, preview })),
+          visual: (await shots.describe(images, reading).catch(() => '')).slice(0, 800),
+        }
         if (!valid()) break
         const draft = requested
           ? '[沉默]'
@@ -178,8 +206,10 @@ export function browse(
                   简介: viewed.desc,
                   字幕: viewed.subtitle,
                   热评: viewed.comments,
-                  画面: visual,
-                  播放: v.site ? (v.played ? '播放过片段' : '仅页面文字') : undefined,
+                  画面: evidence.visual || '未取得画面解读，仅可参考文字资料',
+                  读取结果: readingStatus(evidence),
+                  已采样秒数: evidence.frames?.map(f => f.second),
+                  视频时长秒: evidence.duration,
                 }),
             )
         if (!valid()) break
@@ -187,6 +217,8 @@ export function browse(
         const thought = silent(clean) ? '' : clean.slice(0, 500)
         const entry: Entry = {
           ...v,
+          ...(!v.site && evidence),
+          ...(link !== undefined && { public: false }),
           personaId: card?.id,
           personaName: card?.name,
           topic: terms[0],
@@ -194,9 +226,7 @@ export function browse(
           author: viewed.author,
           desc: viewed.desc,
           cover: viewed.cover,
-          visual,
           subtitle: viewed.subtitle?.slice(0, 600),
-          frames: images.map(({ second, preview }) => ({ second, preview })),
           comments: viewed.comments,
           part: viewed.part,
           at: viewed.at,
@@ -204,7 +234,7 @@ export function browse(
         }
         journal.remember(entry)
         processed.push(entry)
-        if (!preview && !offered && thought) offered = !!(await share.offer(entry))
+        if (!preview && entry.public !== false && !offered && thought) offered = !!(await share.offer(entry))
       }
       return { count: processed.length, items: processed }
     } catch (error) {

@@ -8,6 +8,7 @@ import { registerShares } from './share.js'
 import { feed, subscriptions, type Site, type Candidate } from './sources.js'
 import { accountKey, type Account } from './migration.js'
 import { createProfiles } from './profiles.js'
+import { readingStatus, visionEnabled } from './sampling.js'
 
 export { config } from './settings.js'
 export const inject = { required: ['subscriptions'], optional: ['puppeteer'] }
@@ -35,7 +36,7 @@ export const toolSummary = ({ tools }: { tools: readonly string[] }) =>
     tools.includes('bili_watch') ? '搜索 B 站视频，查看分 P、简介、字幕和热评。' : '',
     '回顾本会话的网上冲浪分享。',
     tools.includes('surf_subscription') ? '主人可管理网上冲浪分享订阅和多群推送策略。' : '',
-    tools.includes('surf_browse') ? '按主人要求浏览指定平台，返回标题和链接。' : '',
+    tools.includes('surf_browse') ? '按主人要求浏览指定平台，读取正文、评论和可用的视频分镜。' : '',
     tools.includes('bili_send_shot') ? '发送 B 站公开视频帧。' : '',
   ].join('')
 
@@ -266,21 +267,29 @@ export function apply(ctx: Ctx) {
       tools.push({
         name: 'surf_browse',
         description:
-          '主人私聊明确要求刷某个平台时浏览一轮，返回公开内容，不自动推送，不代替用户验证。',
+          '主人私聊要求浏览平台或读取指定视频时使用。开启画面提取后返回实际取样点与解读。没有画面解读时只能参考文字，不自动推送，不代替用户验证。',
         properties: {
           site: {
             type: 'string',
             enum: subscriptions.filter((s) => s === 'B站' || !!ctx.platformAccounts),
           },
+          link: field('可选。只读取这条官网详情链接，须与平台一致。B 站也接受 BV 号，可带分 P。'),
+          mode: { type: 'string', enum: ['quick', 'standard', 'deep'], description: '快速、标准或深度分镜' },
+          from: { type: 'number', description: '可选，起始秒' },
+          to: { type: 'number', description: '可选，截止秒' },
+          frames: { type: 'integer', description: '最多取 1～40 帧，实际按时长与画面变化选择' },
+          ocr: { type: 'boolean', description: '优先按秒读取画面字幕' },
         },
         required: ['site'],
-        async execute({ site }) {
+        async execute({ site, link: input, mode, from, to, frames, ocr }) {
           if (!canBrowse() || !subscriptions.includes(site)) return { ok: false }
           try {
             const result = await profile({ platform: target.platform, selfId }).duty.run(
               true,
               true,
               site,
+              input,
+              { mode, from, to, frames, ocr },
             )
             if (!canBrowse()) return { ok: false }
             return {
@@ -291,7 +300,11 @@ export function apply(ctx: Ctx) {
                   title: item.title,
                   url: link(item),
                   description: item.desc.slice(0, 500),
+                  subtitle: item.subtitle || undefined,
                   comments: item.comments?.slice(0, 3),
+                  reading: readingStatus(item),
+                  duration: item.duration,
+                  frames: item.frames,
                   visual: item.visual,
                 })) || [],
             }
@@ -303,8 +316,8 @@ export function apply(ctx: Ctx) {
     const canSendShot = () =>
       active() &&
       ctx.config.shareHistory &&
-      ctx.config.vision &&
-      ctx.bots.get(target.botId, target.platform)?.supports('image', target.type)
+      visionEnabled(ctx.config) &&
+      ctx.bots.get(target.botId, target.platform)?.supports?.('image', target.type)
     if (canSendShot())
       tools.push({
         name: 'bili_send_shot',
@@ -411,7 +424,8 @@ export function apply(ctx: Ctx) {
   ctx.server.post('/browse', async (req) => {
     const body = await ctx.server.body(req)
     const bot = requireRobot(body)
-    return profile(bot).duty.run(true, true)
+    if (body.site !== undefined && !subscriptions.includes(body.site)) throw Error('不支持该站点')
+    return profile(bot).duty.run(true, true, body.site, body.link)
   })
   ctx.server.post('/preview', async (req) => {
     const body = await ctx.server.body(req)

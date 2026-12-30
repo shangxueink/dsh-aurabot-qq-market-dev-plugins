@@ -33,10 +33,41 @@
   width: 8rem;
 }
 .bilibili-panel a {
+  color: var(--acc, var(--ab-sea));
   overflow-wrap: anywhere;
 }
 .bilibili-panel details {
   padding: 0.5rem 0;
+}
+.bilibili-panel summary {
+  cursor: pointer;
+}
+.bilibili-panel .surf-by-link .account-actions {
+  margin-top: 0.5rem;
+}
+.bilibili-panel .surf-by-link .ab-input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+.bilibili-panel .surf-entry {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bilibili-panel .surf-entry + .surf-entry {
+  border-top: 1px solid var(--ab-line);
+}
+.bilibili-panel .surf-entry .ab-row .ab-ctl {
+  flex: 0 1 auto;
+  padding-top: 0.3rem;
+}
+.bilibili-panel .surf-reading {
+  padding: 0 0 0.75rem;
+  font-size: 0.9em;
+}
+.bilibili-panel .surf-reading p {
+  margin: 0.4rem 0 0;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
 }
 .bilibili-panel pre {
   white-space: pre-wrap;

@@ -1,5 +1,6 @@
 import { Schema } from 'aurabot'
 import { activeSubscriptions } from './platforms.js'
+import { DEFAULT_FRAMES, DEFAULT_VISION, MAX_FRAMES } from './sampling.js'
 
 const toggle = (label: string, value = false) =>
   Schema.boolean().default(value).description(label).hidden()
@@ -29,9 +30,12 @@ export const config = Schema.object({
     .hidden(),
   minViews: limit('B 站最低播放量', 5000, 1000000000),
   maxAgeDays: limit('B 站最大发布天数', 60, 3650),
-  vision: toggle('浏览时提取视频画面'),
+  vision: toggle('浏览时提取视频画面', DEFAULT_VISION),
   shotLibrary: limit('保留的视频帧数量', 120, 1000),
-  visionFrames: limit('每个视频截取的帧数', 2, 6),
+  // The old number field accepted 0 and treated it as two web frames.
+  visionFrames: Schema.transform(Schema.natural().max(MAX_FRAMES), n => n || 2)
+    .min(1).max(MAX_FRAMES).default(DEFAULT_FRAMES)
+    .description('每张分镜最多帧数').hidden(),
   shareLimit: limit('每天最多分享几次', 3, 100),
   autoContext: toggle('将本会话最近的冲浪分享加入模型上下文', true),
   shareHistory: toggle('允许日记等插件读取本插件的自主浏览记录和视频帧'),

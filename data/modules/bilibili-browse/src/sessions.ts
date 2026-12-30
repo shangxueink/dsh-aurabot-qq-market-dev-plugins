@@ -228,21 +228,32 @@ export function createSessions(ctx: PluginContext, profileRoot = ctx.dataDir('pr
               await ensure(state)
             }
           },
-          videoFrame: async () => {
+          videoFrame: async (second?: number) => {
             await ensure(await inspect(site, page))
-            const video = await page.$('video')
+            if (second !== undefined && (!Number.isFinite(second) || second < 0)) return
+            const video = await page.$(second === undefined ? 'video' : 'video[data-aurabot-frame="' + second + '"]')
             if (!video) return
-            const visible = await page.evaluate(`(() => {
-              const video = document.querySelector('video')
-              if (!video || !video.currentTime) return false
-              const r = video.getBoundingClientRect()
-              if (r.width < 120 || r.height < 100 || r.width > 1500 || r.height > 1080) return false
-              return [0.15,0.5,0.85].every(f=>document.elementFromPoint(r.left+r.width*f,r.top+r.height*f)===video)
-            })()`)
-            if (!visible) return
-            return video
-              .screenshot({ type: 'jpeg', quality: 75, encoding: 'base64' })
-              .catch(() => undefined)
+            try {
+              const visible = (el: HTMLVideoElement) => {
+                if (!el.isConnected || el.mediaKeys || el.seeking || el.readyState < 2 || !el.videoWidth) return false
+                const point = el.dataset.aurabotFrame
+                if (point ? !el.paused || Math.abs(Number(point) - el.currentTime) > 0.01 : !el.currentTime)
+                  return false
+                const r = el.getBoundingClientRect()
+                if (r.width < 100 || r.height < 72 || r.width * r.height > 3_000_000 ||
+                    r.top < 0 || r.left < 0 || r.bottom > innerHeight || r.right > innerWidth) return false
+                const steps = [0.05, 0.25, 0.5, 0.75, 0.95]
+                return steps.every(x => steps.every(y =>
+                  document.elementFromPoint(r.left + r.width * x, r.top + r.height * y) === el))
+              }
+              if (!await video.evaluate(visible)) return
+              const data = await video.screenshot({ type: 'jpeg', quality: 82, encoding: 'base64' })
+              if (await video.evaluate(visible)) return data
+            } catch {
+              return undefined
+            } finally {
+              await video.dispose()
+            }
           },
           waitForSelector: async (selector, options) => {
             try {

@@ -1,3 +1,4 @@
+import type { VideoCue } from 'aurabot'
 import { Client, mediaUrl } from './public-client.js'
 
 interface RawVideo {
@@ -46,6 +47,7 @@ export interface Watched extends Video {
   partTitle: string
   duration: number
   subtitle: string
+  cues?: VideoCue[]
   comments: string[]
   at: number
 }
@@ -110,7 +112,7 @@ export class Library {
     if (!page) throw Error('找不到第 ' + part + ' P')
     return { ...video(data), cid: page.cid, part, partTitle: page.part, duration: page.duration }
   }
-  async subtitles(bvid: string, cid: number) {
+  async subtitles(bvid: string, cid: number, cues?: VideoCue[]) {
     const data = await this.client.get<{ subtitle?: { subtitles: Subtitle[] } }>(
       '/x/player/wbi/v2',
       { bvid, cid },
@@ -121,16 +123,23 @@ export class Library {
     if (!url) return ''
     const res = await this.client.fetcher(url, { redirect: 'error', signal: this.client.signal() })
     if (!res.ok) return ''
-    const body = (await res.json()) as { body?: { content: string }[] }
-    return (body.body || [])
+    if (Number(res.headers?.get?.('content-length')) > 2 * 1024 * 1024) return ''
+    const body = (await res.json()) as { body?: { content: string; from: number; to: number }[] }
+    const lines = (body.body || []).slice(0, 6000)
+    for (const { from, to, content } of lines) {
+      if (Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to > from && typeof content === 'string')
+        cues?.push({ from, to, text: content.slice(0, 480) })
+    }
+    return lines
       .map((s) => s.content)
       .join(' ')
       .slice(0, 4200)
   }
   async watch(input: string): Promise<Watched> {
     const v = await this.detail(input)
+    const cues: VideoCue[] = []
     const [subtitle, comments] = await Promise.all([
-      this.subtitles(v.bvid, v.cid).catch(() => ''),
+      this.subtitles(v.bvid, v.cid, cues).catch(() => ''),
       this.client
         .get<{ replies?: Reply[] }>(
           '/x/v2/reply/wbi/main',
@@ -142,6 +151,9 @@ export class Library {
         )
         .catch(() => []),
     ])
-    return { ...v, subtitle, comments, at: Date.now() }
+    const watched = { ...v, subtitle, comments, at: Date.now() }
+    // Keep timed text local to the reader, out of the journal and tool payload.
+    if (cues.length) Object.defineProperty(watched, 'cues', { value: cues })
+    return watched
   }
 }

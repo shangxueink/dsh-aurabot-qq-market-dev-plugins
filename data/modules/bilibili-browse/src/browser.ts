@@ -8,7 +8,11 @@ export interface Page {
   evaluate<T, R>(fn: (input: T) => R, input: T): Promise<Awaited<R>>
   evaluate(script: string): Promise<unknown>
   waitForSelector(selector: string, options?: object): Promise<unknown>
-  $(selector: string): Promise<{ screenshot(options: object): Promise<string> } | null>
+  $(selector: string): Promise<{
+    evaluate<R>(fn: (video: HTMLVideoElement) => R): Promise<Awaited<R>>
+    screenshot(options: object): Promise<string>
+    dispose(): Promise<void>
+  } | null>
 }
 export interface Browser {
   once(event: 'disconnected', fn: () => void): void

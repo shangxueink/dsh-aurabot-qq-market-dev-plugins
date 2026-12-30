@@ -1,13 +1,14 @@
 import { PlatformAccountsPanel } from './Accounts'
 import React from 'react'
 import { subscriptions as sites } from '../src/platforms.js'
+import { DEFAULT_FRAMES, DEFAULT_VISION, MAX_FRAMES, readingStatus, visionEnabled, type VideoEvidence } from '../src/sampling.js'
 import styles from './panel.css'
 
 interface Account {
   platform: string
   selfId: string
 }
-interface Watched {
+interface Watched extends VideoEvidence {
   personaName?: string
   topic?: string
   site?: string
@@ -92,12 +93,15 @@ export default function Panel({
     })),
   }
   const [state, setState] = React.useState<State | null>(null)
-  const [busy, setBusy] = React.useState(false)
+  const [action, setAction] = React.useState('')
+  const busy = !!action
+  const [detailLink, setDetailLink] = React.useState('')
   const [revision, refresh] = React.useReducer((v) => v + 1, 0)
   const [site, setSite] = React.useState('B站')
   const [preview, setPreview] = React.useState<{ title: string; url: string }[]>([])
   const [history, setHistory] = React.useState('')
   const key = cfg.robot || options.selected
+  const vision = visionEnabled(cfg)
   const robot = options.robots.find((b) => b.key === key)
   const account = options.accounts.find((a) => identity(a) === history) || robot
   const card = robot?.card
@@ -143,10 +147,18 @@ export default function Panel({
       live = false
     }
   }, [running, account?.platform, account?.selfId, revision])
-  React.useEffect(() => setPreview([]), [site, key, uid])
+  React.useEffect(() => {
+    setPreview([])
+    setDetailLink('')
+  }, [site, key, uid])
   async function act(path: string, body: Settings = {}) {
     if (busy || !account) return
-    setBusy(true)
+    if (path === '/browse' && (vision !== visionEnabled(settings) || (vision &&
+      (cfg.visionFrames ?? DEFAULT_FRAMES) !== (settings.visionFrames ?? DEFAULT_FRAMES)))) {
+      toast('请先保存画面提取设置。', 'err')
+      return
+    }
+    setAction(path)
     setPreview([])
     try {
       const result = await request<{ opened?: boolean; count?: number; items?: Watched[] }>(path, {
@@ -160,13 +172,17 @@ export default function Panel({
       else if (path === '/preview')
         setPreview((result.items || []).map((v) => ({ title: v.title, url: url(v) })))
       else {
+        if (path === '/browse') {
+          setHistory('')
+          if (result.count) setDetailLink('')
+        }
         toast(path === '/browse' ? '本轮浏览 ' + (result.count || 0) + ' 条，未推送。' : '已处理')
         refresh()
       }
     } catch (err) {
       toast(String(err), 'err')
     } finally {
-      setBusy(false)
+      setAction('')
     }
   }
   const checks = (field: string, choices: readonly string[], fallback: string[]) => {
@@ -309,11 +325,11 @@ export default function Panel({
           true,
           '仅自动浏览时提醒绑定的主人。不会在群聊中发送验证请求，同一平台 24 小时最多提醒一次。',
         )}
-        {toggle('vision', '提取视频画面', false, 'B 站需 FFmpeg，其他站点只分析可读取的播放画面。')}
-        {cfg.vision && (
+        {toggle('vision', '提取视频画面', DEFAULT_VISION, '按画面变化取样，自动浏览最多一张分镜，手动精读最多四张。视觉识别会产生用量。B 站需 FFmpeg。')}
+        {vision && (
           <>
-            {number('visionFrames', '每个视频截帧数', 2, 6)}
-            {number('shotLibrary', '保留视频帧数', 120, 1000)}
+            {number('visionFrames', '每张分镜最多帧数', DEFAULT_FRAMES, MAX_FRAMES, 1)}
+            {number('shotLibrary', '保留 B 站视频帧数', 120, 1000)}
           </>
         )}
       </ui.Card>
@@ -330,7 +346,7 @@ export default function Panel({
       </ui.Card>
       <ui.Card
         title="试读"
-        desc="使用已保存的设置。两种操作都不推送、不占自动次数。「浏览一轮」会按订阅平台调用模型并写入历史。"
+        desc="试读只列出标题和链接。浏览会读取所选平台的详情并写入最近浏览，开启画面提取后会调用视觉模型。这里的操作均不推送、不占自动次数。"
       >
         <div className="account-actions">
           <ui.Select
@@ -348,6 +364,26 @@ export default function Panel({
             浏览一轮
           </ui.Btn>
         </div>
+        <details className="surf-by-link">
+          <summary>读取指定链接</summary>
+          <div className="account-actions">
+            <input
+              className="ab-input"
+              aria-label="视频或帖子链接"
+              autoComplete="off"
+              disabled={busy}
+              maxLength={4096}
+              placeholder={site === 'B站' ? '视频链接或 BV 号，可带 ?p=2' : site + '官网详情链接'}
+              value={detailLink}
+              onChange={e => setDetailLink(e.target.value)}
+            />
+            <ui.Btn small disabled={busy || !ready || !detailLink.trim()}
+              onClick={() => act('/browse', { link: detailLink.trim() })}>
+              读取
+            </ui.Btn>
+          </div>
+        </details>
+        {action === '/browse' && <p role="status">正在读取{site}内容，请留意浏览器中的登录或验证提示。</p>}
         {!running && <p>启用后可登录共享账号、预览与浏览。</p>}
         {running && !ready && <p>请先选择在线机器人并保存账号设置。</p>}
         {preview.map((item) => (
@@ -396,17 +432,26 @@ export default function Panel({
           <ui.Card title="最近浏览">
             {state.history.length
               ? state.history.slice(0, 50).map((v) => (
-                  <ui.Row
-                    key={v.bvid + '/' + v.part}
-                    label={v.title}
-                    hint={[date(v.at), v.personaName, v.topic, v.author, v.thought]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  >
-                    <a href={url(v)} target="_blank" rel="noreferrer">
-                      {v.site || v.bvid}
-                    </a>
-                  </ui.Row>
+                  <div className="surf-entry" key={v.bvid + '/' + v.part}>
+                    <ui.Row
+                      label={v.title}
+                      hint={[date(v.at), v.personaName, v.topic, v.author, readingStatus(v), v.thought]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    >
+                      <a href={url(v)} target="_blank" rel="noreferrer">
+                        {v.site || v.bvid}
+                      </a>
+                    </ui.Row>
+                    {!!v.frames?.length && (
+                      <details className="surf-reading">
+                        <summary>取样详情</summary>
+                        {v.duration && <p>时长 {v.duration} 秒</p>}
+                        <p>{v.frames.map(f => f.second + '\u00a0秒' + (f.preview ? '（预览）' : '')).join('、')}</p>
+                        {v.visual && <p>{v.visual}</p>}
+                      </details>
+                    )}
+                  </div>
                 ))
               : '还没有浏览记录'}
           </ui.Card>
