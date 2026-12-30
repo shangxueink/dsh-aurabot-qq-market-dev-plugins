@@ -10,6 +10,7 @@ import { feed, linkedCard, normalizeCards } from '../lib/sources.js'
 import { Journal } from '../lib/journal.js'
 import { frames } from '../lib/frames.js'
 import { browse } from '../lib/browse.js'
+import { describeCached, engineOf, optionsFor } from '../lib/reader.js'
 
 const times = [5, 15, 25, 35, 45, 55, 65, 75, 85, 95]
 const stamps = times.map(second => ({ second }))
@@ -211,4 +212,35 @@ test('B 站明确指定分 P 时不走热门列表与播放量筛选，保留分
   assert.equal(result.items[0].subtitle, '字幕')
   assert.equal(journal.data.history[0].duration, 100)
   assert.equal(journal.data.history[0].public, false)
+})
+
+test('共享引擎为可选服务，自动和手动阅读分别控制预算，越界参数在浏览前拒绝', () => {
+  const ctx = { config: { visionFrames: 4 } }
+  assert.equal(engineOf(ctx), undefined)
+  const service = { version: 1 }
+  assert.equal(engineOf({ get: key => key === 'video-understanding' ? service : undefined }), service)
+  assert.equal(engineOf({ get: () => ({ version: 2 }) }), undefined)
+  assert.equal(optionsFor(ctx, false, {}).mode, 'quick')
+  assert.equal(optionsFor(ctx, true, {}).mode, 'standard')
+  assert.deepEqual(optionsFor(ctx, true, { mode: 'deep', from: 10, to: 30, frames: 6, ocr: true }),
+    { mode: 'deep', from: 10, to: 30, frames: 6, perSheet: 4, ocr: true })
+  for (const bad of [{ from: -1 }, { frames: 0 }, { to: 0 }, { from: 4, to: 4 },
+    { from: Infinity }, { to: NaN }, { frames: '3' }, { frames: 41 }, { mode: 'other' }])
+    assert.throws(() => optionsFor(ctx, true, bad))
+})
+
+test('相同分镜复用解读，切换账号、时间清单或识字任务不串用，识别失败可以重试', async () => {
+  let calls = 0
+  const ctx = { scope: { isActive: true }, ask: async () => ++calls === 1 ? '/' : '画面 ' + calls }
+  const read = (scope, text = '第一段', ocr = false) =>
+    describeCached(ctx, scope, [jpeg.toString('base64')], stamps, 100, false, text, ocr)
+  assert.equal(await read('a'), '')
+  assert.deepEqual(await Promise.all([read('a'), read('a')]), ['画面 2', '画面 2'])
+  assert.equal(await read('a'), '画面 2')
+  assert.equal(await read('b'), '画面 3')
+  assert.equal(await read('a', '第二段'), '画面 4')
+  assert.equal(await read('a', '第一段', true), '画面 5')
+  ctx.scope.isActive = false
+  assert.equal(await read('a'), '')
+  assert.equal(calls, 5)
 })

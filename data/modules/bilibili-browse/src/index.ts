@@ -11,7 +11,7 @@ import { createProfiles } from './profiles.js'
 import { readingStatus, visionEnabled } from './sampling.js'
 
 export { config } from './settings.js'
-export const inject = { required: ['subscriptions'], optional: ['puppeteer'] }
+export const inject = { required: ['subscriptions'], optional: ['puppeteer', 'video-understanding'] }
 export const toolGroups = {
   bili_video: {
     summary: '查视频、分享记录和画面',
